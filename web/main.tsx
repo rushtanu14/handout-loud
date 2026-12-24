@@ -3,6 +3,7 @@ import { Component, lazy, type ReactNode, StrictMode, Suspense, useDeferredValue
 import { createRoot } from "react-dom/client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useRoute } from "@/lib/route";
+import { About } from "@/pages/about";
 import { Landing } from "@/pages/landing";
 import { NotFound } from "@/pages/not-found";
 import "./index.css";
@@ -22,6 +23,7 @@ function App() {
   }, [route]);
   if (route === "/") return <Landing />;
   if (route === "/worksheet") return <Workspace />;
+  if (route === "/about") return <About />;
   return <NotFound />;
 }
 

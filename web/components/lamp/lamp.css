@@ -1,0 +1,406 @@
+/* The start page: a worksheet on a table, in two lights. One number says which light it is, and one clock moves everything to it, so a press in the middle turns the lamp around. */
+
+/* This page is a dark room at any time of day. What the app puts on it, such as the list of worksheets, follows. */
+:root:has(.lamp) {
+  color-scheme: dark;
+  --background: #12110e;
+  --foreground: #f6f5f0;
+  --card: #1c1b17;
+  --muted: #35342d;
+  --muted-foreground: #bdbbb2;
+  --destructive: #ff9c8a;
+  --border: #4a4940;
+  --press: #d9d8d0;
+}
+
+.lamp {
+  --loud: 0;
+  --clock: 1250ms cubic-bezier(0.45, 0.1, 0.3, 1);
+  --side: clamp(1rem, 4.45vw, 7.2rem);
+  /* The pictures for a phone. The wide ones are further down. */
+  --shape: 1.3356;
+  --x: var(--tall-blank-x);
+  --y: var(--tall-blank-y);
+  --from-x: var(--tall-from-x);
+  --from-y: var(--tall-from-y);
+  --to-x: var(--tall-to-x);
+  --to-y: var(--tall-to-y);
+  --pool: 86cqw 56cqw;
+  --spot: 40cqw 26cqw;
+  position: relative;
+  min-height: 100svh;
+}
+.lamp[data-light="loud"] {
+  --loud: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lamp[data-light="first"] {
+    --loud: 1;
+  }
+}
+.lamp .page {
+  padding-inline: var(--side);
+}
+.lamp > header {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+}
+.lamp[data-over]::after {
+  content: "";
+  position: fixed;
+  z-index: 3;
+  inset: 0.75rem;
+  border: 3px solid var(--foreground);
+  pointer-events: none;
+}
+
+/* The words */
+.lamp-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+}
+.lamp-say {
+  position: relative;
+  z-index: 1;
+  padding: 3.75rem var(--side) 0;
+}
+/* Text that was made larger can reach the paper. */
+@container (max-width: 56rem) {
+  .lamp-say {
+    text-shadow: 0 0 0.4em var(--background), 0 0 0.4em var(--background);
+  }
+}
+.lamp h1 {
+  font-size: clamp(2.375rem, 10.7vw, 3.75rem);
+  font-weight: 700;
+  line-height: 1.03;
+  letter-spacing: -0.035em;
+}
+.lamp-line {
+  display: grid;
+  max-width: 36em;
+  margin-top: 0.75rem;
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+.lamp-line > p {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.lamp-line[data-busy] > :first-child {
+  visibility: hidden; /* keeps its place, so nothing moves */
+}
+.lamp-line > [role="status"] {
+  font-weight: 600;
+}
+.lamp-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.lamp-do > button {
+  max-width: 100%;
+  padding-inline: 0.75rem;
+  text-shadow: none;
+}
+.lamp-do > button + button {
+  background: var(--band);
+}
+.lamp-note {
+  margin-top: 1rem;
+  font-weight: 600;
+}
+.lamp-say > :is([role="alert"], p) {
+  width: fit-content;
+  max-width: 30rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--background);
+}
+.lamp :focus-visible:active {
+  scale: none; /* a key press moves nothing */
+}
+
+/* The table. The picture fills the scene and is cut where it is calm, and all that lies in it counts in shares of the picture. */
+.lamp-scene {
+  position: relative;
+  container-type: size;
+  overflow: clip;
+  height: clamp(15.5rem, 65vw, 28rem);
+  margin-top: -0.75rem;
+  background: #1d1914;
+}
+.lamp-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4.5rem;
+  background: linear-gradient(var(--background), transparent);
+}
+.lamp-table {
+  --wide: max(100cqw, 100cqh * var(--shape));
+  position: absolute;
+  left: calc((100cqw - var(--wide)) * 0.35);
+  top: calc((100cqh - var(--wide) / var(--shape)) * 0.62);
+  width: var(--wide);
+  aspect-ratio: var(--shape);
+  container-type: size;
+}
+.lamp-table img {
+  position: absolute;
+  inset: 0;
+  width: 100cqw;
+  height: 100cqh;
+  max-width: none;
+}
+/* A curtain with a soft edge. It comes in from the right, and the picture in it goes the other way, so only the edge seems to move. */
+.lamp-lit {
+  position: absolute;
+  left: -45cqw;
+  width: 145cqw;
+  height: 100cqh;
+  transform: translateX(calc((1 - var(--loud)) * 140cqw));
+  transition: transform var(--clock);
+  -webkit-mask-image: linear-gradient(100deg, transparent 10%, #000 22%);
+  mask-image: linear-gradient(100deg, transparent 10%, #000 22%);
+  will-change: transform;
+}
+.lamp-lit img {
+  left: 45cqw;
+  transform: translateX(calc((1 - var(--loud)) * -140cqw));
+  transition: transform var(--clock);
+  will-change: transform;
+}
+/* The dark around the lamp. Its light starts above the far corner and comes to rest on the blank. */
+.lamp-dark {
+  position: absolute;
+  left: calc(var(--x) * 100cqw);
+  top: calc(var(--y) * 100cqh);
+  opacity: var(--loud);
+  transform: translate(calc((1 - var(--loud)) * 56cqw), calc((1 - var(--loud)) * -62cqh));
+  transition: transform var(--clock), opacity 500ms var(--ease-out) calc((1 - var(--loud)) * 700ms);
+  will-change: transform, opacity;
+}
+.lamp-dark > div {
+  position: absolute;
+  left: -104cqw;
+  top: -102cqh;
+  width: 190cqw;
+  height: 220cqh;
+  background: radial-gradient(var(--pool) at 104cqw 102cqh, #0b0b0900, #0b0b0905 19%, #0b0b090c 38%, #0b0b0912 44%, #0b0b092b 50%, #0b0b0950 56%, #0b0b097a 62%, #0b0b09a1 69%, #0b0b09c1 75%, #0b0b09d4 81%, #0b0b09d6 88%);
+  will-change: translate;
+}
+/* While the line is read the light closes in on the word. */
+.lamp-word {
+  position: absolute;
+  left: -100cqw;
+  top: -110cqh;
+  width: 200cqw;
+  height: 220cqh;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(calc(var(--from-x) * 100cqw), calc(var(--from-y) * 100cqh));
+  transition: opacity 260ms var(--ease-out), visibility 0s 260ms, transform 0s 260ms;
+  background: radial-gradient(var(--spot) at center, #0b0b0900 40%, #0b0b0998);
+}
+.lamp-word[data-end] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 260ms var(--ease-out), transform 420ms var(--ease-out);
+}
+.lamp-word[data-end="to"] {
+  transform: translate(calc(var(--to-x) * 100cqw), calc(var(--to-y) * 100cqh));
+}
+
+/* The band, as in the workspace */
+.lamp-band {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.625rem 0.875rem;
+  padding: 0.875rem var(--side);
+  background: var(--band);
+  color: var(--band-foreground);
+}
+.lamp-play {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: var(--band-foreground);
+  color: var(--ink);
+  transition: scale 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+.lamp-play > svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.lamp-play:active {
+  scale: 0.95;
+}
+.lamp-words {
+  font-size: clamp(1rem, 5.9vw, 1.75rem);
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.lamp-words > [aria-hidden] {
+  display: grid;
+}
+/* The same edge passes through the words: what is printed goes, what is heard comes. */
+.lamp-words > [aria-hidden] > span {
+  --edge: calc(100vw - 140vw * var(--loud));
+  grid-area: 1 / 1;
+  width: fit-content;
+  clip-path: inset(-0.3em -1em -0.3em var(--edge));
+  transition: clip-path var(--clock);
+}
+.lamp-words > [aria-hidden] > :first-child {
+  clip-path: inset(-0.3em calc(100% - var(--edge)) -0.3em -1em);
+}
+.lamp-blank {
+  display: inline-block;
+  width: 3.8em;
+  height: 1em;
+  margin-inline: 0.25em 0.05em;
+  border-bottom: max(2px, 0.06em) solid;
+  vertical-align: -0.18em;
+}
+.lamp-silent {
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: normal;
+  color: var(--band-muted);
+}
+.lamp-switch {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr 1fr;
+  border: 2px solid var(--band-foreground);
+  border-radius: 2px;
+}
+.lamp-switch > button {
+  min-height: 2.75rem;
+  padding-inline: 1.125rem;
+  font-weight: 600;
+  transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out);
+}
+.lamp-switch > button:focus-visible {
+  z-index: 1;
+}
+.lamp-switch > [aria-pressed="true"] {
+  background: var(--band-foreground);
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .lamp-do > button + button:hover,
+  .lamp-switch > [aria-pressed="false"]:hover {
+    background: var(--muted);
+  }
+  .lamp-play:hover {
+    background: var(--press);
+  }
+}
+
+.lamp-more {
+  padding-block: 0.75rem 1.75rem;
+}
+.lamp-more > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--muted-foreground);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.lamp-more > a:hover {
+  color: var(--foreground);
+}
+.lamp-more > section + a {
+  margin-top: 1.5rem;
+}
+
+.lamp[data-still] :is(.lamp-scene, .lamp-band) * {
+  transition: none;
+}
+
+/* A laptop: the words stand on the bare table beside the paper. first-view.tsx asks the same question to choose the pictures. */
+@media (min-width: 56.25em) and (min-aspect-ratio: 5/4) {
+  .lamp {
+    --shape: 2.093;
+    --x: var(--wide-blank-x);
+    --y: var(--wide-blank-y);
+    --from-x: var(--wide-from-x);
+    --from-y: var(--wide-from-y);
+    --to-x: var(--wide-to-x);
+    --to-y: var(--wide-to-y);
+    --pool: 66.7cqw 41.9cqw;
+    --spot: 17cqw 10.7cqw;
+  }
+  .lamp-view {
+    grid-template-rows: 1fr auto;
+    min-height: max(35rem, min(100svh, max(50rem, 100svh - 6.25rem)));
+  }
+  .lamp-say {
+    grid-area: 1 / 1;
+    padding-top: clamp(4.5rem, 12.4svh, 10rem);
+    padding-bottom: 1.5rem;
+  }
+  .lamp h1 {
+    font-size: clamp(3rem, 4.45vw, 6rem);
+  }
+  .lamp-line {
+    max-width: 27em;
+    margin-top: 1.5rem;
+    font-size: clamp(1.125rem, 1.39vw, 1.625rem);
+  }
+  .lamp-do {
+    gap: 0.75rem;
+    margin-top: 2rem;
+  }
+  .lamp-do > button {
+    min-height: 3.25rem;
+    padding-inline: 1.5rem;
+    font-size: 1.125rem;
+  }
+  .lamp-scene {
+    grid-area: 1 / 1;
+    height: auto;
+    margin: 0;
+  }
+  .lamp-scene::after {
+    content: none;
+  }
+  .lamp-band {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 1.5rem;
+    min-height: 7rem;
+    padding-block: 0;
+  }
+  .lamp-play {
+    width: 4rem;
+    height: 4rem;
+  }
+  .lamp-words {
+    position: relative;
+    font-size: clamp(2rem, 2.92vw, 3.25rem);
+  }
+  .lamp-silent {
+    position: absolute;
+    top: 86%;
+    white-space: nowrap;
+  }
+  .lamp-switch {
+    grid-column: auto;
+  }
+  .lamp-more {
+    padding-top: 1.5rem;
+  }
+}

@@ -4,14 +4,11 @@ import { Button } from "@/components/ui/button";
 import { look, MOST, openFile, openSample, SAMPLE, useDesk } from "@/lib/desk";
 import { byKeyboard } from "@/lib/motion";
 
-/** Where a worksheet goes in. A file dropped anywhere on the page lands here too, so a near miss still counts. */
-export function Drop() {
-  const { open, unkept, kept, reading, refused } = useDesk();
-  const tried = kept.some(({ id, steps, drafts }) => id === SAMPLE && steps.length + drafts.size);
-  const full = kept.filter(({ id }) => !unkept || id !== open?.id).length >= MOST; // the one that is not kept takes no place
+/** Takes in a file that is chosen, or dropped anywhere on the page, so a near miss still counts. */
+export function useDrop() {
+  const { kept } = useDesk();
   const [over, setOver] = useState(false);
-  const picker = useRef<HTMLInputElement>(null);
-  const reason = useRef<HTMLParagraphElement>(null);
+  const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void look();
@@ -29,10 +26,32 @@ export function Drop() {
     return () => listening.abort();
   }, []);
 
-  useEffect(() => {
-    reason.current?.scrollIntoView({ block: "nearest", behavior: byKeyboard() ? "instant" : "smooth" });
-  }, [refused]);
+  return {
+    over,
+    /** The sample would lose something when it starts over. */
+    tried: kept.some(({ id, steps, drafts }) => id === SAMPLE && steps.length + drafts.size),
+    choose: () => input.current!.click(),
+    /** Has to be somewhere on the page. */
+    picker: (
+      <input
+        ref={input}
+        type="file"
+        hidden
+        accept=".docx"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = ""; // so the same file can be chosen again after it is mended
+          if (file) void openFile(file);
+        }}
+      />
+    ),
+  };
+}
 
+/** Where a worksheet goes in. */
+export function Drop() {
+  const { reading } = useDesk();
+  const { over, tried, choose, picker } = useDrop();
   return (
     <div className={`rounded-control border-2 px-4 py-4 transition-colors duration-150 ease-out sm:px-6 ${over ? "border-foreground bg-foreground text-background" : "border-border bg-muted"}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
@@ -40,24 +59,29 @@ export function Drop() {
         <p role="status" className="sr-only">
           {reading && `Reading ${reading}`}
         </p>
-        <input
-          ref={picker}
-          type="file"
-          hidden
-          accept=".docx"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = ""; // so the same file can be chosen again after it is mended
-            if (file) void openFile(file);
-          }}
-        />
-        <Button disabled={!!reading} focusableWhenDisabled onClick={() => picker.current!.click()}>
+        {picker}
+        <Button disabled={!!reading} focusableWhenDisabled onClick={choose}>
           Choose a Word file
         </Button>
         <Button disabled={!!reading} focusableWhenDisabled className="max-w-full whitespace-normal" onClick={openSample}>
           Try the sample{tried && " from the start"}
         </Button>
       </div>
+      <DropNotes />
+    </div>
+  );
+}
+
+/** Why a file was not opened, and what would be lost with the next one. */
+export function DropNotes() {
+  const { open, unkept, kept, refused } = useDesk();
+  const full = kept.filter(({ id }) => !unkept || id !== open?.id).length >= MOST; // the one that is not kept takes no place
+  const reason = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    reason.current?.scrollIntoView({ block: "nearest", behavior: byKeyboard() ? "instant" : "smooth" });
+  }, [refused]);
+  return (
+    <>
       {refused && (
         <p ref={reason} role="alert" className="mt-3 flex items-start gap-2 text-lg font-medium text-destructive">
           <WarningIcon weight="bold" aria-hidden className="mt-1 size-5 shrink-0" />
@@ -70,6 +94,6 @@ export function Drop() {
           This browser keeps {MOST} worksheets. Opening another one forgets the oldest, {kept.at(-1)!.name}, and its fixes.
         </p>
       )}
-    </div>
+    </>
   );
 }
