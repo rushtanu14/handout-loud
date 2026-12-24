@@ -25,23 +25,23 @@ function night(stage: HTMLElement) {
 
 const dark: Scene = {
   name: "dark",
-  length: 21,
+  length: 15,
   async build(stage) {
     const see = lens(stage, printed());
     night(stage);
-    const said = [heard(stage, "question", 1.7, 4.5), heard(stage, "question", 7.5, 10.1)];
-    const middle = captions(stage, [[0.25, 1.4, "Sound on."], [4.8, 7.2, "That was a math question."], [10.4, 12.5, "What is your answer?"]], "middle");
-    const low = captions(stage, [[14, 17.1, "On paper, there are two blanks."], [17.5, 20.8, "Out loud, there is nothing at all."]]);
-    const division = DIVISION && add(stage, `<p class="small-print">${DIVISION}</p>`);
+    const say = heard(stage, "question", 1.7, 4.4);
+    const middle = captions(stage, [[0.25, 1.5, "Sound on."], [4.6, 6.6, "That was a math question."], [6.9, 8.6, "What is your answer?"]], "middle");
+    const low = captions(stage, [[9.9, 12.2, "On paper, there are two blanks."], [12.5, 14.9, "Out loud, there is nothing at all."]]);
+    const division = DIVISION && add(stage, `<p class="division">${DIVISION}</p>`);
     return (t) => {
       see(t, (t) => {
-        const x = mix(0, 17, ramp(t, 12.6, 9.4, linear));
-        return { eye: [24 + x, 10, 61], at: [32 + x, 0, 45.2], zoom: 1.6, blur: 0.4, lamp: catches(t, 12.8) };
+        const x = mix(0, 13, ramp(t, 8.7, 6.4, linear));
+        return { eye: [24 + x, 10, 61], at: [32 + x, 0, 45.2], zoom: 1.6, blur: 0.4, lamp: catches(t, 8.9) };
       });
-      for (const say of said) say(t);
+      say(t);
       middle(t);
       low(t);
-      if (division) division.style.opacity = String(ramp(t, 4.8, 0.6) - ramp(t, 9, 0.5));
+      if (division) division.style.opacity = String(ramp(t, 0.2, 0.4) - ramp(t, 4.4, 0.4));
     };
   },
 };
@@ -50,17 +50,18 @@ const dark: Scene = {
 
 const platform: Scene = {
   name: "platform",
-  length: 12,
+  length: 9,
   async build(stage) {
     const see = lens(stage);
     night(stage);
     const low = captions(stage, [
-      [0.5, 4.2, "At a station, raised yellow domes mark the edge."],
-      [4.8, 8.2, "People who cannot see it can feel it."],
-      [8.9, 11.7, "What if a worksheet had them too?"],
+      [0.4, 3.1, "At a station, raised yellow domes mark the edge."],
+      [3.5, 5.9, "People who cannot see it can feel it."],
+      [6.4, 8.8, "What if a worksheet had them too?"],
     ]);
     return (t) => {
-      see(t, (t) => {
+      see(t, (now) => {
+        const t = now * 4 / 3;
         if (t < 4.5) return { eye: [t * 0.6, 0.82, -0.5], at: [9 + t * 0.6, 0, 0.35], zoom: 1.5, blur: 0.05, focus: 4.4, lamp: 0.5, train: 66 - t * 6 };
         if (t < 8.6) return { eye: [4 + (t - 4.5) * 0.25, 1.15, -1.05], at: [12, 0, 0.5], zoom: 1.5, blur: 0.05, focus: 5, lamp: 0.42, train: 42 - (t - 4.5) * 13 };
         return { eye: [8, mix(38, 25, ramp(t, 8.6, 3.6, inOut)), 0], at: [8, 0, 0], up: [0, 0, -1], zoom: 1.25, blur: 0, lamp: 0.62, train: 30 - (t - 8.6) * 30 };
@@ -73,26 +74,26 @@ const platform: Scene = {
 // ---- The domes come up through the paper ----
 
 /** When each run of slabs starts to come up. The sounds use these too. */
-export const RISES = [[2, FIRST], [6.3, SECOND], [11, NAME], [11.5, DATE]] as const;
+export const RISES = [[1.5, FIRST], [4.1, SECOND], [7.2, NAME], [7.6, DATE]] as const;
 
 const rise: Scene = {
   name: "rise",
-  length: 18,
+  length: 12,
   async build(stage) {
     const see = lens(stage, printed());
     night(stage);
-    const said = [heard(stage, "question", 1, 4.4, { to: 0.94, place: "low" }), heard(stage, "question", 5, 8.4, { from: 0.94, place: "low" })];
-    const low = captions(stage, [[8.8, 11.6, "Now you can see the silence."], [12.2, 17.2, "Every yellow spot is a place where a student would hear nothing."]]);
+    const said = [heard(stage, "question", 0.5, 3, { to: 0.94, place: "low" }), heard(stage, "question", 3.3, 5.9, { from: 0.94, place: "low" })];
+    const low = captions(stage, [[6.4, 8.5, "Now you can see the silence."], [8.9, 11.8, "Every yellow spot is where a student would hear nothing."]]);
     const cover = add(stage, `<div class="cover"></div>`);
     return (t) => {
       see(t, (t) => {
         const c = path(t, [
           [0, { ex: 17, ey: 9, ez: 61, ax: 25.5, ay: 0, az: 45.8, zoom: 1.6, blur: 0.36 }],
-          [4.2, { ex: 20, ey: 9, ez: 61, ax: 28.5, ay: 0, az: 45.8, zoom: 1.6, blur: 0.36 }, linear],
-          [6.2, { ex: 43, ey: 9, ez: 61, ax: 51.5, ay: 0, az: 45.8, zoom: 1.6, blur: 0.36 }],
-          [8.3, { ex: 45, ey: 9, ez: 61, ax: 53.5, ay: 0, az: 45.8, zoom: 1.6, blur: 0.36 }, linear],
-          [11.6, { ex: 45, ey: 101, ez: 65, ax: 45, ay: 0, az: 40.5, zoom: 1.5, blur: 0.02 }],
-          [18, { ex: 45, ey: 95, ez: 61, ax: 45, ay: 0, az: 39.5, zoom: 1.5, blur: 0.02 }, linear],
+          [2.8, { ex: 20, ey: 9, ez: 61, ax: 28.5, ay: 0, az: 45.8, zoom: 1.6, blur: 0.36 }, linear],
+          [3.9, { ex: 43, ey: 9, ez: 61, ax: 51.5, ay: 0, az: 45.8, zoom: 1.6, blur: 0.36 }],
+          [5.6, { ex: 45, ey: 9, ez: 61, ax: 53.5, ay: 0, az: 45.8, zoom: 1.6, blur: 0.36 }, linear],
+          [7.8, { ex: 45, ey: 101, ez: 65, ax: 45, ay: 0, az: 40.5, zoom: 1.5, blur: 0.02 }],
+          [12, { ex: 45, ey: 96, ez: 61, ax: 45, ay: 0, az: 39.5, zoom: 1.5, blur: 0.02 }, linear],
         ]);
         return {
           eye: [c.ex, c.ey, c.ez], at: [c.ax, c.ay, c.az], zoom: c.zoom, blur: c.blur, lamp: 1,
@@ -101,7 +102,7 @@ const rise: Scene = {
       });
       for (const say of said) say(t);
       low(t);
-      cover.style.opacity = String(ramp(t, 17.4, 0.6, linear));
+      cover.style.opacity = String(ramp(t, 11.6, 0.4, linear));
     };
   },
 };
@@ -121,7 +122,7 @@ function mark(holder: Element) {
 
 const title: Scene = {
   name: "title",
-  length: 6,
+  length: 3,
   async build(stage) {
     const el = add(stage, `<div class="title"><p class="name"><span></span></p><p class="line">${TAGLINE}</p></div>`);
     const [name, line] = el.children as unknown as HTMLElement[];
@@ -129,8 +130,8 @@ const title: Scene = {
     const words = add(name, `<span>Handout Loud</span>`);
     return (t) => {
       draw(t);
-      look(words, { x: -40 * (1 - ramp(t, 0.55, 0.9)), o: ramp(t, 0.55, 0.6) });
-      look(line, { y: 24 * (1 - ramp(t, 1.5, 0.8)), o: ramp(t, 1.5, 0.7) });
+      look(words, { x: -40 * (1 - ramp(t, 0.3, 0.7)), o: ramp(t, 0.3, 0.4) });
+      look(line, { y: 24 * (1 - ramp(t, 0.7, 0.6)), o: ramp(t, 0.7, 0.4) });
       look(el, { s: 1 + t * 0.006 });
     };
   },
@@ -195,63 +196,79 @@ async function mended(app: App) {
   await press(/spots to fix/);
   await until(() => formula(app)?.value);
   await press(/^Use this equation/);
-  await press(/^Make it a heading/);
+  await press(/^Next spot/);
+  await press(/^Make it a level/);
+  await press(/^Next spot/);
   type(await until(() => field(app)), DESCRIPTION);
   await press(/^Use this description/);
+  await press(/^Next spot/);
   await until(() => /red line/.test(field(app)?.value ?? ""));
   type(field(app)!, reworded(field(app)!.value, "steep line in Figure 1"));
   await press(/^Use these words/);
+  await press(/^Next spot/);
   await until(() => formula(app));
   write(app, "v=\\frac{d}{t}");
   await press(/^Use this equation/);
-  await press(/^Yes, they name/);
+  await press(/^Next spot/);
+  await press(/^Use these column names/);
+  await press(/^Finish/);
   await until(() => find(app.doc(), "h2", /page is ready/));
 }
 
 const open: Scene = {
   name: "open",
-  length: 18,
+  length: 15,
   async build(stage) {
     const app = await screen(stage, "/", 1292, 700, [
-      [0.3, 3.5, "A teacher drops in the Word file they already have."],
-      [5.3, 9.2, "It reads the page aloud, close to how a screen reader would."],
-      [9.6, 12.9, "The domes show where it says nothing."],
-      [13.4, 17.7, "This one has seven spots to fix."],
+      [0.3, 3.2, "A teacher drops in the Word file they already have."],
+      [4.5, 8, "It reads the page aloud, close to how a screen reader would."],
+      [8.4, 11, "The domes show where it says nothing."],
+      [11.4, 14.8, "This one has seven spots to fix."],
     ]);
     const carry = await carried(app.win() as Window & typeof globalThis);
     const slide = glide(app.win() as Window & typeof globalThis);
     const file = add(stage, `<div class="file"><i></i>Quadratics practice.docx</div>`);
     const count = () => button(app, /spots to fix/);
     const cursor = mouse(stage, { x: 1660, y: 830 }, [
-      { at: 0.4, over: 2, to: () => middle(app.frame, find(app.doc(), "p", /^Drop a Word|^Let go/), 1.6, 0.6) },
-      { at: 4.1, over: 0.8, to: () => middle(app.frame, button(app, /^Play/)), click: true },
-      { at: 5.6, over: 0.9, to: () => ({ x: 1500, y: 700 }) },
-      { at: 12.4, over: 1, to: () => middle(app.frame, count()) },
+      { at: 0.3, over: 1.8, to: () => middle(app.frame, find(app.doc(), "p", /^Drop a Word|^Let go/), 1.6, 0.6) },
+      { at: 3.4, over: 0.8, to: () => middle(app.frame, button(app, /^Play/)), click: true },
+      { at: 4.8, over: 0.9, to: () => ({ x: 1500, y: 700 }) },
+      { at: 10.4, over: 1, to: () => middle(app.frame, count()) },
     ]);
     let dropped = false;
     return (t) => {
       app.camera(path(t, [
         [0, { x: 646, y: 350, s: 1.28 }],
-        [3, { x: 646, y: 366, s: 1.33 }, linear],
-        [4, { x: 646, y: 301, s: 1.487 }],
-        [12, { x: 656, y: 304, s: 1.5 }, linear],
-        [13.8, { x: 902, y: 206, s: 2.15 }],
-        [18, { x: 902, y: 204, s: 2.2 }, linear],
+        [2.6, { x: 646, y: 366, s: 1.33 }, linear],
+        [3.5, { x: 646, y: 301, s: 1.487 }],
+        [10, { x: 656, y: 304, s: 1.5 }, linear],
+        [11.7, { x: 902, y: 206, s: 2.15 }],
+        [15, { x: 902, y: 204, s: 2.19 }, linear],
       ]));
       slide(t);
       const at = cursor(t);
-      if (t > 1.7 && t < 2.8) carry("dragover");
-      if (t >= 2.8 && !dropped) {
+      if (t > 1.5 && t < 2.4) carry("dragover");
+      if (t >= 2.4 && !dropped) {
         dropped = true;
         carry("drop");
       }
-      const falls = ramp(t, 2.8, 0.3);
-      look(file, { x: at.x + 14, y: at.y + 20 + 30 * falls, s: 1 - 0.35 * falls, o: 1 - falls, rz: -3 + 3 * ramp(t, 0.4, 2) });
+      const falls = ramp(t, 2.4, 0.3);
+      look(file, { x: at.x + 14, y: at.y + 20 + 30 * falls, s: 1 - 0.35 * falls, o: 1 - falls, rz: -3 + 3 * ramp(t, 0.3, 1.8) });
       app.words(t);
       return at;
     };
   },
 };
+
+/** Every press that mends something, and the one after it that moves on. The sounds use these too. */
+export const FIXES: [at: number, over: number, words: RegExp][] = [
+  [2, 0.7, /^Use this equation/], [3.4, 0.4, /^Next spot/],
+  [4.4, 0.5, /^Make it a level/], [5.3, 0.4, /^Next spot/],
+  [8.6, 0.6, /^Use this description/], [9.9, 0.4, /^Next spot/],
+  [12.6, 0.6, /^Use these words/], [13.9, 0.4, /^Next spot/],
+  [16.5, 0.6, /^Use this equation/], [17.7, 0.4, /^Next spot/],
+  [18.8, 0.6, /^Use these column names/], [20, 0.4, /^Finish/],
+];
 
 const fix: Scene = {
   name: "fix",
@@ -259,9 +276,9 @@ const fix: Scene = {
   async build(stage) {
     const app = await screen(stage, "/", 1292, 602, [
       [0.4, 3.8, "Each spot gets fixed right where it is."],
-      [5.8, 10.2, "The teacher writes the words. The app never makes them up."],
-      [11, 15.2, "Anything that only works by eye gets said in words."],
-      [20.2, 23.7, "Seven spots, then none."],
+      [6, 10.2, "The teacher writes the words. The app never makes them up."],
+      [10.9, 15.2, "Anything that only works by eye gets said in words."],
+      [20.8, 23.8, "Seven spots, then none."],
     ]);
     await opened(app);
     const slide = glide(app.win() as Window & typeof globalThis);
@@ -269,13 +286,8 @@ const fix: Scene = {
     const on = (words: RegExp) => () => middle(app.frame, button(app, words));
     const cursor = mouse(stage, { x: 1330, y: 90 }, [
       { at: 0.5, over: 0.7, to: on(/spots to fix/), click: true },
-      { at: 2.4, over: 0.7, to: on(/^Use this equation/), click: true },
-      { at: 4.3, over: 0.6, to: on(/^Make it a heading/), click: true },
-      { at: 9.2, over: 0.7, to: on(/^Use this description/), click: true },
-      { at: 13.4, over: 0.7, to: on(/^Use these words/), click: true },
-      { at: 16.9, over: 0.7, to: on(/^Use this equation/), click: true },
-      { at: 18.7, over: 0.7, to: on(/^Yes, they name/), click: true },
-      { at: 20, over: 1, to: () => ({ x: 1560, y: 760 }) },
+      ...FIXES.map(([at, over, words]) => ({ at, over, to: on(words), click: true })),
+      { at: 21, over: 1, to: () => ({ x: 1560, y: 760 }) },
     ]);
     return (t) => {
       slide(t);
@@ -283,16 +295,16 @@ const fix: Scene = {
         [0, { x: 646, y: 301, s: 1.487 }],
         [1.4, { x: 646, y: 301, s: 1.487 }],
         [2.6, { x: 662, y: 301, s: 1.52 }],
-        [19.4, { x: 672, y: 303, s: 1.55 }, linear],
-        [21, { x: 646, y: 301, s: 1.487 }],
+        [20.3, { x: 672, y: 303, s: 1.55 }, linear],
+        [21.6, { x: 646, y: 301, s: 1.487 }],
       ]));
-      if (t >= 6 && t < 9.3 && field(app)) type(field(app)!, DESCRIPTION.slice(0, Math.round(ramp(t, 6, 3, linear) * DESCRIPTION.length)));
-      if (t >= 11 && t < 13.6 && field(app)) {
+      if (t >= 6.1 && t < 9.1 && field(app)) type(field(app)!, DESCRIPTION.slice(0, Math.round(ramp(t, 6.2, 2.4, linear) * DESCRIPTION.length)));
+      if (t >= 10.7 && t < 13 && field(app)) {
         sentence ||= field(app)!.value;
         const now = "steep line in Figure 1";
-        type(field(app)!, reworded(sentence, now.slice(0, Math.round(ramp(t, 11.2, 1.9, linear) * now.length))));
+        type(field(app)!, reworded(sentence, now.slice(0, Math.round(ramp(t, 10.9, 1.6, linear) * now.length))));
       }
-      if (t >= 14.9 && t < 17) write(app, ["", "v", "v=", "v=d", "v=\\frac{d}{}", "v=\\frac{d}{t}"][Math.min(5, Math.floor((t - 14.9) / 0.32))]);
+      if (t >= 14.8 && t < 16.9) write(app, ["", "v", "v=", "v=d", "v=\\frac{d}{}", "v=\\frac{d}{t}"][Math.min(5, Math.floor((t - 14.8) / 0.32))]);
       app.words(t);
       return cursor(t);
     };
@@ -306,10 +318,10 @@ const after: Scene = {
     const app = await screen(stage, "/", 1292, 602, [[0.3, 4.6, "Now each blank says what it is."], [5, 8.7, "And the student can type in it."]]);
     await opened(app);
     await mended(app);
-    const line = await until(() => [...app.doc().querySelectorAll("ol > li")].find((li) => /edit, blank 3/.test(li.textContent!)));
+    const line = await until(() => [...app.doc().querySelectorAll("ol > li")].find((li) => /Blank 3, after x equals, edit/.test(li.textContent!)));
     line.scrollIntoView({ block: "center", behavior: "instant" });
     const cursor = mouse(stage, { x: 1100, y: 800 }, [
-      { at: 0.1, over: 0.8, to: () => middle(app.frame, line.querySelector("button")), click: true },
+      { at: 0, over: 0.6, to: () => middle(app.frame, line.querySelector("button")), click: true },
       { at: 1.6, over: 1.2, to: () => ({ x: 520, y: 820 }) },
     ]);
     return (t) => {
@@ -321,16 +333,17 @@ const after: Scene = {
 };
 
 /** When the student presses Tab, and when they type. The sounds use these too. */
-export const KEYS = { tab: [4.2, 4.9, 5.6, 10.6], first: 6, two: 9, second: 10.9, three: 14 };
+export const KEYS = { tab: [2.6, 3.1, 3.6, 7.6], first: 3.9, two: 6.95, second: 7.9, three: 11.2 };
 
 const student: Scene = {
   name: "student",
-  length: 18,
+  length: 15,
   async build(stage) {
     const app = await screen(stage, "/", 1292, 602, [
-      [0.3, 3.7, "The student gets one page, in one file."],
-      [4.1, 8.4, "The keyboard is enough."],
-      [14.4, 17.7, "It works offline, and nothing is uploaded."],
+      [0.3, 3.2, "The student gets one page, in one file."],
+      [3.6, 7, "The keyboard is enough."],
+      [8, 11.3, "The voice says which box they are in."],
+      [11.8, 14.8, "It works offline, and nothing is uploaded."],
     ]);
     await opened(app);
     await mended(app);
@@ -347,11 +360,13 @@ const student: Scene = {
     });
     const slide = glide(app.win() as Window & typeof globalThis);
     const key = add(stage, `<div class="key">Tab</div>`);
-    for (const clip of ["first", "two", "second", "three"] as const) window.cues.push({ clip, at: KEYS[clip], to: voice[clip].seconds });
+    // Reached with the Tab key, a box says its name and not the words before it.
+    const skip = { first: voice.first.marks[2], two: 0, second: voice.second.marks[3], three: 0 };
+    for (const clip of ["first", "two", "second", "three"] as const) window.cues.push({ clip, at: KEYS[clip], from: skip[clip], to: voice[clip].seconds });
     let focused = -1;
     return (t) => {
       slide(t);
-      app.camera(path(t, [[0, { x: 646, y: 301, s: 1.487 }], [4, { x: 640, y: 296, s: 1.52 }, linear], [6.4, { x: 560, y: 300, s: 1.85 }], [14, { x: 575, y: 300, s: 1.95 }, linear], [16, { x: 646, y: 301, s: 1.487 }]]));
+      app.camera(path(t, [[0, { x: 646, y: 301, s: 1.487 }], [2.4, { x: 642, y: 298, s: 1.51 }, linear], [4.4, { x: 560, y: 300, s: 1.85 }], [11, { x: 575, y: 300, s: 1.94 }, linear], [13, { x: 646, y: 301, s: 1.487 }]]));
       const at = KEYS.tab.filter((tab) => t >= tab).length - 1;
       if (at !== focused && at >= 0) {
         focused = at;
@@ -362,7 +377,7 @@ const student: Scene = {
       if (t >= KEYS.three + 0.05) type(fields[3], "3");
       const down = KEYS.tab.some((tab) => t >= tab - 0.06 && t < tab + 0.12);
       key.style.setProperty("--up", down ? "3px" : "12px");
-      look(key, { y: down ? 9 : 0, o: ramp(t, 3.7, 0.3) - ramp(t, 11.4, 0.3) });
+      look(key, { y: down ? 9 : 0, o: ramp(t, 2.2, 0.3) - ramp(t, 8.4, 0.3) });
       app.words(t);
     };
   },
@@ -433,11 +448,11 @@ const built: Scene = {
 
 // ---- The same question, answered ----
 
-export const ANSWERS = { first: 0.9, two: 3.6, second: 4.4, three: 7.3, all: 8.4, lamp: 10.9 };
+export const ANSWERS = { first: 0.8, two: 4.85, second: 5.5, three: 9.95, all: 10.9, lamp: 13.9 };
 
 const close: Scene = {
   name: "close",
-  length: 18,
+  length: 21,
   async build(stage) {
     const see = lens(stage, printed(["2", "3"]));
     night(stage);
@@ -449,16 +464,16 @@ const close: Scene = {
     // When each part of the line first appears, and when the last reading reaches it.
     const comes = [A.first, A.first + first.marks[1], A.first + first.marks[2], A.second, A.second + second.marks[1], A.second + second.marks[2], A.second + second.marks[3]];
     const again = solved.marks.map((m) => A.all + m);
-    const low = captions(stage, [[11.6, 14, "The same question. Now it can be answered."]]);
+    const low = captions(stage, [[14.6, 17, "The same question. Now it can be answered."]]);
     const cover = add(stage, `<div class="cover" style="background:#000;z-index:31"></div>`);
     const end = add(stage, `<div class="title" style="z-index:32"><p class="name"><span></span><span>Handout Loud</span></p><p class="line">${TAGLINE}</p>${ADDRESS && `<p class="address">${ADDRESS}</p>`}</div>`);
     const draw = mark(end.querySelector(".name span")!);
     return (t) => {
       see(t, (t) => {
-        const x = mix(0, 9, ramp(t, 10.8, 3.8, linear));
-        return { eye: [31 + x, 19, 66], at: [38 + x, 0, 45], zoom: 1.5, blur: 0.42, lamp: t < 14.6 ? catches(t, A.lamp) : 0 };
+        const x = mix(0, 9, ramp(t, 13.8, 4, linear));
+        return { eye: [31 + x, 19, 66], at: [38 + x, 0, 45], zoom: 1.5, blur: 0.42, lamp: t < 17.6 ? catches(t, A.lamp) : 0 };
       });
-      const gone = ramp(t, 11, 0.4);
+      const gone = ramp(t, A.lamp + 0.1, 0.4);
       parts.forEach((part, i) => {
         const lit = t >= again[0] ? (t >= again[i] ? 1 : 0.35) : 1;
         part.style.opacity = String(ramp(t, comes[i] - 0.04, 0.14, linear) * lit * (1 - gone));
@@ -466,9 +481,9 @@ const close: Scene = {
         if (part.matches("b")) for (const inner of part.children) (inner as HTMLElement).style.opacity = t >= typed ? "1" : "0";
       });
       low(t);
-      cover.style.opacity = String(ramp(t, 14, 0.5, linear));
-      draw(t - 14.5);
-      look(end, { o: ramp(t, 14.5, 0.5), s: 1 + (t - 14.5) * 0.005 });
+      cover.style.opacity = String(ramp(t, 17, 0.5, linear));
+      draw(t - 17.5);
+      look(end, { o: ramp(t, 17.5, 0.5), s: 1 + (t - 17.5) * 0.005 });
     };
   },
 };
