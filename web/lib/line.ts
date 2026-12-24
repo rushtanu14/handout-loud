@@ -14,5 +14,5 @@ export function spoken(line: Piece[]): string {
 export const answerLine = (labelled: boolean): Piece[] =>
   ["x equals", "or x equals"].flatMap((text, i) => {
     const gap = { kind: "gap", key: `blank-${i + 3}`, slabs: 4 } as const;
-    return [{ kind: "words", text }, labelled ? { ...gap, box: `Blank ${i + 3}, after ${text}, edit` } : { ...gap, silent: true }];
+    return [{ kind: "words", text }, labelled ? { ...gap, box: `Question 1, blank ${i + 1} of 2, after ${text}, edit` } : { ...gap, silent: true }];
   });

@@ -5,7 +5,7 @@ import { DOMParser } from '@xmldom/xmldom';
 import { strFromU8, unzipSync } from 'fflate';
 import { boxesOf } from './boxes.ts';
 import { applyFix, blockAt } from './fix.ts';
-import { review, say, sayMath, startSpeech } from './listen.ts';
+import { review, say, sayBox, sayMath, startSpeech } from './listen.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
 import { inside, readDocx, type Trace } from './read-docx.ts';
@@ -62,10 +62,11 @@ function sheet(seed: number) {
   const paragraph = () => p(`${run(`${mark()} `)}${some(4, inline)}`, pick(['', '', style('Heading2'), style('nothing'), ...[0, 1, 2].map((l) => `<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr>`)]));
   const table = (deep: number): string => {
     const [high, wide] = [1 + below(4), 1 + below(4)];
-    const cells = Array.from({ length: high }, () => Array.from({ length: wide }, () => random() < 0.35));
-    const corner = high > 1 && cells[0].some((empty) => !empty);
-    cells.forEach((row, r) => row.forEach((empty, c) => { if (empty && !(corner && r + c === 0)) emptyCells++; }));
-    return `<w:tbl>${cells.map((row, r) => `<w:tr>${r === 0 && random() < 0.4 ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${row.map((empty) => `<w:tc>${empty ? p('') : some(2, () => block(deep - 1))}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
+    const cells = Array.from({ length: high }, () => Array.from({ length: wide }, () => (random() < 0.35 ? '' : some(2, () => block(deep - 1)))));
+    // In front of "1. osmosis" an empty first cell is a place to write, not the corner of the table, when the ones under it are empty too.
+    const corner = high > 1 && cells[0].some(Boolean) && (cells.some(([first]) => first) || !cells[0].some((content) => /^<w:p><w:pPr><w:numPr><w:ilvl w:val="[01]"/.test(content)));
+    cells.forEach((row, r) => row.forEach((content, c) => { if (!content && !(corner && r + c === 0)) emptyCells++; }));
+    return `<w:tbl>${cells.map((row, r) => `<w:tr>${r === 0 && random() < 0.4 ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${row.map((content) => `<w:tc>${content || p('')}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
   };
   const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : paragraph());
   const body = some(7, () => block(2));
@@ -133,10 +134,15 @@ test(`${RUNS} random worksheets: the preview says every box by the name it has o
     const names = Array.from(toPage(worksheet, 'Test.docx').matchAll(/<(?:input|textarea)[^>]* aria-label="([^"]*)"/g), ([, name]) => name.replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(+code)));
     const boxes = boxesOf(worksheet.blocks);
     assert.deepEqual(Array.from(boxes.values()).flat().map(({ name }) => name), names);
+    assert.equal(new Set(names).size, names.length, 'two boxes have one name');
     const heard = worksheet.blocks.map((block) => say(block, { boxes })).join('\n');
     assert.equal(heard.match(/\bedit\b/g)?.length ?? 0, names.length);
-    const starts = (text: string) => text.match(/Blank \d+|Equation blank(?: \d+)?, in|Answer (?:to|for)/g);
-    assert.deepEqual(starts(heard), starts(names.join('\n')));
+    let from = 0;
+    for (const box of Array.from(boxes.values()).flat()) {
+      const at = heard.indexOf(sayBox(box), from);
+      assert.ok(at >= 0, `${sayBox(box)} is not heard after the box before it`);
+      from = at + sayBox(box).length;
+    }
   });
 });
 

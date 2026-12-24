@@ -106,7 +106,7 @@ test('blanks: silent at NVDA defaults, counted at "most", a labelled box once fi
   const [block] = read(p(run('x = ________'))).blocks;
   assert.equal(say(block), 'x equals');
   assert.equal(say(block, { level: MOST }), 'x equals 8 line');
-  assert.deepEqual(onPage([block]), ['x equals Blank 1, after x equals, edit']);
+  assert.deepEqual(onPage([block]), ['x equals Blank, after x equals, edit']);
 });
 
 test('every way teachers make a blank is one blank, and look-alikes are none', () => {
@@ -186,7 +186,7 @@ test('directions that need a pen are flagged, the same words in other uses are n
   for (const s of fine) assert.deepEqual(pens(s), [], s);
   assert.deepEqual(codes(p(run('Color the even numbers red.'))), ['needs-colour']); // one spot, not two about the same words
   const doc = read(p(run('Circle the verb.')));
-  assert.equal(review(doc).blocks[0].problems[0].why, '"Circle" needs a pen. On the student page, the student can only type.');
+  assert.equal(review(doc).blocks[0].problems[0].why, '"Circle" needs a pen, and on the student page the student can only type.');
   assert.deepEqual(review(applyFix(doc, [0], { kind: 'reword', part: 0, text: 'Type the verb.' })).blocks[0].problems, []);
 });
 
@@ -213,7 +213,7 @@ test('column names under a title row, or in the row the teacher picks, and joine
   const [{ block, problems: [problem] }] = review(doc).blocks;
   assert.equal(problem.why, 'Word names the columns by itself, but on a web page the student hears only "row 3, column 1, June, column 2, blank, column 3...".');
   const after = applyFix(doc, [0], { kind: 'header-row' });
-  assert.match(onPage(after.blocks)[0], /row 3, Month, column 1, June, Event, column 2, Answer for table 1, row 3, June, Event, edit, multi line, Country, column 3, Austria\nrow 4, Month, column 1, July and August, Country, column 3, France$/);
+  assert.match(onPage(after.blocks)[0], /row 3, Month, column 1, June, Event, column 2, Event where Month is June, table 1, row 3, edit, multi line, Country, column 3, Austria\nrow 4, Month, column 1, July and August, Country, column 3, France$/);
   const html = toPage(after, 'Test.docx');
   assert.match(html, /<thead><tr><td colspan="3"><p>Summer 1914<\/p><\/td><\/tr><tr><th scope="col"><p>Month/);
   assert.match(onPage(applyFix(doc, [0], { kind: 'header-row', row: 0 }).blocks)[0], /row 2, Summer 1914, column 1, Month/);
@@ -248,11 +248,12 @@ test('every reason is one plain sentence of at most 30 words, with no false clai
   const doc = read(
     [p(run(`${long} ____ ____`)), p(run('Bold title', '<w:b/>')), p(image(1, 'Picture 1', 4, 3)), p(image(2, 'Picture 2', 1.75, 0.6)), p(image(2, 'Equation', 1.75, 0.6, long)), p(math(frac(r('1'), ''))), p(run(`${long} x^2 + 2x + 1 + 3 + 4 + 5 + 6 + 7 + 8 + 9`)), p(run('Use the red line in the graph on the right.')),
       tbl([cell(p(run(long))), cell(p(run(long)), '<w:gridSpan w:val="2"/>')], [cell(p(run(long))), cell(p('')), cell(p(''))]), p('<w:r><w:sym w:font="Webdings" w:char="F070"/></w:r>'), p(run(long, '<w:vanish/>')),
+      ...['1. Find the area.', 'a) 12', 'b) 14', '2. Circle the verb.', 'a) She sings.', 'b) They ran.'].map((l) => p(run(l))),
       p(`${run('Main')}<w:r><w:drawing><wps:txbx><w:txbxContent>${p(run('Hint'))}</w:txbxContent></wps:txbx></w:drawing></w:r>`)].join(''),
   );
   const { blocks, file } = review(doc);
   const all = [...blocks.flatMap((b) => b.problems), ...file];
-  assert.equal(new Set(all.map((q) => q.code)).size, 13);
+  assert.equal(new Set(all.map((q) => q.code)).size, 15);
   for (const { why } of all) {
     assert.ok(why.split(/\s+/).length <= 30, `${why.split(/\s+/).length} words: ${why}`);
     assert.ok(!/[.?!] [A-Z]/.test(why.replace(/"[^"]*"/g, '""')), `one sentence: ${why}`);
@@ -292,15 +293,15 @@ test('joined cells: each remembers what it covers', () => {
   assert.deepEqual(problems(t).map((q) => q.code), ['table-no-header', 'table-merged']);
   const page = toPage({ lang: 'en', blocks: [t], lost: [], elsewhere: [] }, 'Test.docx');
   assert.match(page, /<tr><td rowspan="2"><p>Metal<\/p><\/td><td colspan="2"><p>Tests<\/p><\/td><\/tr><tr><td><p>Acid/);
-  assert.ok(!page.includes('Answer for table'));
+  assert.ok(!page.includes('table 1'));
 });
 
 test('a table with one cell is a box around something, not a table of its own', () => {
   const rivers = tbl([cell(p(run('River'))), cell(p(run('Length')))], [cell(p(run('Nile'))), cell(p(''))]);
   const w = read(tbl([cell(p(run('Word bank: delta, spring')))]) + p(run('1. Explain why rivers bend.')) + tbl([cell(p(''))]) + p(run('Fill in Table 1.')) + rivers);
   const boxes = Array.from(boxesOf(w.blocks).values()).flat();
-  assert.deepEqual(boxes.map(({ name, rows }) => [name, rows]), [['Answer, space for 1. Explain why rivers bend.', 3], ['Answer for table 1, row 2, Nile, Length', 1]]);
-  assert.deepEqual(onPage(w.blocks).slice(0, 3), ['Word bank: delta, spring', '1. Explain why rivers bend.', 'Answer, space for 1. Explain why rivers bend. edit, multi line']);
+  assert.deepEqual(boxes.map(({ name, rows }) => [name, rows]), [['Answer to 1. Explain why rivers bend.', 3], ['Length where River is Nile, table 1, row 2', 1]]);
+  assert.deepEqual(onPage(w.blocks).slice(0, 3), ['Word bank: delta, spring', '1. Explain why rivers bend.', 'Answer to 1. Explain why rivers bend. edit, multi line']);
   const html = toPage(w, 'Test.docx');
   assert.match(html, /<div class="frame"><p>Word bank: delta, spring<\/p><\/div>/);
   assert.equal(html.match(/role="region"/g)?.length, 1);
@@ -316,7 +317,7 @@ test('signs from the old symbol fonts become what the teacher sees, and a box to
   assert.equal(text(run('Water') + '<w:r><w:sym w:font="Wingdings" w:char="F0E0"/></w:r>' + run('steam')), 'Water→steam');
   const tick = '<w:r><w:sym w:font="Wingdings" w:char="F0A8"/></w:r>';
   const old = '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:checkBox/></w:ffData></w:fldChar></w:r>';
-  for (const square of [tick, old]) assert.match(onPage(read(p(run('Is the sun a star? ') + square + run(' Yes ') + square + run(' No'))).blocks)[0], / Answer to Is the sun a star\? (white square|☐) Yes \1 No, edit, multi line$/);
+  for (const square of [tick, old]) assert.match(onPage(read(p(run('Is the sun a star? ') + square + run(' Yes ') + square + run(' No'))).blocks)[0], /(white square|☐) Yes \1 No Answer to Is the sun a star\? edit, multi line$/);
 });
 
 test('names from the file never reach inherited properties', () => {
@@ -449,7 +450,7 @@ test('files made to be slow or huge are read quickly or refused', () => {
   // Long runs of one sign, in each place where text is tidied.
   const run80 = (sign: string) => sign.repeat(80_000);
   const long = performance.now();
-  for (const body of [p(image(1, 'P', 1, 1, `a${run80(' ')}b`) + run('Look')), p(run(`a${run80(',')}b ____`)), p(run(`one two ${run80(',')}three four five six seven eight nine ten eleven?`)), p(run(`x^2${run80('!')}y`)), p(run(`all of the${run80(' ')}x`)), p(run(`a ${run80('- ')}>`)), p(run(`:${run80(' ')}:`))]) {
+  for (const body of [p(image(1, 'P', 1, 1, `a${run80(' ')}b`) + run('Look')), p(run(`a${run80(',')}b ____`)), p(run(`Answer${run80('!')} x y ____`)), p(run(`one two ${run80(',')}three four five six seven eight nine ten eleven?`)), p(run(`x^2${run80('!')}y`)), p(run(`all of the${run80(' ')}x`)), p(run(`a ${run80('- ')}>`)), p(run(`:${run80(' ')}:`)), p(run(`${run80('T F ')}x ____`)), p(run(`${run80('Answer questions ')}:`)), p(run(`1. Find${run80(' ')}x.`)) + p(run(`a) ${run80('(')}1`)) + p(run(`b) ${run80('a) ')}2`))]) {
     const w = read(body);
     review(w);
     toPage(w, 'Test.docx');
@@ -488,10 +489,10 @@ test('fixing the sample changes what is heard, leaves the old worksheet alone, a
   const heard = onPage(w.blocks);
   assert.equal(heard[3], '1. Use the formula below to solve x squared minus 5 x plus 6 equals 0.');
   assert.equal(heard[7], 'heading level 2, Part B: Reading a graph');
-  assert.equal(heard[9], '3. Use the steep line in Figure 1 to find the speed: Blank 5, after Figure 1 to find the speed, edit m slash s.');
+  assert.equal(heard[9], '3. Use the steep line in Figure 1 to find the speed: Question 3, blank 1 of 2, after Figure 1 to find the speed, edit m slash s.');
   assert.equal(heard[12], 'v equals d over t');
   assert.equal(w.blocks[12].kind, 'equation');
-  assert.match(heard[14], /row 3, Time \(s\), column 1, 1, Distance \(m\), column 2, Answer for table 1, row 3, 1, Distance \(m\), edit, multi line/);
+  assert.match(heard[14], /row 3, Time \(s\), column 1, 1, Distance \(m\), column 2, Distance \(m\) where Time \(s\) is 1, table 1, row 3, edit, multi line/);
   assert.match(heard[13], /Answer to 4\. Copy your readings into the table\. edit, multi line$/);
   assert.deepEqual(new Set(review(w).blocks.flatMap((b) => b.problems.map((q) => q.code))), new Set(['blank']));
   assert.deepEqual(old, copy);

@@ -4,7 +4,7 @@
 import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
 import { CHOOSE } from './omml.ts';
-import { columnOf, isFrame, isGrid, namedBy, numberBlanks } from './questions.ts';
+import { columnOf, isFrame, isGrid, namedBy, numberBlanks, unclearLetters } from './questions.ts';
 import { canShow, clip, flatText, textBlocks, typedMath } from './text.ts';
 import type { Block, Part, Path, Picture, Problem, ProblemCode, TableBlock, Worksheet } from './types.ts';
 
@@ -193,7 +193,7 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
     const values = (block.names ?? 0) + 1;
     if (!block.header && block.rows.length > values && !isGrid(block)) flag('table-no-header', `Word names the columns by itself, but on a web page the student hears only "${clip(say(block, { boxes: new Map() }).split('\n')[values + 1])}".`);
     if (block.merged) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
-    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { above, path: [...path, r, c, k], hues, looks }));
+    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { above, path: [...path, r, c, k], hues, looks }), ...lettersProblem(cell, k, [...path, r, c, k]));
     return out;
   }
   const { parts } = block;
@@ -234,7 +234,7 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
   if (pen && !blanks.length && !out.some(({ code, found = '' }) => code === 'needs-colour' && /^colou?r/i.test(found))) {
     const at = pen.index + pen[0].length - pen[1].length;
     const found = text.slice(at, at + pen[1].length);
-    flag('needs-pen', `"${found}" needs a pen. On the student page, the student can only type.`, { part: partAt(at), found });
+    flag('needs-pen', `"${found}" needs a pen, and on the student page the student can only type.`, { part: partAt(at), found });
   }
   const struck = parts.findIndex((i) => i.type === 'text' && i.struck && /[\p{L}\p{N}]/u.test(i.text));
   if (struck >= 0) {
@@ -249,6 +249,16 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
   return out;
 }
 
+/** Lines a), b), c) under a question that may be choices or parts. It takes the blocks around the question to see that. */
+function lettersProblem(blocks: Block[], i: number, at?: Path): Problem[] {
+  const letters = unclearLetters(blocks, i);
+  if (!letters) return [];
+  const why = letters.guess === 'choices'
+    ? `The student gets one box for ${letters.range}, because they look like choices, but they may be parts to answer one by one.`
+    : `The student gets a box for each of ${letters.range}, because they look like parts to answer one by one, but they may be choices.`;
+  return [{ code: 'choices-or-parts', why, letters, ...(at && { at }) }];
+}
+
 /** Every block with its problems, plus anything in the file that the student page leaves out. */
 export function review(worksheet: Worksheet): { blocks: { block: Block; path: Path; problems: Problem[] }[]; file: Problem[] } {
   const parts = Array.from(textBlocks(worksheet.blocks), ({ block }) => block.parts).flat();
@@ -261,7 +271,7 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
     // Floating boxes in a row are one question to the teacher, not one for each line in them.
     const found = problems(block, { above, path: [i], hues, looks }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
-    return { block, path: [i], problems: found };
+    return { block, path: [i], problems: [...found, ...lettersProblem(worksheet.blocks, i)] };
   });
   const file: Problem[] = [
     ...worksheet.lost.map((t) => ({ code: 'not-read' as const, why: `The student hears nothing for this, because it could not be read: "${clip(t)}".`, found: t })),

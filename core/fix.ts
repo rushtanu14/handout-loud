@@ -1,5 +1,6 @@
 // One fix by the teacher -> a new worksheet. The old one is never changed, so undo means keeping it.
 import { safeMathml } from './mathml.ts';
+import { withLetters } from './questions.ts';
 import { cutBlanks, textBlocks, type TextPart, typedMath, wordsAround } from './text.ts';
 import type { Block, Fix, Part, Path, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -13,23 +14,25 @@ function blockIn(blocks: Block[], [i, row, column, ...rest]: Path): Block {
 }
 export const blockAt = (worksheet: Worksheet, path: Path) => blockIn(worksheet.blocks, path);
 
-function swap(blocks: Block[], [i, row, column, ...rest]: Path, next: Block): Block[] {
-  if (row === undefined) return blocks.with(i, next);
+/** `change` gets the blocks at the end of the path, and which of them it is about. */
+function swap(blocks: Block[], [i, row, column, ...rest]: Path, change: (siblings: Block[], i: number) => Block[]): Block[] {
+  if (row === undefined) return change(blocks, i);
   const table = blocks[i] as TableBlock;
   const cells = table.rows[row];
-  return blocks.with(i, { ...table, rows: table.rows.with(row, cells.with(column, swap(cells[column], rest, next))) });
+  return blocks.with(i, { ...table, rows: table.rows.with(row, cells.with(column, swap(cells[column], rest, change))) });
 }
 
 export function applyFix(worksheet: Worksheet, path: Path, fix: Fix): Worksheet {
   const block = blockAt(worksheet, path);
-  return { ...worksheet, blocks: swap(worksheet.blocks, path, fixed(worksheet, block, fix)) };
+  return { ...worksheet, blocks: swap(worksheet.blocks, path, (siblings, i) => (fix.kind === 'letters' ? withLetters(siblings, i, fix.are) : siblings.with(i, fixed(worksheet, block, fix)))) };
 }
 
-function fixed(worksheet: Worksheet, block: Block, fix: Fix): Block {
+function fixed(worksheet: Worksheet, block: Block, fix: Exclude<Fix, { kind: 'letters' }>): Block {
   if (fix.kind === 'header-row') {
     if (block.kind !== 'table') throw new TypeError('Only a table has a header row.');
     return { ...block, header: true, names: fix.row ?? block.names };
   }
+  if (block.kind === 'table' && fix.kind === 'answer-space' && !fix.lines) return { ...block, answer: 0 };
   if (block.kind === 'table') throw new TypeError('Point this fix at a block inside the table.');
   if (fix.kind === 'heading') return { ...block, kind: 'heading', level: fix.level, title: false };
   if (fix.kind === 'answer-space') return { ...block, answer: fix.lines };

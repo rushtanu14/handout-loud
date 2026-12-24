@@ -376,7 +376,7 @@ function build({ worksheet, trace }: Reading, steps: Step[], parse: (xml: string
 /** `left` are the places that are as they were, because something done there has no safe place in the file. */
 export function writeDocx(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; fix: Fix | null }[], DOMParser: Parser = globalThis.DOMParser): { bytes: Uint8Array<ArrayBuffer>; left: Path[] } {
   // Answer boxes are only on the student page, and "leave it as it is" changes nothing.
-  const fixes = steps.flatMap(({ path, fix }) => (fix && fix.kind !== 'answer-space' ? [{ path, fix }] : []));
+  const fixes = steps.flatMap(({ path, fix }) => (fix && fix.kind !== 'answer-space' && fix.kind !== 'letters' ? [{ path, fix }] : []));
   if (!fixes.length) return { bytes, left: [] };
   const parse = (xml: string) => (new DOMParser().parseFromString(xml, 'text/xml') as Document).documentElement;
   const open = (bytes: Uint8Array): Reading => {

@@ -24,6 +24,7 @@ export const SPOT: Record<Exclude<ProblemCode, "blank" | "not-read" | "outside-p
   "table-no-header": "Table with no column names",
   "table-merged": "Joined cells",
   "text-box": "Floating text box",
+  "choices-or-parts": "Choices or parts?",
 };
 
 /** What to ask for when a line needs new words. */
@@ -59,6 +60,7 @@ export function FixForm(props: FormProps) {
   const advice = useId();
   if (problem.code === "fake-heading") return <Heading {...props} />;
   if (problem.code === "table-no-header") return <Columns {...props} />;
+  if (problem.code === "choices-or-parts") return <ChoicesOrParts {...props} />;
   if (problem.code in ASK) return <Reword {...props} />;
   if (problem.code === "picture-no-description" || describing) return <Describe {...props} draft={draft?.describing ? draft : undefined} />;
   if (problem.code === "equation-picture") return <Equation {...props} typed={[]} other={<Button onClick={() => setDescribing(true)}>It is not an equation</Button>} />;
@@ -76,7 +78,7 @@ export function FixForm(props: FormProps) {
   );
 }
 
-interface FrameProps extends Pick<FormProps, "problem" | "onLeave"> {
+interface FrameProps extends Pick<FormProps, "problem"> {
   /** The fields. They get the id of the text that says what is wrong, if anything is. */
   children: (wrong?: string) => ReactNode;
   action?: string;
@@ -85,6 +87,8 @@ interface FrameProps extends Pick<FormProps, "problem" | "onLeave"> {
   asks?: string;
   /** Gives back what is wrong, if anything. */
   onSubmit?: () => string | void;
+  /** Missing where one of the answers is to leave it as it is. */
+  onLeave?: () => void;
 }
 
 /** The shared frame: the reason, the fields, what is wrong, the buttons. */
@@ -126,9 +130,11 @@ function Form({ problem, children, action, other, asks = "", onSubmit, onLeave }
           </Button>
         )}
         {other}
-        <Button data-leave variant={action ? "link" : "primary"} aria-describedby={action ? undefined : `${id} ${asks}`} onClick={onLeave}>
-          Leave it as it is
-        </Button>
+        {onLeave && (
+          <Button data-leave variant={action ? "link" : "primary"} aria-describedby={action ? undefined : `${id} ${asks}`} onClick={onLeave}>
+            Leave it as it is
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -172,6 +178,29 @@ function Columns({ block, problem, onFix, onLeave }: FormProps) {
             ))}
           </Select>
         </label>
+      )}
+    </Form>
+  );
+}
+
+const LETTERS = { choices: "Choices, one box", parts: "Parts, a box for each" };
+
+function ChoicesOrParts({ problem, onFix }: FormProps) {
+  const { range, guess } = problem.letters!;
+  const other = guess === "choices" ? "parts" : "choices";
+  const asks = useId();
+  return (
+    <Form
+      problem={problem}
+      asks={asks}
+      action={LETTERS[guess]}
+      other={<Button onClick={() => onFix({ kind: "letters", are: other })}>{LETTERS[other]}</Button>}
+      onSubmit={() => onFix({ kind: "letters", are: guess })}
+    >
+      {() => (
+        <p id={asks} className="text-lg font-semibold">
+          Are {range} choices, or parts to answer one by one?
+        </p>
       )}
     </Form>
   );

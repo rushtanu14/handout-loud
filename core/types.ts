@@ -44,7 +44,12 @@ export interface TextBlock {
   box?: true;
   /** Lines of answer space the student gets after this block. 0 or missing means none. */
   answer?: 0 | 1 | 3;
+  /** What the teacher said the lines a), b), c) under this question are. */
+  letters?: Letters;
 }
+
+/** Lines a), b), c) under a question: choices share one answer box, parts get one each. */
+export type Letters = 'choices' | 'parts';
 
 export interface TableBlock {
   kind: 'table';
@@ -56,6 +61,8 @@ export interface TableBlock {
   /** How many columns and rows each cell covers, same order as rows. 0 rows: it belongs to the joined cell above. */
   spans?: [wide: number, high: number][][];
   box?: true;
+  /** The teacher said that no box is missing in it. */
+  answer?: 0;
 }
 
 export type Block = TextBlock | TableBlock;
@@ -63,6 +70,7 @@ export type Block = TextBlock | TableBlock;
 export type ProblemCode =
   | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
   | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
+  | 'choices-or-parts'
   | 'not-read' | 'outside-page';
 
 export interface Problem {
@@ -79,6 +87,8 @@ export interface Problem {
   found?: string;
   /** 'fake-heading': the level to suggest. */
   suggest?: number;
+  /** 'choices-or-parts': the lines it is about, as in "a) to d)", and what they are taken for until the teacher says. */
+  letters?: { range: string; guess: Letters };
 }
 
 /** [block] at the top level, or [block, row, column, block] inside a table cell. */
@@ -91,4 +101,5 @@ export type Fix =
   | { kind: 'decorative'; part: number }
   | { kind: 'equation'; part: number; mathml: string }
   | { kind: 'reword'; part: number; text: string }
+  | { kind: 'letters'; are: Letters }
   | { kind: 'answer-space'; lines: 0 | 1 | 3 };
