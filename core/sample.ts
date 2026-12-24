@@ -46,6 +46,7 @@ const BODY = [
   p(`<m:oMathPara>${QUADRATIC}</m:oMathPara>`),
   p(run('x = ________ or x = ________')),
   p(`${run('Find the value of ')}${FRACTION}${run(' when x = 3. Show your work.')}`, item()),
+  p('').repeat(4),
   p(run('Part B: Reading a graph', BOLD)),
   p(image(1, 'Picture 1', 4, 3), '<w:jc w:val="right"/>'),
   p(run('Use the red line in the graph on the right to find the speed of the cart.'), item()),

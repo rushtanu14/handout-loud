@@ -126,7 +126,7 @@ function Examples() {
     <>
       <section className="page py-14 sm:py-20">
         <h2 className="text-3xl font-bold tracking-[-0.01em] sm:text-4xl">What goes silent</h2>
-        <p className="mt-3 mb-6 max-w-[60ch] text-lg">Six more spots from the same worksheet. On paper they look fine.</p>
+        <p className="mt-3 mb-6 max-w-[60ch] text-lg">Five more spots from the same worksheet. On paper they look fine.</p>
         <Suspense fallback={spotsRoom}>{show ? <Spots /> : spotsRoom}</Suspense>
       </section>
 

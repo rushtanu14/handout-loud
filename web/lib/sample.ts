@@ -13,7 +13,6 @@ const MENDS: Partial<Record<ProblemCode, [done: string, fix: (at: Problem) => Fi
   "picture-no-description": ["Fixed by describing it.", ({ part }) => ({ kind: "describe", part: part!, text: "Figure 1. Distance in meters against time in seconds. The steep line reaches 3 meters at 2 seconds." })],
   "needs-colour": ["Fixed by rewording the line.", ({ part }) => ({ kind: "reword", part: part!, text: "Use the steep line in Figure 1 (red) to find the speed of the cart." })],
   "equation-picture": ["Fixed by typing the equation.", ({ part }) => ({ kind: "equation", part: part!, mathml: "<mi>v</mi><mo>=</mo><mfrac><mi>d</mi><mi>t</mi></mfrac>" })],
-  "table-no-header": ["Fixed by naming the columns.", () => ({ kind: "header-row" })],
 };
 
 /** The sample before and after, one row per check, and the student page it becomes. */

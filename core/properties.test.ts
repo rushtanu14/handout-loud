@@ -5,6 +5,7 @@ import { DOMParser } from '@xmldom/xmldom';
 import { strFromU8, unzipSync } from 'fflate';
 import { boxesOf } from './boxes.ts';
 import { applyFix, blockAt } from './fix.ts';
+import { groupsOf } from './groups.ts';
 import { hear, problems, review, say, sayBox, sayMath, startSpeech } from './listen.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
@@ -50,6 +51,7 @@ function sheet(seed: number) {
       () => (blanks++, `${run('_'.repeat(3 + below(50)))}${run(' then ')}`),
       () => (blanks++, `${run('__', '<w:b/>')}${run('___')}${run(' then ')}`),
       () => (blanks++, `${run('\t\t', '<w:u w:val="single"/>')}${run(' then ')}`),
+      () => `${run(pick(['x', '3x', 'x + 1', '(a - b)', 'v_', 'C', '40', 'cm']))}${run(pick(['2', 'n', '-1', '0', 'th', 'x+1']), '<w:vertAlign w:val="superscript"/>')}${run(pick([' + 1 = 5 ', ' or ', '. ', ' - 4y', ')']))}`,
       math,
       () => image(1 + below(2), pick(HOSTILE), 1 + below(5), 0.5 + below(3), random() < 0.5 ? pick(HOSTILE) : ''),
       () => `<w:hyperlink r:id="${pick(['good', 'bad'])}">${run(words())}</w:hyperlink>`,
@@ -68,8 +70,8 @@ function sheet(seed: number) {
     cells.forEach((row, r) => row.forEach((content, c) => { if (!content && !(corner && r + c === 0)) emptyCells++; }));
     return `<w:tbl>${cells.map((row, r) => `<w:tr>${r === 0 && random() < 0.4 ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${row.map((content) => `<w:tc>${content || p('')}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
   };
-  const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : paragraph());
-  const body = some(7, () => block(2));
+  const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : random() < 0.2 ? p(run(`${pick(['Part', 'Part', 'Part', 'Name:', 'Answer', 'Why'])} ${random() < 0.5 ? mark() : ''}`, '<w:b/>')) : paragraph());
+  const body = (random() < 0.5 ? p(run(mark()), style('Heading1')) : '') + some(7, () => block(2));
   const bytes = makeDocx(body, [['good', 'hyperlink', 'https://example.org/?a=1&b="2"', 'External'], ['bad', 'hyperlink', 'javascript:alert(1)', 'External']]);
   const trace = {} as Trace;
   return { bytes, trace, worksheet: readDocx(bytes, DOMParser, trace), marks, blanks, mathBlanks, emptyCells, random, below, pick };
@@ -169,6 +171,24 @@ test(`${RUNS} random worksheets: a sign nobody hears belongs to one spot, and wi
       }
     }
   });
+});
+
+test(`${RUNS} random worksheets: one press leaves nothing of what it puts right, and all the rest is with the teacher`, () => {
+  const seen = new Map<string, number>();
+  each(({ bytes, worksheet }) => {
+    const boxes = boxesOf(worksheet.blocks);
+    const { sure, yours } = groupsOf(worksheet, boxes);
+    const open = (w: Worksheet) => review(w).blocks.flatMap(({ problems }) => problems.map(({ code }) => code)).filter((code) => code !== 'blank').toSorted();
+    const spots = sure.flatMap((group) => (seen.set(group.kind, (seen.get(group.kind) ?? 0) + group.spots.length), group.spots));
+    assert.equal(spots.filter(({ fix }) => !fix).length, Array.from(boxes.values()).flat().length);
+    const fixes = spots.filter(({ fix }) => fix);
+    assert.deepEqual([...fixes, ...yours].map(({ problem }) => problem!.code).toSorted(), open(worksheet));
+    // Each one lands where it belongs, also when a line has several, and nothing new turns up.
+    assert.deepEqual(open(fixes.reduce((now, { path, fix }) => applyFix(now, path, fix!), worksheet)), yours.map(({ problem }) => problem.code).toSorted());
+    for (const { was, now } of sure) assert.ok(was !== now && now, was);
+    assert.deepEqual(writeDocx(bytes, fixes.map(({ path, fix }) => ({ path, fix: fix! })), DOMParser).left, []);
+  });
+  assert.ok(['boxes', 'math', 'heading'].every((kind) => seen.get(kind)! > 20), JSON.stringify([...seen]));
 });
 
 // Reads the page strictly: anything that looks like a tag has to be one the page is allowed to write.

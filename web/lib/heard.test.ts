@@ -68,7 +68,7 @@ test("the first screen's line is the one the engine reads from the sample", () =
 test("the sample shows every kind of spot, in the order of the page, and each one can be mended", () => {
   globalThis.DOMParser = DOMParser as never;
   const { rows, page } = prepare(makeDocx());
-  assert.deepEqual(rows.map(({ code }) => code), ["typed-math", "fake-heading", "picture-no-description", "needs-colour", "equation-picture", "table-no-header"]);
+  assert.deepEqual(rows.map(({ code }) => code), ["typed-math", "fake-heading", "picture-no-description", "needs-colour", "equation-picture"]);
   assert.match(page, /^<!doctype html>/i);
 });
 

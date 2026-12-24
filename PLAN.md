@@ -20,9 +20,11 @@ student can complete.
 - The browser keeps up to 20 worksheets with their fixes. The start page lists them, and each can be forgotten.
 - The page as it looks on one side, the words that are heard on the other, with a play button for each line, one for all
   of it, and a switch between before and after. Only voices that are on the device.
-- Checks that give a reason and a fix in place: silent blanks, pictures with no description, math typed as text, pictures
-  that are really equations, bold text posing as a heading, directions that rely on color, position, how words look or a
-  pen, tables without a row that names the columns, lines a), b), c) that may be choices or parts.
+- Checks that give a reason and a fix in place: silent blanks, signs such as ~ and [ ] that are left out, pictures with no
+  description, math typed as text, pictures that are really equations, bold text posing as a heading, directions that rely
+  on color, position, how words look or a pen, a title where the names of the columns should be, lines a), b), c) that may
+  be choices or parts.
+- One press for what is certain: the answer boxes, typed math whose raised letters are in the file, and headings.
 - Word's own equations are read from the file. Anything unsure is shown, never hidden. The teacher types every
   replacement. The app suggests an equation for typed math, and never makes up a description.
 - One file for the student: real headings, math a screen reader can say, a named box for every answer, and a button that
@@ -80,10 +82,14 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   mathml.ts     safeMathml(source): the one gate every equation passes before it is part of a page
   read-docx.ts  readDocx(bytes, DOMParser?) -> Worksheet
   text.ts       finds blanks and typed math in the words of a block
+  signs.ts      which signs of a line are lost on a listener, and what they mean in words
   questions.ts  which lines are open questions, choices or parts, and which question a box belongs to
   boxes.ts      boxesOf(blocks) -> every answer box and its name, the same for the page and the words heard
-  listen.ts     startSpeech(), say(block, { level?, boxes? }) -> words, problems(block), review(worksheet)
+  listen.ts     startSpeech(), hear(block, { level?, boxes? }) -> what is said and what is silent, say(...) -> its words,
+                problems(block), review(worksheet)
   fix.ts        applyFix(worksheet, path, fix) -> a new Worksheet, blockAt(worksheet, path)
+  raised.ts     typed math with raised letters -> an equation, or nothing where it could mean something else
+  groups.ts     groupsOf(worksheet, boxes) -> what one press can fix, and what only the teacher can
   page.ts       toPage(worksheet, fileName) -> one html file for the student
   student.ts    the script and the styles of that file
   write-docx.ts writeDocx(bytes, steps, DOMParser?) -> the same .docx with the fixes in it, and the places it left alone

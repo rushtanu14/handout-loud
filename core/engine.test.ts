@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
-import { strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { applyFix, blockAt, sameBlocks } from './fix.ts';
 import { boxesOf } from './boxes.ts';
 import { hear, MOST, problems, review, say, sayMath, startSpeech } from './listen.ts';
@@ -35,7 +35,7 @@ test('sample: every block comes back, in order, with the right kind and answer s
 
 test('sample: exactly the planted problems are found, each pointing at its part', () => {
   const found = review(read()).blocks.map((b, i) => [i + 1, ...b.problems.map((q) => q.code)]).filter((f) => f.length > 1);
-  assert.deepEqual(found, [[2, 'blank'], [4, 'typed-math'], [6, 'blank'], [8, 'fake-heading'], [9, 'picture-no-description'], [10, 'needs-colour', 'needs-position'], [11, 'blank'], [13, 'equation-picture'], [15, 'table-no-header']]);
+  assert.deepEqual(found, [[2, 'blank'], [4, 'typed-math'], [6, 'blank'], [8, 'fake-heading'], [9, 'picture-no-description'], [10, 'needs-colour', 'needs-position'], [11, 'blank'], [13, 'equation-picture']]);
   const { blocks } = review(read());
   assert.deepEqual([blocks[1], blocks[3], blocks[8], blocks[9]].map((b) => b.problems[0].part), [1, 0, 0, 0]);
   assert.equal(blocks[3].problems[0].found, 'x2 - 5x + 6 = 0');
@@ -261,12 +261,22 @@ test('coloured and highlighted words keep their colour, and then a line that nam
   assert.match(toPage(doc, 'Test.docx'), /<p><span class="ink red">Stop<\/span> and <mark class="green">go<\/mark> now<\/p>/);
 });
 
-test('a table with no header: the top row is named in Word, not on the web page, and the message says so', () => {
-  const [{ block, problems: [problem] }] = review(read(tbl([cell(p(run('Time'))), cell(p(run('Speed')))], [cell(p(run('1'))), cell(p(run('5')))]))).blocks;
-  assert.match(say(block), /row 2, Time, column 1, 1, Speed, column 2, 5/);
-  assert.match(onPage([block])[0], /row 2, column 1, 1, column 2, 5/);
-  assert.equal(problem.why, 'Word names the columns by itself, but on a web page the student hears only "row 2, column 1, 1, column 2, 5".');
-  assert.match(onPage([{ ...(block as TableBlock), header: true }])[0], /Speed, column 2, 5/);
+test('the student page says the names of the columns like Word where the first row must hold them, and nowhere else', () => {
+  const row = (line: string) => line.split('|').map((t) => cell(t && p(/^\*/.test(t) ? run(t.slice(1), '<w:b/>') : run(t))));
+  const table = (...rows: string[]) => tbl(...rows.map(row));
+  const joined = tbl([cell(p(run('Summer 1914')), '<w:gridSpan w:val="2"/>')], row('Month|Event'), row('June|'));
+  const named = (body: string) => /<th scope="col">/.test(toPage(read(body), 'Test.docx'));
+  for (const body of [table('Time|Speed', '1|5'), table('Time (s)|Distance (m)', '0|0', '1|', '2|'), table('Word|Meaning', 'atom|____'), table('*Animal|*Home', 'frog|pond'), table('|Mass|Price', 'iron|12 g|$4.50')]) assert.ok(named(body), body);
+  for (const [why, body] of [
+    ['a word bank', table('velocity|inertia', 'force|mass')], ['a bold word bank', table('*velocity|*inertia', '*force|*mass')], ['two columns to match', table('velocity|how fast an object moves', 'inertia|an object keeps doing what it is doing')],
+    ['a title', joined], ['a form', table('Name:|', 'Date:|')], ['questions', table('1. What is force?|', '2. What is mass?|')], ['one row', table('Time|Speed')], ['numbers to sort', table('12|15', '9|4')],
+  ]) assert.ok(!named(body), why);
+  // Word names the columns by itself, so that is no spot, and the preview of the page says what is on the page.
+  const doc = read(table('Time|Speed', '1|5'));
+  assert.deepEqual(review(doc).blocks[0].problems, []);
+  assert.match(say(doc.blocks[0]), /row 2, Time, column 1, 1, Speed, column 2, 5/);
+  assert.match(onPage(doc.blocks)[0], /row 2, Time, column 1, 1, Speed, column 2, 5/);
+  assert.match(onPage(read(table('velocity|inertia', 'force|mass')).blocks)[0], /row 2, column 1, force, column 2, mass/);
 });
 
 test('column names under a title row, or in the row the teacher picks, and joined cells do not shift them', () => {
@@ -274,7 +284,8 @@ test('column names under a title row, or in the row the teacher picks, and joine
   const joined = (text: string, wide: number) => cell(p(run(text)), `<w:gridSpan w:val="${wide}"/>`);
   const doc = read(tbl([joined('Summer 1914', 3)], row('Month', 'Event', 'Country'), row('June', '', 'Austria'), [joined('July and August', 2), cell(p(run('France')))]));
   const [{ block, problems: [problem] }] = review(doc).blocks;
-  assert.equal(problem.why, 'Word names the columns by itself, but on a web page the student hears only "row 3, column 1, June, column 2, blank, column 3...".');
+  assert.equal(problem.why, 'The student hears the title "Summer 1914" as the name of every column, because it stands in the first row.');
+  assert.equal(problem.at, undefined); // it is the table's own, and what is wrong in a cell says where
   const after = applyFix(doc, [0], { kind: 'header-row' });
   assert.match(onPage(after.blocks)[0], /row 3, Month, column 1, June, Event, column 2, Event where Month is June, table 1, row 3, edit, multi line, Country, column 3, Austria\nrow 4, Month, column 1, July and August, Country, column 3, France$/);
   const html = toPage(after, 'Test.docx');
@@ -303,14 +314,13 @@ test('problems inside a table cell say where they are', () => {
   const found = review(doc).blocks[1].problems.filter((q) => q.code === 'blank');
   assert.deepEqual(found.map((q) => [q.at, q.part]), [[[1, 1, 0, 1], 1], [[1, 1, 1, 0, 0, 0, 0], 1]]);
   for (const q of found) assert.match(say(blockAt(doc, q.at!)), /^(x equals|deep)$/);
-  assert.equal(review(doc).blocks[1].problems[0].at, undefined);
 });
 
 test('every reason is short and plain, with no false claim', () => {
   const long = 'word '.repeat(60);
   const doc = read(
     [p(run(`${long} ____ ____`)), p(run('Bold title', '<w:b/>')), p(image(1, 'Picture 1', 4, 3)), p(image(2, 'Picture 2', 1.75, 0.6)), p(image(2, 'Equation', 1.75, 0.6, long)), p(math(frac(r('1'), ''))), p(run(`${long} x^2 + 2x + 1 + 3 + 4 + 5 + 6 + 7 + 8 + 9`)), p(run('Use the red line in the graph on the right.')),
-      tbl([cell(p(run(long))), cell(p(run(long)), '<w:gridSpan w:val="2"/>')], [cell(p(run(long))), cell(p('')), cell(p(''))]), p('<w:r><w:sym w:font="Webdings" w:char="F070"/></w:r>'), p(run(long, '<w:vanish/>')),
+      tbl([cell(p(run(long)), '<w:gridSpan w:val="3"/>')], [cell(p(run(long))), cell(p(run(long)), '<w:gridSpan w:val="2"/>')], [cell(p(run(long))), cell(p('')), cell(p(''))]), p('<w:r><w:sym w:font="Webdings" w:char="F070"/></w:r>'), p(run(long, '<w:vanish/>')),
       ...['1. Find the area.', 'a) 12', 'b) 14', '2. Circle the verb.', 'a) She sings.', 'b) They ran.', `${long} {1, 2} ~ [0, 5) and ${long}`].map((l) => p(run(l))),
       p(`${run('Main')}<w:r><w:drawing><wps:txbx><w:txbxContent>${p(run('Hint'))}</w:txbxContent></wps:txbx></w:drawing></w:r>`)].join(''),
   );
@@ -353,7 +363,7 @@ test('a picture in a text box counts once, and rows that Word does not show are 
 test('joined cells: each remembers what it covers', () => {
   const [t] = read(tbl([cell(p(run('Metal')), '<w:vMerge w:val="restart"/>'), cell(p(run('Tests')), '<w:gridSpan w:val="2"/>')], [cell(p(''), '<w:vMerge/>'), cell(p(run('Acid'))), cell(p(run('Water')))])).blocks as TableBlock[];
   assert.deepEqual(t.spans, [[[1, 2], [2, 1]], [[1, 0], [1, 1], [1, 1]]]);
-  assert.deepEqual(problems(t).map((q) => q.code), ['table-no-header', 'table-merged']);
+  assert.deepEqual(problems(t).map((q) => q.code), ['table-merged']);
   const page = toPage({ lang: 'en', blocks: [t], lost: [], elsewhere: [] }, 'Test.docx');
   assert.match(page, /<tr><td rowspan="2"><p>Metal<\/p><\/td><td colspan="2"><p>Tests<\/p><\/td><\/tr><tr><td><p>Acid/);
   assert.ok(!page.includes('table 1'));
@@ -686,4 +696,18 @@ test('bad files: one plain sentence or two that say what to do, as NotReadable',
   for (const [name, bytes, says] of cases) {
     assert.throws(() => readDocx(bytes, DOMParser), (e: Error) => e instanceof NotReadable && says.test(e.message) && !/[–—·]/.test(e.message), name);
   }
+});
+
+test('30 pages are heard and checked within a tenth of a second, so the page can do it again after every fix', () => {
+  const body = /<w:body>(.*)<w:sectPr>/s.exec(strFromU8(unzipSync(makeDocx())['word/document.xml']))![1];
+  const packet = read(body.repeat(30));
+  assert.equal(packet.blocks.length, 30 * read().blocks.length);
+  const time = () => {
+    const start = performance.now();
+    review(packet);
+    packet.blocks.forEach((block) => hear(block));
+    return performance.now() - start;
+  };
+  time(); // the first time puts every equation into words
+  assert.ok(Math.min(...Array.from({ length: 5 }, time)) < 100);
 });
