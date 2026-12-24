@@ -125,9 +125,9 @@ export function useBench(open: Open) {
     setOpenKey(undefined);
     strip?.focus({ preventScroll: true });
   }
-  /** Opens the first spot from this line on, then from the top. */
+  /** Opens the first spot, and once something is done the first one from this line on, then from the top. */
   function openNext() {
-    const next = spots.find(({ path }) => path[0] >= current.line) ?? spots[0];
+    const next = (steps.length && spots.find(({ path }) => path[0] >= current.line)) || spots[0];
     if (next) openSpot(next);
   }
 

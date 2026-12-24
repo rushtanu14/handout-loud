@@ -188,6 +188,9 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       await page.getByText("Line 9 of 15.").waitFor();
       await page.keyboard.press("Enter");
       assert.equal(await page.getByLabel("What does the picture show?").inputValue(), "Two lines ");
+      await page.keyboard.press("Escape");
+      await button(page, "Fix the first one").click(); // and not the first one from here on
+      await page.getByText("Line 2 of 15.").waitFor();
     }));
 
   test("the band shows every line while it is read, and a press on the track goes on from there", () =>
