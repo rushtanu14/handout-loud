@@ -115,6 +115,8 @@ export interface Trace {
   rels: Map<string | undefined, { type: string; external: boolean; target: string }>;
   /** By the parts of a line: its paragraph, and the elements its words came from, in order. */
   lines: Map<Part[], { p: Element; pieces: [from: Element, text: string][] }>;
+  /** By the parts of a line that is only there to write on: the paragraphs it was made from. */
+  ruled: Map<Part[], Element[]>;
   /** By the rows of a table: the ones that Word shows. */
   tables: Map<Block[][][], { t: Element; rows: Element[] }>;
   /** Pictures and equations. `about` holds the description of a picture. */
@@ -155,7 +157,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     throw new NotReadable('This is not a Word file. Use a file that ends in .docx.');
   }
   const rels = relsOf(main);
-  const trail = Object.assign(trace, { zip, main, root, rels, lines: new Map(), tables: new Map(), parts: new Map() }) as Trace;
+  const trail = Object.assign(trace, { zip, main, root, rels, lines: new Map(), ruled: new Map(), tables: new Map(), parts: new Map() }) as Trace;
   const ofType = (type: string) => [...rels.values()].filter((r) => r.type === type && !r.external).map((r) => xml(r.target)).find((n) => !!n);
   const byId = (parent: Maybe<Element>, name: string, id: string) => new Map(kids(parent).filter((n) => tag(n) === name).map((n) => [attr(n, id), n]));
 
@@ -392,6 +394,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       if (!ruled && !number) return boxes;
       const line: TextBlock = { kind: number ? 'list item' : 'paragraph', level: 0, list: number, parts: [{ type: 'blank', raw: FULL_LINE, n: 0 }], title: false };
       (number ? unwritten : bordered).add(line);
+      trail.ruled.set(line.parts, [p]);
       return [line, ...boxes];
     }
     const only = (type: Part['type']) => solid.every((i) => i.type === type);
@@ -433,7 +436,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     for (const row of content) {
       const rest = row.filter(([b]) => !unwritten.has(b));
       const room = rest.some((cell) => !cell.length);
-      for (const [x, [b]] of row.entries()) if (unwritten.has(b) && (rest.flat().some(asksFor) || (room && counts(content[names]?.[x])))) (b as TextBlock).parts = [];
+      for (const [x, [b]] of row.entries()) if (unwritten.has(b) && (rest.flat().some(asksFor) || (room && counts(content[names]?.[x])))) (b as TextBlock).parts.length = 0;
     }
     return { kind: 'table', header: plain !== 0, ...(names > 0 && { names }), merged, rows: content, ...(merged && { spans }) };
   }
@@ -442,9 +445,12 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     for (const c of flat(container)) {
       for (const b of tag(c) === 'p' ? paragraph(c) : tag(c) === 'tbl' && rowsOf(c).length ? [table(c)] : []) {
         const [above, here] = [linesOnly(out.at(-1)), linesOnly(b)];
-        if (here === undefined) out.push(b);
-        else if (above === undefined) (b as TextBlock).parts = [{ type: 'blank', raw: here, n: 0 }], out.push(b);
-        else (out.at(-1) as TextBlock).parts = [{ type: 'blank', raw: `${above}\n${here}`, n: 0 }]; // lines under each other are one place to write
+        if (here === undefined || above === undefined) out.push(b);
+        if (here === undefined) continue;
+        const line = out.at(-1) as TextBlock; // lines under each other are one place to write
+        const from = above === undefined ? [] : trail.ruled.get(line.parts)!;
+        line.parts = [{ type: 'blank', raw: above === undefined ? here : `${above}\n${here}`, n: 0 }];
+        trail.ruled.set(line.parts, [...from, c]);
       }
     }
     // "1." "2." "3." under each other are lines to write on.

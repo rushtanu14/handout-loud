@@ -1,0 +1,242 @@
+// Draws the Word copy as a page and remembers where every line, letter, picture and cell of it came to stand.
+import { renderAsync } from "docx-preview";
+import { strToU8, zipSync } from "fflate";
+import { attr, flat, kid, kids, tag as nameOf } from "../../core/omml.ts";
+import { MATH_BLANK } from "../../core/questions.ts";
+import { readDocx, type Trace } from "../../core/read-docx.ts";
+import { canShow, flatText } from "../../core/text.ts";
+import type { Block, Part, Path, TextBlock, Worksheet } from "../../core/types.ts";
+import { writeDocx } from "../../core/write-docx.ts";
+import type { Open, Step } from "./desk.ts";
+
+/** A line of the worksheet on the drawn page. */
+export interface DrawnLine {
+  /** Its paragraph. A blank of three ruled lines has three. */
+  elements: Element[];
+  /** Its words, in order: which letters of the line each node holds. Pictures and equations count for no letter, and a blank for all of its own. */
+  words: { node: Node; from: number; to: number }[];
+  /** Its pictures and equations, in order. */
+  things: Element[];
+}
+
+export interface Drawing {
+  /** The page itself. Its styles and those of the app cannot reach each other. */
+  page: HTMLElement;
+  /** How wide it is, before it is made to fit. */
+  wide: number;
+  /** By their path in the worksheet, as in "3" or "5,1,0,0" for a line in a table. */
+  lines: Map<string, DrawnLine>;
+  cells: Map<string, Element>;
+  /** Headers, footers and notes. They are on the page, and nobody hears them. */
+  outside: Element[];
+}
+
+const SIDE = 20; // the margins of a page in Word are mostly air, so they shrink to this and the words get larger
+const LOOK = `
+  .docx-wrapper { background: none; padding: 0; gap: 28px; align-items: start; }
+  .docx-wrapper > section.docx { box-sizing: content-box; margin: 0; padding: 36px ${SIDE}px 44px !important; background: var(--paper); box-shadow: var(--paper-shadow); }
+  .docx { hyphens: manual; }
+  .docx table { max-width: 100%; }
+  .docx > header, .docx > footer { margin: 0 !important; min-height: 0 !important; }
+  .docx > header { padding-bottom: 14px; }
+  .docx > footer { padding-top: 14px; }
+  .docx .floating { margin: 6px 0; padding: 4px 10px; border: 1px solid #77766f; }
+  .docx .floating td { padding: 1px 7px; border: 1px solid #77766f; }
+  .docx .unshown { display: inline-block; padding: 14px 18px; border: 1px solid #77766f; }`;
+
+/*
+ * How a line is found again: in the copy that gets drawn, a number is written in front of every piece of text, between two
+ * signs that no worksheet uses. After drawing, the numbers are taken out again, and what each one stood in front of is known.
+ * No letters are ever compared.
+ */
+const NUMBER = /\uE0F0(\d+)\uE0F1/;
+
+export async function draw(bytes: Open["bytes"], steps: Step[], sheet: Worksheet): Promise<Drawing> {
+  const trace = {} as Trace;
+  const { blocks } = readDocx(writeDocx(bytes, steps).bytes, DOMParser, trace);
+  const lines: Drawing["lines"] = new Map();
+  const cells: Drawing["cells"] = new Map();
+  const found: ((node: Text) => void)[] = [];
+  const number = (then: (node: Text) => void) => `\uE0F0${found.push(then) - 1}\uE0F1`;
+
+  const make = (name: "r" | "t", inside: string | Node) => {
+    const element = trace.root.ownerDocument.createElementNS(trace.root.namespaceURI, `w:${name}`);
+    element.append(inside);
+    return element;
+  };
+  const run = (text: string) => make("r", make("t", text));
+  const first = (p: Element, text: string) => p.insertBefore(run(text), kid(p, "pPr")?.nextSibling ?? p.firstChild);
+  const paragraph = (node: Text) => node.parentElement!.closest("p")!;
+
+  function numberLine({ parts }: TextBlock, path: Path) {
+    const line: DrawnLine = { elements: [], words: [], things: [] };
+    lines.set(path.join(), line);
+    const from = trace.lines.get(parts);
+    for (const p of trace.ruled.get(parts) ?? (from ? [from.p] : [])) first(p, number((node) => line.elements.push(paragraph(node))));
+    let at = 0;
+    for (const [element, text] of from?.pieces ?? []) {
+      const [from, to] = [at, (at += text.length)];
+      const stays = text === "\t" || text === "\n";
+      const words = make("t", number((node) => line.words.push({ node: stays ? node.nextSibling! : node, from, to })) + (stays ? "" : text));
+      element.parentNode![stays ? "insertBefore" : "replaceChild"](words, element);
+    }
+    for (const part of parts) {
+      if (part.type !== "math" && part.type !== "image") continue;
+      let { from } = trace.parts.get(part)!;
+      const place = number((node) => {
+        const drawn = part.type === "image" && (node.nextSibling as Element)?.querySelector?.("img, svg");
+        const thing = drawn || (write(part) as Element);
+        if (!drawn) node.after(thing);
+        line.things.push(thing);
+      });
+      if (part.type === "math") {
+        // The equations of the worksheet take the place of the drawn ones, which have stray signs in them.
+        from.parentNode!.replaceChild(run(place), from);
+        continue;
+      }
+      while (from.parentElement!.localName !== "r") from = from.parentElement!;
+      from.parentNode!.insertBefore(make("t", place), from);
+    }
+  }
+  (function numberAll(blocks: Block[], path: Path) {
+    for (const [i, block] of blocks.entries()) {
+      if (block.kind !== "table") {
+        numberLine(block, [...path, i]);
+        continue;
+      }
+      const { rows } = trace.tables.get(block.rows)!;
+      for (const [r, row] of block.rows.entries()) {
+        const drawn = flat(rows[r]).filter((cell) => nameOf(cell) === "tc");
+        for (const [c, inside] of row.entries()) {
+          const at = [...path, i, r, c];
+          const p = flat(drawn[c]).find((n) => nameOf(n) === "p");
+          if (p) first(p, number((node) => cells.set(at.join(), node.parentElement!.closest("td")!)));
+          numberAll(inside, at);
+        }
+      }
+    }
+  })(blocks, []);
+
+  const every = (name: string) => [...trace.root.getElementsByTagNameNS("*", name)];
+  // Where the pages ended when Word had the file open last. The page has other words now.
+  for (const end of every("lastRenderedPageBreak")) end.remove();
+  // A stretch of pages without a header or footer of its own has those of the one before. docx-preview would draw none.
+  every("sectPr").reduce((before, now) => {
+    const names = (section: Element) => kids(section).filter((n) => /^(?:header|footer)Reference$/.test(n.localName));
+    const own = names(now).map((n) => n.localName + attr(n, "type"));
+    now.prepend(...names(before).filter((n) => !own.includes(n.localName + attr(n, "type"))).map((n) => n.cloneNode()));
+    return now;
+  }, trace.root);
+  // An equation on a line of its own stands in a frame that would now hold words. Floating boxes are written out below.
+  for (const frame of every("oMathPara")) frame.replaceWith(...frame.childNodes);
+  for (const box of every("txbxContent")) {
+    let top: Element | null = box;
+    while (top && top.parentElement?.localName !== "r") top = top.parentElement;
+    top?.remove();
+  }
+  trace.zip[trace.main] = strToU8(new XMLSerializer().serializeToString(trace.root.ownerDocument));
+
+  const page = document.createElement("div");
+  const [styles, look, body] = [document.createElement("div"), document.createElement("style"), document.createElement("div")];
+  look.textContent = LOOK;
+  page.attachShadow({ mode: "open" }).append(styles, look, body);
+  await renderAsync(zipSync(trace.zip, { level: 0 }), body, styles, { ignoreHeight: true, ignoreFonts: true, renderAltChunks: false, ignoreLastRenderedPageBreak: false });
+
+  const words = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const numbered: [Text, number][] = [];
+  while (words.nextNode()) {
+    const node = words.currentNode as Text;
+    const [all, n] = NUMBER.exec(node.data) ?? [];
+    if (all) (node.data = node.data.replace(all, "")), numbered.push([node, Number(n)]);
+  }
+  for (const [node, n] of numbered) found[n](node);
+  writeOut({ lines, cells }, sheet.blocks, blocks, [], body.querySelector("article") ?? body);
+
+  // Headers and footers come back on every page, and are drawn once.
+  const outside = new Map([...body.querySelectorAll("section > header, section > footer, section > ol")].reverse().map((element) => [element.textContent.replace(/\s/g, ""), element]));
+  outside.delete("");
+  for (const element of body.querySelectorAll("section > header, section > footer")) if (![...outside.values()].includes(element)) element.remove();
+
+  let wide = 0;
+  for (const { style } of body.querySelectorAll<HTMLElement>("section.docx")) {
+    // In points, as the file has them. A file that does not say gets a Letter page.
+    const words = ((parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) || 468) * 4) / 3;
+    style.width = `${words}px`;
+    wide = Math.max(wide, words + 2 * SIDE);
+  }
+  return { page, wide, lines, cells, outside: [...outside.values()] };
+}
+
+/** One part of a line, for what docx-preview does not draw. */
+function write(part: Part): Node {
+  if (part.type === "blank") return new Text(part.raw);
+  const element = document.createElement(part.type === "image" && canShow(part) ? "img" : "span");
+  if (part.type === "math") {
+    element.innerHTML = part.mathml.replaceAll(MATH_BLANK, "<mtext>_____</mtext>");
+    return element.firstElementChild!;
+  }
+  if (part.type === "text") {
+    element.textContent = part.text;
+    element.style.cssText = `${part.bold ? "font-weight:bold;" : ""}${part.italic ? "font-style:italic;" : ""}${part.script ? `vertical-align:${part.script === "sup" ? "super" : "sub"};font-size:smaller` : ""}`;
+  } else if (element instanceof HTMLImageElement) {
+    element.src = part.src!;
+    if (part.inches) element.style.cssText = `width:${part.inches[0]}in;aspect-ratio:${part.inches.join(" / ")}`;
+  } else {
+    element.textContent = "A picture that only Word can show";
+    element.className = "unshown";
+  }
+  return element;
+}
+
+/** Writes a line of the worksheet into an element of the page, and remembers where its words are. */
+function writeLine(line: DrawnLine, into: Element, parts: Part[], lead = "") {
+  Object.assign(line, { elements: [into], words: [], things: [] });
+  into.replaceChildren(lead);
+  let at = 0;
+  for (const part of parts) {
+    const node = write(part);
+    into.append(node);
+    if (part.type === "math" || part.type === "image") line.things.push(node as Element);
+    else line.words.push({ node: node.firstChild ?? node, from: at, to: (at += (part.type === "text" ? part.text : part.raw).length) });
+  }
+}
+
+/** Puts what the drawn page does not show where it belongs: floating boxes, and lines with a fix that has no place in the Word copy. */
+function writeOut({ lines, cells }: Pick<Drawing, "lines" | "cells">, blocks: Block[], drawn: Block[], path: Path, into: Element) {
+  let above: Element | undefined;
+  /** Boxes that float at the same place share one frame. */
+  const float = (name: "p" | "table") => {
+    if (above?.className !== "floating") {
+      const box = document.createElement("div");
+      box.className = "floating";
+      if (above) above.after(box);
+      else into.prepend(box);
+      above = box;
+    }
+    return above.appendChild(document.createElement(name));
+  };
+  for (const [i, block] of blocks.entries()) {
+    const at = [...path, i];
+    if (block.kind !== "table") {
+      const line = lines.get(at.join())!;
+      const { list, parts } = block;
+      if (!line.elements.length) writeLine(line, float("p"), parts, list ? `${list.format === "bullet" ? "•" : list.text} ` : "");
+      else {
+        above = line.elements.at(-1)!;
+        if (flatText(parts) !== flatText((drawn[i] as TextBlock).parts)) writeLine(line, above, parts);
+      }
+      continue;
+    }
+    const table = block.box && (float("table") as HTMLTableElement);
+    for (const [r, row] of block.rows.entries()) {
+      const written = table && table.insertRow();
+      for (const [c, inside] of row.entries()) {
+        const cell = [...at, r, c];
+        if (written) cells.set(cell.join(), written.insertCell());
+        const place = cells.get(cell.join());
+        if (place) writeOut({ lines, cells }, inside, (drawn[i] as typeof block).rows[r][c], cell, place);
+      }
+    }
+    if (!table) above = cells.get([...at, 0, 0].join())?.closest("table") ?? above;
+  }
+}
