@@ -1,8 +1,9 @@
 // The film's score and sounds, made from scratch in code, so there is nothing to license.
-// The tune follows the question it is about: "x equals", a hole, "or x equals", a hole. The two missing notes only
-// arrive at the end, when the question is answered.
+// The tune asks a question and has two holes in it. Where a note is missing, slabs come up through the paper instead. The first one
+// arrives with the teacher's sentence, the second one with the light.
 import type { Clip, Cue } from "./kit.ts";
-import { ANSWERS, FIXES, KEYS, PLAYS, RISES, SQUARES, SWITCH, TYPING } from "./scenes.ts";
+import { CHECKED, PIECES } from "./built.ts";
+import { ASKED, CUT, LIT, OFF, RISES } from "./night.ts";
 
 const RATE = 48_000;
 const BEAT = 0.75;
@@ -19,18 +20,13 @@ const CHORDS: Record<string, string[]> = {
   F: ["F1", "F3", "A3", "C4", "F4"], "F/A": ["A1", "F3", "A3", "C4", "F4"], C: ["C2", "E3", "G3", "C4", "E4"], Csus: ["C2", "F3", "G3", "C4", "F4"], "C/E": ["E2", "E3", "G3", "C4", "G4"],
   Am: ["A1", "E3", "A3", "C4", "E4"], Gm: ["G1", "D3", "G3", "A#3", "D4"],
 };
-/** One chord a bar. A scene starts on its own first chord. */
-const SONG: Record<string, string[]> = {
-  dark: ["", "", "", "Bbmaj", "C"],
-  platform: ["Bbmaj", "F/A", "Csus"],
-  rise: ["Dm", "Dm", "F/A", "Csus"],
-  title: ["C"],
-  open: ["F", "C/E", "Dm7", "Bb", "C"],
-  fix: ["Bb", "C", "Dm7", "Am", "Bb", "C", "F", "C/E", "Dm7", "Am", "Bb", "Csus", "C", "F"],
-  after: ["Bbmaj", "Csus", "C"],
-  student: ["Bb", "F/A", "F", "C/E", "Bb", "C"],
-  built: ["Bbmaj", "F/A", "Gm", "Bb", "C", "Gm", "C"],
-  close: ["", "", "", "Bb", "F", "F"],
+/** One chord for every three seconds of a scene, how loud and how bright it is, and whether something moves in it. */
+const SONG: Record<string, { chords: string[]; loud: number; bright: number; moves?: "a little" | "a lot" }> = {
+  black: { chords: ["", "", "", "", "", ""], loud: 0, bright: 420 },
+  lamp: { chords: ["", "Bbmaj", "F/A", "C", "Dm7"], loud: 0.75, bright: 620 },
+  built: { chords: ["Bbmaj", "F/A", "Gm", "Bb", "C", "Gm", "C"], loud: 0.6, bright: 900, moves: "a little" },
+  light: { chords: ["", "F", "C/E"], loud: 0.9, bright: 1200 },
+  end: { chords: ["Bb", "F", ""], loud: 1.1, bright: 1500 },
 };
 /** The tune: beat, note, how long. */
 const TUNE = [[0, "C5", 0.5], [0.5, "D5", 0.5], [1, "F5", 2], [4, "G5", 0.5], [4.5, "D5", 0.5], [5, "E5", 2.6]] as const;
@@ -197,34 +193,28 @@ export async function score(length: number, starts: Record<string, number>, cues
     const [root, a, b, c] = CHORDS[chord];
     [up(root), a, b, c].forEach((note, i) => piano(at + i * BEAT, note, (4 - i) * BEAT, force * (i ? 0.5 : 0.7)));
   };
-  const loudness: Record<string, number> = { dark: 0.6, platform: 0.9, rise: 0.7, title: 1.5, open: 0.6, fix: 0.7, after: 0.6, student: 0.55, built: 0.6, close: 1 };
+  warmth.frequency.setValueAtTime(420, 0);
   for (const [scene, start] of Object.entries(starts)) {
-    SONG[scene].forEach((name, bar) => {
+    const { chords, loud, bright, moves } = SONG[scene];
+    warmth.frequency.setTargetAtTime(bright, start, 0.5);
+    chords.forEach((name, bar) => {
       if (!name) return;
       const at = start + bar * BAR;
       const [root, ...notes] = CHORDS[name];
-      pad(at / BAR, notes, loudness[scene] * (scene === "rise" && bar > 1 ? 1.7 : 1));
-      const working = scene === "open" || scene === "fix";
-      if (working || scene === "built" || (scene === "student" && bar > 3)) {
+      pad(at / BAR, notes, loud);
+      if (moves) {
         const order = [up(root, root < "D" ? 1 : 2), notes[1], notes[3], notes[2], up(notes[3]), notes[2], notes[3], notes[1]];
-        order.forEach((note, i) => pluck(at + (i * BAR) / 8, note, (i % 4 === 0 ? 0.8 : 0.5) * (scene === "fix" ? 1 : 0.75), i % 2 === 1));
+        order.forEach((note, i) => pluck(at + (i * BAR) / 8, note, (i % 4 === 0 ? 0.8 : 0.5) * (moves === "a lot" ? 1 : 0.75), i % 2 === 1));
       }
-      if (working) {
-        bass(at, root, BEAT * 1.5, 0.9);
-        bass(at + BEAT * 1.5, root, BEAT, 0.65);
-        bass(at + BEAT * 2.5, root, BEAT * 1.5, 0.8);
-      } else bass(at, root, BAR, scene === "title" ? 1.1 : 0.6);
-      if (scene === "fix") {
-        kick(at, 0.85);
-        kick(at + BEAT * 2.5, 0.6);
-        for (const beat of [1, 3]) brush(at + beat * BEAT, 0.055, 1700, 0.05, 0.05);
-        for (let i = 0; i < 8; i++) brush(at + (i * BEAT) / 2, i % 2 ? 0.028 : 0.015, 7600, 0.022, 0.25);
-      }
+      if (moves !== "a lot") return bass(at, root, BAR, 0.6);
+      bass(at, root, BEAT * 1.5, 0.9);
+      bass(at + BEAT * 1.5, root, BEAT, 0.65);
+      bass(at + BEAT * 2.5, root, BEAT * 1.5, 0.8);
+      kick(at, 0.85);
+      kick(at + BEAT * 2.5, 0.6);
+      for (const beat of [1, 3]) brush(at + beat * BEAT, 0.055, 1700, 0.05, 0.05);
+      for (let i = 0; i < 8; i++) brush(at + (i * BEAT) / 2, i % 2 ? 0.028 : 0.015, 7600, 0.022, 0.25);
     });
-  }
-  warmth.frequency.setValueAtTime(420, 0);
-  for (const [scene, frequency] of [["platform", 700], ["rise", 620], ["title", 1500], ["open", 1000], ["fix", 1250], ["after", 800], ["student", 900], ["built", 900], ["close", 1500]] as const) {
-    if (starts[scene] !== undefined) warmth.frequency.setTargetAtTime(frequency, starts[scene], 0.5);
   }
 
   // ---- Sounds, scene by scene ----
@@ -276,91 +266,47 @@ export async function score(length: number, starts: Record<string, number>, cues
     swish(at, 0.05, 0.12 * loud, 1800, 900);
   };
   const sounds: Record<string, (at: number) => void> = {
-    dark(at) {
-      piano(at + 4.6, "D3", 2.4, 0.55);
-      piano(at + 6.9, "A2", 2, 0.5);
-      switched(at + 8.9);
-      tune(at + 8.25, 0.62);
-    },
-    platform(at) {
+    black(at) { piano(at + ASKED.page, "A2", 2, 0.5); },
+    lamp(at) {
+      switched(at + 0.35);
+      tune(at + 2, 0.62);
+      for (const [name, from, pace] of RISES) for (let i = 0; i < (name === "speed" ? 2 : 6); i++) thud(at + from + (i * 0.6 + 1.05) / pace, name === "speed" ? 1 : 0.5);
+      swish(at + 7.3, 2.4, 0.05, 260, 1300);
+      roll(at + 3 * BAR, "C", 0.55);
       // The train: a rumble that swells, passes and falls in pitch.
-      const by = at + 5.55;
+      const by = at + CUT + 2.6;
       const rumble = new BiquadFilterNode(audio, { type: "lowpass", frequency: 160, Q: 0.6 });
       rumble.connect(effects);
       rumble.connect(gain(0.3, room));
-      rumble.frequency.setValueAtTime(90, at);
+      rumble.frequency.setValueAtTime(90, at + CUT);
       rumble.frequency.linearRampToValueAtTime(420, by);
-      rumble.frequency.linearRampToValueAtTime(110, by + 2.25);
+      rumble.frequency.linearRampToValueAtTime(110, by + 1.5);
       const env = gain(0, rumble);
-      env.gain.setValueAtTime(0, at);
-      env.gain.linearRampToValueAtTime(0.16, at + 2.25);
+      env.gain.setValueAtTime(0, at + CUT);
+      env.gain.linearRampToValueAtTime(0.2, at + CUT + 0.5);
       env.gain.exponentialRampToValueAtTime(0.75, by);
-      env.gain.exponentialRampToValueAtTime(0.05, by + 2.4);
-      env.gain.linearRampToValueAtTime(0, at + 9.3);
-      hiss(at, 9.3, env);
-      for (let i = 0; i < 9; i++) for (const twice of [0, 0.09]) thud(by - 1.4 + i * 0.35 + twice, 0.2 * Math.exp(-(((i - 4) / 2.6) ** 2)));
-      under(at, "Bbmaj", 0.5);
-      under(at + BAR, "F/A", 0.5);
-      for (const [bar, note] of [[0, "D5"], [1, "C5"], [2, "G4"]] as const) piano(at + bar * BAR, note, BAR, 0.55);
+      env.gain.exponentialRampToValueAtTime(0.05, by + 1.2);
+      env.gain.linearRampToValueAtTime(0, by + 1.6);
+      hiss(at + CUT, 4.2, env);
     },
-    rise(at) {
-      for (const [begins, [, , count]] of RISES) {
-        const pace = count > 4 ? 4 : 2;
-        for (let i = 0; i < count; i++) thud(at + begins + (i * 0.6 + 1.05) / pace, count > 4 ? 0.45 : 1);
-      }
-      swish(at + 5.6, 2.2, 0.05, 260, 1300);
-      tune(at + 5.25, 0.72);
-      roll(at + 2 * BAR, "F/A", 0.6);
-      roll(at + 3 * BAR, "Csus", 0.6);
+    built(at) {
+      for (const piece of PIECES) click(at + piece);
+      thud(at + PIECES[1] + 0.1, 0.8);
+      chime(at + CHECKED + 0.4, ["F5", "A5", "C6"], 0.09, 0.85);
     },
-    title(at) {
-      for (let i = 0; i < 5; i++) thud(at + 0.2 + i * 0.09, 0.35);
-      roll(at, "C", 0.95);
-      piano(at + 0.2, "G5", 2, 0.65);
-    },
-    open(at) {
-      swish(at + 2.35, 0.3, 0.09, 1400, 500);
-      thud(at + 2.55, 0.5);
-      click(at + 4.28);
-      click(at + 12.93);
-    },
-    fix(at) {
-      click(at + 1.28);
-      // Every fix is one step up the scale, and the last one is home.
-      FIXES.forEach(([from, over], n) => {
-        const [t, i] = [from + over + 0.08, n / 2];
-        click(at + t, n % 2 ? 0.7 : 1);
-        if (n % 2) return;
-        const note = ["F4", "G4", "A4", "C5", "D5", "F5"][i];
-        chime(at + t + 0.12, i === 5 ? [note, "A5", "C6"] : [note, up(note)], 0.09, 0.85);
-      });
-      for (const play of PLAYS) click(at + play + 0.78, 0.8);
-      for (const [from, seconds] of Object.values(TYPING)) for (let i = 0; i < seconds * 8; i++) keyPress(at + from + i / 8, 0.14);
-      roll(at + 13 * BAR, "F", 0.8, 6);
-    },
-    after(at) {
-      click(at + SWITCH);
-      chime(at + SWITCH + 0.15, ["F5", "A5", "C6"], 0.09, 0.85);
-    },
-    student(at) {
-      for (const tab of KEYS.tab) keyPress(at + tab, 0.55);
-      for (const typed of KEYS.typed) keyPress(at + typed, 0.4);
-      click(at + 1.88);
-      under(at + 4 * BAR, "Bb", 0.45);
-      under(at + 5 * BAR, "C", 0.45);
-    },
-    built(at) { for (let i = 0; i < 59; i++) click(at + SQUARES + i * 0.022, 0.2); },
-    close(at) {
-      const lit = at + ANSWERS.lamp;
-      piano(at + ANSWERS.two + 0.05, "A4", 2, 0.5);
-      piano(at + ANSWERS.three + 0.05, "F4", 2, 0.5);
-      switched(lit);
+    light(at) {
+      switched(at + LIT);
       // The tune again, and this time nothing is missing.
-      tune(lit + 0.35, 0.8);
-      tune(lit + 0.35, 0.95, MISSING);
-      roll(at + 4 * BAR + 2.3, "F", 1, 8);
-      piano(at + 5 * BAR + 0.6, "A5", 3, 0.42);
-      piano(at + 4 * BAR + 1.7, "C6", 3, 0.32);
+      tune(at + LIT + 0.7, 0.8);
+      tune(at + LIT + 0.7, 0.95, MISSING);
+    },
+    end(at) {
+      for (let i = 0; i < 5; i++) thud(at + 0.2 + i * 0.09, 0.35);
+      roll(at + BAR, "F", 1, 4);
+      piano(at + 0.2, "D5", 2, 0.6);
+      piano(at + BAR + 0.6, "A5", 3, 0.42);
+      piano(at + BAR + 1.7, "C6", 1.6, 0.32);
+      click(at + OFF, 2.2);
     },
   };
   for (const [name, at] of Object.entries(starts)) sounds[name](at);

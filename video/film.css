@@ -21,10 +21,13 @@ html, body { overflow: clip; background: #000; }
 .caption, .heard { position: absolute; left: 0; right: 0; z-index: 30; padding: 0 160px; text-align: center; text-wrap: balance; pointer-events: none; visibility: hidden; }
 .caption span, .heard span { display: inline-block; }
 .caption { bottom: 66px; font-size: 52px; line-height: 1.16; font-weight: 600; letter-spacing: -0.012em; }
-.caption.middle { bottom: auto; top: 478px; font-size: 84px; letter-spacing: -0.02em; }
+.caption.middle { bottom: auto; top: 50%; transform: translateY(-50%); font-size: 84px; letter-spacing: -0.02em; }
+.caption.light { color: var(--white); }
+.cursor { position: absolute; left: 957px; top: 636px; width: 7px; height: 84px; background: var(--white); z-index: 30; }
+.dark { background: #000; z-index: 20; }
 /* What the voice says is set larger and lighter than the film's own words, so the two are never mixed up. */
 .heard { font-size: 118px; line-height: 1.1; font-weight: 400; letter-spacing: -0.02em; }
-.heard.middle { top: 462px; }
+.heard.middle { top: 50%; transform: translateY(-50%); }
 .heard.low { bottom: 62px; font-size: 84px; }
 
 /* The app fills the picture, and the film's words get a kerb of their own below it. */
@@ -68,3 +71,15 @@ iframe { display: block; border: 0; }
 .tests .honest { font-size: 76px; line-height: 1.2; font-weight: 600; color: var(--white); letter-spacing: -0.015em; }
 .tests p { font-size: 40px; font-weight: 500; color: oklch(0.8 0.01 100); text-align: center; }
 .division { position: absolute; left: 64px; top: 48px; font-size: 46px; font-weight: 600; color: oklch(0.9 0.005 100); opacity: 0; z-index: 30; }
+
+/* Inside the file */
+.file-name { position: absolute; left: 140px; top: 96px; font-size: 64px; font-weight: 700; letter-spacing: -0.02em; }
+.files { position: absolute; left: 140px; right: 140px; top: 206px; padding: 0; list-style: none; font: 500 40px/78px ui-monospace, Menlo, monospace; }
+.files li { display: flex; justify-content: space-between; }
+.files b { font-weight: 600; }
+.files span { color: var(--soft); font-variant-numeric: tabular-nums; }
+.pieces { position: absolute; left: 140px; right: 140px; top: 268px; display: grid; gap: 46px; }
+.pieces p { display: grid; grid-template-columns: 960px 1fr; align-items: center; min-height: 128px; }
+.pieces code { font: 500 33px/1.5 ui-monospace, Menlo, monospace; color: var(--soft); white-space: pre-wrap; }
+.pieces b { font-size: 104px; line-height: 1.1; font-weight: 500; letter-spacing: -0.02em; }
+.strip { display: block; width: 560px; height: 104px; background: var(--yellow); }
