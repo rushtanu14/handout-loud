@@ -67,13 +67,36 @@ function withEquation(block: TextBlock, at: number, equation: Part): TextBlock {
   return { ...block, parts, kind: alone && (block.kind === 'picture' || block.kind === 'paragraph') ? 'equation' : block.kind };
 }
 
-/** Where each block of a worksheet is in a later copy of the same file, for the blocks that did not change. Their fixes still fit. */
+/**
+ * Where each block of a worksheet is in a later copy of the same file, for the blocks that did not change. Their fixes still fit.
+ * A line that is there once is known by its words. One that comes back, such as "Use the red line." under every graph, is known by its
+ * place between those, and only when it is there as often as before. Words for one graph must never land under another.
+ */
 export function sameBlocks(was: Block[], now: Block[]): Map<number, number> {
   // Numbers and answer space depend on the lines around a block, so they do not count as a change.
   const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'number'].includes(key) ? undefined : key === 'list' ? value?.level : value));
-  const places = Map.groupBy(now.keys(), (i) => text(now[i]));
-  return new Map(was.flatMap((block, i): [number, number][] => {
-    const at = places.get(text(block))?.shift();
-    return at === undefined ? [] : [[i, at]];
-  }));
+  const [before, after] = [was.map(text), now.map(text)];
+  const places = new Map<number, number>();
+  const between = (lines: string[], from: number, to: number) => Map.groupBy(Array.from(lines.slice(from + 1, to).keys(), (k) => from + 1 + k), (i) => lines[i]);
+  function match([i, at]: number[], [j, to]: number[], most = Infinity) {
+    const here = between(after, at, to);
+    for (const [line, copies] of between(before, i, j)) if (copies.length <= most && here.get(line)?.length === copies.length) copies.forEach((n, k) => places.set(n, here.get(line)![k]));
+  }
+  const [top, end] = [[-1, -1], [was.length, now.length]];
+  match(top, end, 1);
+
+  const known = [top, ...places, end];
+  const order = known.map(([, at]) => at).sort((a, b) => a - b);
+  const next = new Map(order.map((at, k) => [at, order[k + 1]]));
+  for (const [k, below] of known.slice(1).entries()) {
+    const above = known[k];
+    if (next.get(above[1]) !== below[1]) continue; // these two are not next to each other any more
+    match(above, below);
+    // A file that only got longer or shorter at the top or the end still has the lines next to that.
+    if ((above === top) === (below === end)) continue;
+    const shift = above === top ? below[1] - below[0] : above[1] - above[0];
+    const both = [...before.keys()].slice(above[0] + 1, below[0]).filter((n) => n + shift > above[1] && n + shift < below[1]);
+    if (both.every((n) => before[n] === after[n + shift])) for (const n of both) places.set(n, n + shift);
+  }
+  return new Map([...places].sort(([a], [b]) => a - b));
 }

@@ -91,10 +91,18 @@
     #worksheet {
       --under: 6rem;
     }
+    #worksheet[data-unkept] {
+      --under: 14rem;
+    }
   }
   @media (min-width: 64rem) and (min-height: 30rem) {
     #worksheet {
       --over: 6rem;
+    }
+  }
+  @media (min-width: 64rem) {
+    #worksheet[data-unkept] {
+      --under: 6.5rem;
     }
   }
   body {
@@ -107,6 +115,10 @@
   }
   p, li, dd {
     text-wrap: pretty;
+  }
+  /* The name of a file can be one long word, which must not run off the side of a phone. */
+  main {
+    overflow-wrap: break-word;
   }
   button:not([data-disabled]), label:has(input) {
     cursor: pointer;

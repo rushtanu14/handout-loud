@@ -3,6 +3,19 @@ import { PageLink } from "@/components/site";
 import { Button } from "@/components/ui/button";
 import { forget, goOn, MOST, useDesk } from "@/lib/desk";
 
+/**
+ * The answer to a question that comes up right where the teacher pressed. The second half of a double click, or a key that is
+ * still held, is no answer.
+ */
+function Yes({ onClick, ...props }: ComponentProps<typeof Button>) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const soon = setTimeout(setReady, 600, true);
+    return () => clearTimeout(soon);
+  }, []);
+  return <Button autoFocus className={ready ? "" : "pointer-events-none"} onKeyDown={(event) => event.repeat && event.preventDefault()} onClick={ready ? onClick : undefined} {...props} />;
+}
+
 /** Forgets the worksheet with this `id`, or all of them without one. It asks first. */
 export function Forget({ id, onGone, ...props }: { id?: string; onGone: () => void } & ComponentProps<typeof Button>) {
   const [asking, setAsking] = useState<boolean>(); // undefined until asked, so "Keep it" can give the focus back
@@ -11,9 +24,7 @@ export function Forget({ id, onGone, ...props }: { id?: string; onGone: () => vo
     <>
       {asking ? (
         <>
-          <Button autoFocus onClick={async () => ((await forget(id)) ? onGone() : setStuck(true))}>
-            Yes, forget {id ? "it" : "them all"}
-          </Button>
+          <Yes onClick={async () => ((await forget(id)) ? onGone() : setStuck(true))}>Yes, forget {id ? "it" : "them all"}</Yes>
           <Button variant="link" onClick={() => setAsking(false)}>
             Keep {id ? "it" : "them"}
           </Button>
@@ -59,7 +70,7 @@ export function KeptList() {
               return (
                 <li key={id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b-2 border-border py-3">
                   <div className="min-w-0 flex-1 basis-60 wrap-anywhere">
-                    <PageLink to="/worksheet" run={() => goOn(id)} aria-describedby={`${about}${i}`} className="font-semibold underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+                    <PageLink to="/worksheet" href={`/worksheet#go=${encodeURIComponent(id)}`} run={() => goOn(id)} aria-describedby={`${about}${i}`} className="font-semibold underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
                       <span className="sr-only">Go back to </span>
                       {name}
                     </PageLink>

@@ -16,7 +16,7 @@ import { PageLink, SiteHeader, ThemeToggle } from "@/components/site";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { drawn, keep, type Open, restore, setSteps, type Step, useDesk, writing } from "@/lib/desk";
+import { drawn, keep, type Open, restore, setSteps, type Step, useDesk } from "@/lib/desk";
 import { withSteps } from "@/lib/engine";
 import { pieces } from "@/lib/heard";
 import { type Piece, spoken } from "@/lib/line";
@@ -268,12 +268,6 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
   }
 
   const findUnused = () => spots.flatMap((problems, i) => problems.map((problem) => ({ i, problem }))).find(({ i, problem }) => drafts.has(keyOf(i, problem)));
-  useEffect(() => {
-    // What is kept comes back after a refresh, also the words that are still being typed. The rest does not.
-    const ask = (event: BeforeUnloadEvent) => (writing || (unkept && (steps.length || drafts.size))) && event.preventDefault();
-    addEventListener("beforeunload", ask);
-    return () => removeEventListener("beforeunload", ask);
-  }, [unkept, steps]);
 
   /** `mark` goes into the name under which the page keeps the typed answers. */
   const page = (mark = "") => new Blob([toPage(sheet, name).replace(/data-sheet="[^"]*/, `$&${mark}`)], { type: "text/html" });
@@ -298,7 +292,7 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
   const silent = [...blocks.flatMap(({ problems }, i) => problems.filter(({ code }) => code !== "blank").map((problem) => ({ i, problem }))), ...file.map((problem) => ({ i: -1, problem }))];
 
   return (
-    <div id="worksheet" data-page={showPaper || undefined} className="flex min-h-dvh flex-col">
+    <div id="worksheet" data-page={showPaper || undefined} data-unkept={!!unkept || undefined} className="flex min-h-dvh flex-col">
       <title>{`${name}, Handout Loud`}</title>
       <p role="status" className="sr-only">
         {news}
@@ -329,7 +323,13 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
               ))}
             </Select>
           </div>
-          <div className="flex items-center gap-3 max-lg:order-1 max-lg:basis-full max-lg:flex-wrap max-lg:tall:fixed max-lg:tall:inset-x-0 max-lg:tall:bottom-0 max-lg:tall:border-t-2 max-lg:tall:border-border max-lg:tall:bg-background max-lg:tall:px-3 max-lg:tall:py-2.5 max-sm:gap-2 max-sm:*:px-3">
+          <div className="flex items-center gap-3 max-lg:order-1 max-lg:basis-full max-lg:flex-wrap max-lg:tall:fixed max-lg:tall:inset-x-0 max-lg:tall:bottom-0 max-lg:tall:border-t-2 max-lg:tall:border-border max-lg:tall:bg-background max-lg:tall:px-3 max-lg:tall:py-2.5 max-sm:gap-2 max-sm:[&>button]:px-3">
+            {/* It can come up in the middle of the work, so it stands where the teacher is, whichever line that is. */}
+            {unkept && (
+              <p role="alert" className="font-semibold max-lg:basis-full lg:fixed lg:inset-x-0 lg:bottom-0 lg:border-t-2 lg:border-border lg:bg-background lg:px-8 lg:py-3 lg:text-lg">
+                {unkept}, so finish before you close or refresh this page.
+              </p>
+            )}
             <Button className="xl:w-44" onClick={playAll}>
               {all ? <StopIcon weight="fill" /> : <PlayIcon weight="fill" />}
               {all ? (
@@ -358,14 +358,14 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-[96rem] flex-1 max-lg:pb-36 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="mx-auto w-full max-w-[96rem] flex-1 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className={`${showPaper ? "border-b-2 border-border" : "max-lg:hidden"} sticky top-0 z-[5] h-[45vh] bg-background lg:top-[68px] lg:h-[calc(100dvh-68px)] lg:border-0`}>
           <Suspense>
             <Paper bytes={bytes} blocks={worksheet.blocks} current={current} />
           </Suspense>
         </div>
 
-        <main className="min-w-0 px-4 pt-6 pb-16 lg:pr-8 lg:pl-2">
+        <main className="min-w-0 px-4 pt-6 pb-[calc(var(--under)+4rem)] lg:pr-8 lg:pl-2">
           {note && <p className="mb-3 max-w-[60ch] text-lg font-semibold lg:pl-14">{note}</p>}
           <p className="max-w-[60ch] text-lg lg:pl-14">
             {after ? "This is close to how the student page sounds." : "This is how your Word file sounds, close to the NVDA screen reader at its default settings."}
@@ -379,12 +379,7 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
             {!after && (names || adds) && ` The student page ${[names && "names each blank", adds && "adds a box for each open question it finds"].filter(Boolean).join(" and ")}.`}
             {!count && !steps.length && !file.length && ` Nothing ${names || adds ? "else" : "in it"} needs fixing.`}
           </p>
-          {(voice === "none" || unkept) && (
-            <p className="mt-2 max-w-[60ch] text-lg font-semibold lg:pl-14">
-              {voice === "none" && "This browser has no English voice of its own, so the words show without sound. "}
-              {unkept && `${unkept}, so finish before you close or refresh this page.`}
-            </p>
-          )}
+          {voice === "none" && <p className="mt-2 max-w-[60ch] text-lg font-semibold lg:pl-14">This browser has no English voice of its own, so the words show without sound.</p>}
 
           {file.length > 0 && (
             <details open={file.length < 4} className="mt-4 max-w-[62ch] text-lg lg:ml-14">
@@ -411,7 +406,7 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
             {blocks.map(({ block }, i) => {
               const done = steps.filter(({ path, problem }) => path[0] === i && problem);
               return (
-                <li key={i} id={`line-${i + 1}`} className={showPaper ? "" : "scroll-mb-[20vh]"}>
+                <li key={i} id={`line-${i + 1}`} className={showPaper ? "" : "scroll-mb-[max(20vh,var(--under))]"}>
                   <Line
                     id={`line ${i}`}
                     line={lines[i]}

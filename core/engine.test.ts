@@ -362,6 +362,33 @@ test('after the file is changed in Word, each line that stayed the same is found
   assert.equal(new Set(ids(two)).size, 2);
 });
 
+test('a line that comes back is found by the lines around it, and never taken for another one', () => {
+  /** Where the lines of the first file are in the second, with a letter for each line. "r" is one that comes back, "-" is not found. */
+  const found = (was: string, now: string) => {
+    const [before, after] = [was, now].map((letters) => read([...letters].map((letter) => p(run(letter === 'r' ? 'Use the red line.' : `Graph ${letter}`))).join('')).blocks);
+    const places = sameBlocks(before, after);
+    return Array.from(was, (_, i) => places.get(i) ?? '-').join(' ');
+  };
+  // The first or the last graph deleted in Word, with the line under each graph and then above each graph.
+  assert.equal(found('ArBrCr', 'BrCr'), '- - 0 1 2 3');
+  assert.equal(found('ArBrCr', 'ArBr'), '0 1 2 3 - -');
+  assert.equal(found('rArBrC', 'rBrC'), '- - 0 1 2 3');
+  assert.equal(found('rArBrC', 'rArB'), '0 1 2 3 - -');
+  // In the middle it could be the line of either graph, so it is neither. The same goes for a graph that is put in, and for one that is moved.
+  assert.equal(found('ArBrCr', 'ArCr'), '0 - - - 2 3');
+  assert.equal(found('rArBrC', 'rArC'), '0 1 - - - 3');
+  assert.equal(found('ArBr', 'ArCrBr'), '0 - 4 5');
+  assert.equal(found('ArBr', 'BrAr'), '2 - 0 -');
+  assert.equal(found('ArBrZ', 'ArXrCrZ'), '0 - - - 6'); // B changed and C put in
+  // A graph that is added at the end or at the top, one that is changed, and one that takes the place of another at the end.
+  assert.equal(found('ArBr', 'ArBrCr'), '0 1 2 3');
+  assert.equal(found('rArB', 'rCrArB'), '2 3 4 5');
+  assert.equal(found('ArBrCr', 'ArXrCr'), '0 1 - 3 4 5');
+  assert.equal(found('ArBrCr', 'BrCrDr'), '- - 0 1 2 3');
+  assert.equal(found('rrr', 'rrr'), '0 1 2');
+  assert.equal(found('rrr', 'rr'), '- - -');
+});
+
 test('what Word hides never reaches the student, in words or in an equation, and the teacher is told', () => {
   const HIDE = '<w:vanish/>';
   const secret = (t: string) => r(t).replace('<w:rPr>', `<w:rPr>${HIDE}`);

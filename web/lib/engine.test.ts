@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { DOMParser } from "@xmldom/xmldom";
 import { problems } from "../../core/listen.ts";
@@ -29,7 +30,9 @@ test("a file that was open before gets its place and its fixes back, at the line
   assert.deepEqual(open(CELLS, before), { id: "cells", steps: before.steps, drafts: before.drafts, note: "You had this file open before. Everything you did is put back." });
   const longer = open(["New first line.", ...CELLS], before)!;
   assert.deepEqual([longer.id, longer.steps.map(({ path }) => path), [...longer.drafts]], ["cells", [[1], [4]], [["1 needs-colour  red line", { text: "Typed at Use the red line." }]]]);
+  assert.equal(longer.note, "You had a file with this name open before. Most lines are the same, so this one takes its place on the start page. Everything you did is put back.");
   assert.deepEqual(open(CELLS, kept("cells", CELLS)), { id: "cells", steps: [], drafts: new Map(), note: "" });
+  assert.equal(open(["New first line.", ...CELLS], kept("cells", CELLS))!.note, "You had a file with this name open before. Most lines are the same, so this one takes its place on the start page.");
   assert.equal(open(CELLS), undefined);
 });
 
@@ -37,14 +40,19 @@ test("a file never takes the place of one whose work would be lost by that", () 
   const before = kept("cells", CELLS, [0, 3]);
   const corrected = open(CELLS.with(3, "Look at the graph below."), before)!;
   assert.deepEqual([corrected.id, corrected.steps.length], ["", 1]);
-  assert.equal(corrected.note, "You had a file with this name open before. 1 of the 2 things you did are put back. The other lines have changed. The earlier file is still on the start page, as you left it.");
+  assert.equal(corrected.note, "You had a file with this name open before. 1 of the 2 things you did are put back. The other lines, or the lines around them, have changed. The earlier file is still on the start page, as you left it.");
   assert.equal(open(CELLS.with(0, "Use the steep line."), kept("cells", CELLS, [], [0]))!.id, ""); // words that were typed and not used yet count too
   // Another worksheet that only has the same name, also when nothing was done to the first one.
   for (const other of [before, kept("cells", CELLS)]) assert.deepEqual(open(RIVERS, other), { id: "", steps: [], drafts: new Map(), note: "You had a file with this name open before. The earlier file is still on the start page, as you left it." });
   const shared = open(["Use the red line.", ...RIVERS], kept("cells", CELLS, [0]))!;
   assert.deepEqual([shared.id, shared.steps.length], ["", 1]);
+  // Two worksheets made from one template, when only lines that both have were worked on.
+  const ticket = (...questions: string[]) => ["Exit ticket", "Use the red line.", "Answer in full sentences.", ...questions, "How sure are you?", "Hand this in."];
+  const next = open(ticket("Why did Rome fall?", "Name two rulers."), kept("last week", ticket("What do plants need?", "Name two parts of a leaf."), [1]))!;
+  assert.deepEqual([next.id, next.steps.length], ["", 1]);
+  assert.equal(next.note, "You had a file with this name open before. Everything you did is put back. The earlier file is still on the start page, as you left it.");
   // One that this browser does not keep has no place, and is not on the start page.
-  assert.equal(open(CELLS.with(3, "Look at the graph below."), { ...before, id: "" })!.note, "You had a file with this name open before. 1 of the 2 things you did are put back. The other lines have changed.");
+  assert.equal(open(CELLS.with(3, "Look at the graph below."), { ...before, id: "" })!.note, "You had a file with this name open before. 1 of the 2 things you did are put back. The other lines, or the lines around them, have changed.");
 });
 
 test("of several files with one name, the one with the same lines counts", () => {
@@ -72,6 +80,13 @@ test("after an update that reads some lines in another way, only what was done t
   const wrong: Step[] = [{ path: [0], fix: { kind: "describe", part: 4, text: "There is no picture here." } }];
   assert.throws(() => withSteps(readDocx(before.bytes), wrong));
   assert.deepEqual(refit(readDocx(before.bytes), { ...before, steps: wrong }), { steps: [], drafts: new Map(), note: UPDATED });
+
+  // An update that finds out more about each line changes nothing about the fixes. The first version noted all it knew of a line.
+  const sample = readDocx(new Uint8Array(readFileSync(new URL("../../public/sample.docx", import.meta.url))));
+  const first = sample.blocks.map((block) => JSON.stringify(block, (key, value) => (key === "src" ? undefined : value)).length).join(" ");
+  const later = JSON.parse(JSON.stringify(sample), (_, value) => (value?.type || value?.kind ? { ...value, caps: false } : value));
+  const work = { ...before, steps: sample.blocks.map((_, i): Step => ({ path: [i], fix: null })), drafts: new Map() };
+  for (const lines of [linesOf(sample), first]) for (const worksheet of [sample, later]) assert.deepEqual(refit(worksheet, { ...work, lines }), { steps: work.steps, drafts: work.drafts, note: undefined });
 
   // The same file from the disk gets its place, with what is left. A corrected one leaves the earlier one as it was.
   const read = { ...before, lines: sizes.with(3, "7").join(" ") };
