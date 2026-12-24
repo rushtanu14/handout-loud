@@ -1,8 +1,8 @@
 import type { ComponentProps, MouseEvent, ReactNode } from "react";
-import { go } from "@/lib/route";
+import { go, type Path } from "@/lib/route";
 
 /** A link inside the page. It keeps the open worksheet in memory, for browsers that keep nothing else. */
-export function PageLink({ to, run = () => go(to), ...props }: { to: "/" | "/worksheet"; run?: () => void } & ComponentProps<"a">) {
+export function PageLink({ to, run = () => go(to), ...props }: { to: Path; run?: () => void } & ComponentProps<"a">) {
   const open = (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault();

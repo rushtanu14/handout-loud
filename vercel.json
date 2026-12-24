@@ -5,7 +5,11 @@
   "rewrites": [
     {
       "source": "/worksheet",
-      "destination": "/index.html"
+      "destination": "/app.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/about.html"
     }
   ],
   "headers": [

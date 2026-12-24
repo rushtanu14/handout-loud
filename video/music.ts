@@ -3,7 +3,7 @@
 // arrives with the teacher's sentence, the second one with the light.
 import type { Clip, Cue } from "./kit.ts";
 import { CHECKED, PIECES } from "./built.ts";
-import { ASKED, CUT, LIT, OFF, RISES } from "./night.ts";
+import { ASKED, CUT, LIT, OFF, OTHERS, RISES } from "./night.ts";
 
 const RATE = 48_000;
 const BEAT = 0.75;
@@ -262,7 +262,13 @@ export async function score(length: number, starts: Record<string, number>, cues
     lamp(at) {
       switched(at + 0.35);
       tune(at + 2, 0.62);
-      for (const [name, from, pace] of RISES) for (let i = 0; i < (name === "speed" ? 2 : 6); i++) thud(at + from + (i * 0.6 + 1.05) / pace, name === "speed" ? 1 : 0.5);
+      const knock = ([from, seconds]: readonly [number, number], times: number, loud: number) => {
+        for (let i = 0; i < times; i++) thud(at + from + seconds * (0.35 + (0.5 * i) / times), loud);
+      };
+      knock(RISES.speed, 2, 1);
+      knock(RISES.red, 3, 0.5);
+      knock(RISES.right, 6, 0.5);
+      for (let i = 0; i < OTHERS; i++) thud(at + RISES.others[0] + i * RISES.apart + RISES.others[1] * 0.6, 0.55);
       swish(at + 7.3, 2.4, 0.05, 260, 1300);
       roll(at + 3 * BAR, "C", 0.55);
       // The train: a rumble that swells, passes and falls in pitch.
