@@ -1,0 +1,96 @@
+// The way through a worksheet with the light off: which line or box comes next, what a key in a box says, and which questions can be done that way.
+import type { Box, Boxes } from "../../core/boxes.ts";
+import { ends } from "../../core/fix.ts";
+import { MOST, say } from "../../core/listen.ts";
+import { numberOf } from "../../core/marks.ts";
+import { FORM_LINE, sectionTitle } from "../../core/questions.ts";
+import { flatText, textBlocks } from "../../core/text.ts";
+import type { Block } from "../../core/types.ts";
+import { listen } from "./heard.ts";
+import { spoken, type Stop } from "./line.ts";
+
+/** A line, or a row of a table, or one of the boxes in it. */
+export interface Place {
+  stop: Stop;
+  box?: Box;
+}
+
+export const boxesIn = ({ pieces }: Stop) => pieces.flatMap(({ box }) => box ?? []);
+
+/** What is read, from the first line to the last. Where nothing is said, such as at a picture for decoration, there is nothing to stop at. */
+export const stopsOf = (blocks: Block[], boxes: Boxes) => blocks.flatMap((block, line) => listen(line, block, [], boxes, true)).filter(({ pieces }) => spoken(pieces).trim());
+
+/** The line before. Before the first one there is nothing, so it leads to itself. */
+export const lineBefore = (stops: Stop[], { stop }: Place): Place => ({ stop: stops[Math.max(stops.indexOf(stop) - 1, 0)] });
+
+/** Reading on: first through the boxes of this line, then to the next line. The last line leads to itself. */
+export function readOn(stops: Stop[], { stop, box }: Place): Place {
+  const boxes = boxesIn(stop);
+  const next = boxes[box ? boxes.indexOf(box) + 1 : 0];
+  return next ? { stop, box: next } : { stop: stops[stops.indexOf(stop) + 1] ?? stop };
+}
+
+/** Where Tab goes: on a line to the next box there is, and in a box to the next one of its question, or the one before. Nowhere, when that was the last. */
+export function nextBox(stops: Stop[], questions: Question[], { stop, box }: Place, step: 1 | -1): Place | undefined {
+  const places = stops.flatMap((stop) => boxesIn(stop).map((box) => ({ stop, box })));
+  if (!box) return step > 0 ? places.find((place) => stops.indexOf(place.stop) >= stops.indexOf(stop)) : undefined;
+  const its = questions.find(({ boxes }) => boxes.includes(box))?.boxes ?? [];
+  const next = its[its.indexOf(box) + step];
+  return places.find((place) => place.box === next);
+}
+
+/** A voice says nothing for these when they stand alone. The other signs have their names in core/listen.ts. */
+const KEYS: Record<string, string> = { " ": "space", "\n": "new line", ".": "dot", ",": "comma", ":": "colon", ";": "semicolon", "!": "exclamation mark", "?": "question mark", "'": "apostrophe", '"': "quotation mark" };
+
+/** What is said after a key: what came into the box, or else what went out of it. */
+export function echo(was: string, now: string): string {
+  const [front, back] = ends(was, now, (a, b) => a === b);
+  const letters = now.slice(front, now.length - back) || was.slice(front, was.length - back);
+  return KEYS[letters] ?? say({ kind: "paragraph", level: 0, list: null, title: false, parts: [{ type: "text", text: letters }] }, { level: MOST });
+}
+
+/** A question with a place to answer: from its picture or its number to its last box. */
+export interface Question {
+  /** "question 3", or "line 12" where the teacher gave no number. Lettered parts belong to the number above them. */
+  name: string;
+  from: number;
+  to: number;
+  boxes: Box[];
+}
+
+export function questionsOf(blocks: Block[], boxes: Boxes): Question[] {
+  const found = new Set<Question>();
+  let open: Question | undefined;
+  let last = -1; // the last line with a box
+  for (const [i, block] of blocks.entries()) {
+    const its = listen(i, block, [], boxes, true).flatMap(boxesIn);
+    // A picture right above belongs to it, but not one with a box, which is a question itself.
+    const start = (name: string): Question => ({ name, from: blocks[i - 1]?.kind === "picture" && last !== i - 1 ? i - 1 : i, to: i, boxes: [] });
+    const number = numberOf(blocks, i);
+    if (/^\d/.test(number)) open = start(number === "0" ? "the bonus question" : `question ${number}`);
+    else if (sectionTitle(block)) open = undefined;
+    // "Name: ____ Date: ____" is no question.
+    if (!its.length || (!open && block.kind !== "table" && FORM_LINE.test(flatText(block.parts).trim()))) continue;
+    const question = open ?? start(`line ${i + 1}`);
+    question.to = last = i;
+    question.boxes.push(...its);
+    found.add(question);
+  }
+  return [...found];
+}
+
+/** The questions that can be done by ear: those without a line where something is still silent. */
+export const inTheDark = (questions: Question[], silent: number[]) => questions.filter(({ from, to }) => !silent.some((line) => line >= from && line <= to));
+
+const PICTURE = /\b(?:graph|diagram|chart|map|photo|drawing|figure|picture)\b/i;
+
+/** What can truly be said once the light is on again. Nothing, when nothing was typed. */
+export function whatYouDid(blocks: Block[], questions: Question[], typed: ReadonlyMap<Box, string>): string | undefined {
+  const [question, other] = questions.filter(({ boxes }) => boxes.some((box) => typed.has(box)));
+  if (!typed.size) return;
+  if (!question || other || !question.boxes.every((box) => typed.has(box))) return `You filled ${typed.size === 1 ? "1 box" : `${typed.size} boxes`} without seeing the page.`;
+  const lines = Array.from(textBlocks(blocks.slice(question.from, question.to + 1)), ({ block }) => block);
+  const shown = lines.some(({ parts }) => parts.some((part) => part.type === "image" && !part.decorative));
+  const word = shown && (PICTURE.exec(lines.map(({ parts }) => flatText(parts)).join(" "))?.[0].toLowerCase() ?? "picture");
+  return `You answered ${question.name} without seeing the ${word || "page"}.`;
+}

@@ -3,6 +3,8 @@
 
 /* Bars only stay in place where they leave room to read: not at 400% zoom. */
 @custom-variant tall (@media (min-height: 30rem));
+/* On a phone with its keyboard open there is less, and the buttons in the dark still stay in sight. */
+@custom-variant roomy (@media (min-height: 20rem));
 /* The drawn page needs room for its words, a column beside it and the band under it. web/pages/workspace.tsx asks the same question. */
 @custom-variant sheet (@media (min-width: 900px) and (min-height: 30rem));
 
@@ -270,6 +272,19 @@
     border: 2px solid var(--ink);
     border-radius: 2px;
     background: var(--paper);
+  }
+  /* What the teacher answered with the light off, in blue ink. */
+  .pen {
+    color: #1f3d99;
+    font-weight: 600;
+  }
+  .strip.pen {
+    z-index: 2;
+    overflow: hidden;
+    padding-inline: 4px;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: pre-wrap;
   }
   .rise {
     animation: rise 200ms var(--ease-out) var(--wait) backwards;

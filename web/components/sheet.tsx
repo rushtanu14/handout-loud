@@ -1,6 +1,7 @@
 // The teacher's own Word page, drawn again after every fix, with domes wherever a blind student would miss something. Every strip of domes is a button.
 import { cn } from "cn";
 import { type CSSProperties, memo, type MouseEvent, useLayoutEffect, useRef, useState } from "react";
+import type { Box } from "../../core/boxes.ts";
 import { type Bench, bringUp, inPlace } from "@/lib/bench";
 import { nameOf, type Spot, spotsIn, type Stop } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
@@ -19,7 +20,8 @@ interface Shown {
   motion?: "rise" | "sink";
 }
 
-export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
+/** `typed` is what the teacher answered with the light off. */
+export function Sheet({ bench, typed, onFail }: { bench: Bench; typed?: ReadonlyMap<Box, string>; onFail: () => void }) {
   const { open, sheet, stops, spots, current, opened, press, openSpot } = bench;
   const host = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<Shown>();
@@ -85,7 +87,7 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
       {/* What a screen reader finds here is the list of lines. Every line lies over its place on the drawn page. */}
       <ol>
         {shown?.stops.map((stop) => (
-          <Line key={stop.id} stop={stop} shown={shown} current={stop.id === current.id} opened={opened?.path[0] === stop.line ? opened.key : undefined} />
+          <Line key={stop.id} stop={stop} shown={shown} typed={typed} current={stop.id === current.id} opened={opened?.path[0] === stop.line ? opened.key : undefined} />
         ))}
       </ol>
       {shown?.motion === "sink" && shown.gone.flatMap(({ look, rects }, i) => rects.map((rect, k) => <span key={`${i} ${k}`} aria-hidden className={cn("strip domes sink", look)} style={stripStyle(look, rect)} />))}
@@ -96,20 +98,26 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
 interface LineProps {
   stop: Stop;
   shown: Shown;
+  typed?: ReadonlyMap<Box, string>;
   current: boolean;
   /** The key of the open spot, if it is in this line. */
   opened?: string;
 }
 
-const Line = memo(function Line({ stop, shown: { places, strips, motion }, current, opened }: LineProps) {
+const Line = memo(function Line({ stop, shown: { places, strips, motion }, typed, current, opened }: LineProps) {
   const place = places.get(stop)!;
   const spots = new Set(spotsIn([stop]));
+  const boxes = stop.pieces.flatMap(({ spot, box }) => (spot && box ? strips.get(spot)!.rects[0] : []));
   return (
     <li id={stop.row === undefined ? `line-${stop.line + 1}` : undefined} data-stop={stop.id} tabIndex={-1} aria-current={current || undefined} className="line" style={rectStyle(place)}>
       {stop.pieces.map(({ text, spot, box }, i) => (
         <span key={i}>
           <span className="sr-only">{text}</span>
-          {spot && box && <span aria-hidden className={cn("strip box", motion === "sink" && "appear")} style={rectStyle(strips.get(spot)!.rects[0], place)} />}
+          {spot && box && (
+            <span className={cn("strip box", motion === "sink" && "appear", typed?.has(box) && "pen", !box.rows && "whitespace-nowrap")} style={(typed?.has(box) ? filledStyle : rectStyle)(strips.get(spot)!.rects[0], place, boxes)}>
+              {typed?.get(box)}
+            </span>
+          )}
           {/* A spot can be in more than one piece of what is said, and needs one button. */}
           {spot && spots.delete(spot) && <Domes spot={spot} strip={strips.get(spot)!} from={place} open={spot.key === opened} motion={motion} />}
         </span>
@@ -147,5 +155,11 @@ function Domes({ spot, strip: { look, rects }, from, open, motion }: DomesProps)
 }
 
 const rectStyle = ({ left, top, width, height }: Rect, from: Pick<Rect, "left" | "top"> = { left: 0, top: 0 }): CSSProperties => ({ left: left - from.left, top: top - from.top, width, height });
+/** A long answer goes over the edge of its box, as it would on paper, but not into the next box. */
+const filledStyle = (rect: Rect, from: Rect, boxes: Rect[]): CSSProperties => {
+  const { width: minWidth, height: minHeight, ...at } = rectStyle(rect, from);
+  const next = boxes.filter(({ left, top }) => left > rect.left && Math.abs(top - rect.top) < rect.height).map(({ left }) => left - 4);
+  return { ...at, minWidth, minHeight, width: "max-content", maxWidth: Math.max(rect.width, Math.min(WIDE - 40, ...next) - rect.left) };
+};
 /** What is covered whole gets as many rows of domes as fit, and two of them hold the word. */
 const stripStyle = (look: Strip["look"], rect: Rect, from?: Rect) => ({ ...rectStyle(rect, from), "--rows": look === "whole" ? 2 * Math.max(2, Math.round(rect.height / 55)) : 2 }) as CSSProperties;

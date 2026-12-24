@@ -35,6 +35,13 @@ interface Question {
 
 const NUMBERED = /^(?:question|problem|q)\.?\s*(\d+)\s*/i;
 const BONUS = /^(?:bonus|extra credit|challenge)\b/i;
+/** What the teacher calls the question that starts at this line: "3", "A" or "a", and "0" for a bonus. Nothing for a choice, or for room to write in. */
+export function numberOf(blocks: Block[], i: number): string {
+  const b = blocks[i];
+  if (b.kind === 'table' || isOption(blocks, i) || isRoom(b)) return '';
+  const text = flatText(b.parts).trim();
+  return label(b) || (NUMBERED.exec(text)?.[1] ?? '') || (BONUS.test(text) ? '0' : '');
+}
 /** "How do you know?" and "Is it larger?" ask about the question before them. */
 const POINTS_BACK = /\b(?:your|it|its|this|these|those|they|them|their|he|she|his|her|another|same)\b|\b(?:why|know|example)\W*$/i;
 /** "Due Monday." may change, and every question stays what it is. */
@@ -86,7 +93,7 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
       }
       const text = flatText(b.parts).trim();
       const [option, room] = [isOption(siblings, i), isRoom(b)];
-      const number = option || room ? '' : label(b) || (NUMBERED.exec(text)?.[1] ?? '') || (BONUS.test(text) ? '0' : '');
+      const number = numberOf(siblings, i);
       const own = number && (/\d/.test(number) ? '1' : /[A-Z]/.test(number) ? 'A' : 'a');
       const line = lineOf(wordsOf(b), boxesIn(b), { room, sort: own });
 

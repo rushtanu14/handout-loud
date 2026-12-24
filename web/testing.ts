@@ -31,9 +31,12 @@ let server: ChildProcess;
 /** The address of the page. */
 export let base = "";
 
-export async function start() {
+/** Builds the site and starts its server. */
+export const start = () => startWith("index.html");
+/** The same with more pages, which the site itself does not have. */
+export async function startWith(...input: string[]) {
   const root = new URL("..", import.meta.url).pathname;
-  await build({ root, logLevel: "error" });
+  await build({ root, logLevel: "error", build: { rolldownOptions: { input } } });
   server = spawn(process.execPath, ["server/main.ts"], { cwd: root, env: { ...process.env, PORT: "0" }, stdio: ["ignore", "pipe", "inherit"] });
   const [line] = await once(server.stdout!, "data");
   base = /http:\S+/.exec(String(line))![0];
