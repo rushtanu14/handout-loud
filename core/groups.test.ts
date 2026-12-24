@@ -52,7 +52,8 @@ test('typed math becomes an equation without asking only where its small letters
 
 test('a bold line becomes a heading without asking only where it can be nothing else', () => {
   const bold = (text: string) => p(run(text, '<w:b/>'));
-  const [title, text] = [p(run('Rivers'), '<w:pStyle w:val="Heading1"/>'), p(run('A river runs to the sea.'))];
+  const real = (line: string, level: number) => p(run(line), `<w:pStyle w:val="Heading${level}"/>`);
+  const [title, text] = [real('Rivers', 1), p(run('A river runs to the sea.'))];
   /** The lines that one press makes headings, with their levels, and the ones the teacher decides about. */
   const headings = (body: string) => {
     const { sure, yours } = groups(body);
@@ -67,6 +68,9 @@ test('a bold line becomes a heading without asking only where it can be nothing 
   assert.deepEqual(headings(p(run('Name: ____ Date: ____')) + bold('Unit 4 Review') + bold('Part A') + text), [[[1, 1], [2, 2]], []]);
   assert.deepEqual(headings(text + bold('Part B') + text), [[], [1]]);
   assert.deepEqual(headings(bold('Part A') + title + text), [[], [0]]);
+  // "Part B" goes where the real "Part A" is, also after a deeper heading.
+  assert.deepEqual(headings(real('Part A', 1) + text + bold('Part B: Maps') + text), [[[2, 1]], []]);
+  assert.deepEqual(headings(title + real('Part A', 2) + real('Words', 3) + text + bold('Part B') + text), [[[4, 2]], []]);
 });
 
 test('the boxes: one number everywhere, whatever they are for', () => {

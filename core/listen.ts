@@ -229,8 +229,8 @@ function looksLikeEquation({ alt, name, ole, inches: [wide, high] = [0, 0] }: Pi
 }
 
 interface Around {
-  /** The heading above, for the level to suggest. 0 when the worksheet has no title yet and this could be it. */
-  above?: number;
+  /** The level to suggest for a line that only looks like a heading. */
+  level?: number;
   /** Where the block sits; problems inside table cells carry their own. */
   path?: Path;
   /** Colours the teacher gave to words anywhere in the worksheet. */
@@ -240,7 +240,7 @@ interface Around {
 }
 
 /** What goes wrong in one block. */
-export function problems(block: Block, { above = 1, path = [], hues = [], looks }: Around = {}): Problem[] {
+export function problems(block: Block, { level = 2, path = [], hues = [], looks }: Around = {}): Problem[] {
   const out: Problem[] = [];
   const flag = (code: ProblemCode, why: string, more?: Partial<Problem>) => out.push({ code, why, ...(path.length > 1 && { at: path }), ...more });
   if (block.box) flag('text-box', 'A floating box starts here, so the student may hear it at the wrong moment, after the paragraph it is attached to.');
@@ -251,7 +251,7 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
     if (title) flag('table-no-header', `The student hears the title "${clip(title)}" as the name of every column, because it stands in the first row.`);
     if (spans.slice(names).some((row) => row.some(([wide, high]) => wide > 1 || high !== 1))) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
     const lists = listsOf(block);
-    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { above, path: [...path, r, c, k], hues, looks }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
+    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
     return out;
   }
   const { parts } = block;
@@ -268,7 +268,7 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
   const allBold = !!line && parts.every((i) => i.type === 'image' || (i.type === 'text' && (i.bold || !i.text.trim()))); // a logo may share the line with the title
   const inTable = path.length > 1; // a bold cell is a column name, not a heading
   if (block.kind === 'paragraph' && !inTable && ((allBold && line.length <= 80 && !/[.,;?!]$/.test(line) && ![ANSWER, FORM_WORDS, ADVICE].some((other) => other.test(line))) || block.title))
-    flag('fake-heading', 'The student hears this as ordinary text and cannot jump to it, because it only looks like a heading.', { suggest: block.title || !above ? 1 : Math.min(Math.max(2, above), 6) });
+    flag('fake-heading', 'The student hears this as ordinary text and cannot jump to it, because it only looks like a heading.', { suggest: block.title ? 1 : level });
   for (const [part, i] of parts.entries()) {
     if (i.type === 'image' && !i.decorative && !i.checked) {
       const own = ownWords(i.alt);
@@ -347,17 +347,22 @@ function lettersProblem(blocks: Block[], i: number, at?: Path): Problem[] {
   return [{ code: 'choices-or-parts', why, letters, ...(at && { at }) }];
 }
 
+/** "Part" for "Part B" and "Part B: Graphs". */
+const partOf = (block: Block) => (block.kind === 'table' ? undefined : /^\s*(\p{L}+) (?:\d+|[A-Z])\s*(?:[:.–-]|$)/u.exec(flatText(block.parts))?.[1]);
+
 /** Every block with its problems, plus anything in the file that the student page leaves out. */
 export function review(worksheet: Worksheet): { blocks: { block: Block; path: Path; problems: Problem[] }[]; file: Problem[] } {
   const parts = Array.from(textBlocks(worksheet.blocks), ({ block }) => block.parts).flat();
   const hues = [...new Set(parts.flatMap((i) => (i.type === 'text' ? [i.colour, i.mark] : [])))].filter((hue) => hue !== undefined);
   const looks = new Set((['line', 'bold', 'italic', 'struck'] as const).filter((look) => parts.some((i) => i.type === 'text' && i[look] && i.text.trim())));
-  // With no title, the first line that looks like a heading is most likely the title.
+  // With no title, the first line that looks like a heading is most likely the title. "Part B" goes on the level of "Part A".
   let above = worksheet.blocks.some((b) => b.kind === 'heading' && b.level <= 1) ? 1 : 0;
+  const levels = new Map(worksheet.blocks.flatMap((b) => (b.kind === 'heading' && partOf(b) ? [[partOf(b), b.level]] : [])));
   const blocks = worksheet.blocks.map((block, i) => {
     if (block.kind === 'heading') above = block.level;
+    const level = Math.min(levels.get(partOf(block)) ?? (above ? Math.max(2, above) : 1), 6);
     // Floating boxes in a row are one question to the teacher, not one for each line in them.
-    const found = problems(block, { above, path: [i], hues, looks }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
+    const found = problems(block, { level, path: [i], hues, looks }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
     return { block, path: [i], problems: [...found, ...lettersProblem(worksheet.blocks, i)] };
   });
