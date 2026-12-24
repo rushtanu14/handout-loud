@@ -117,10 +117,9 @@ async function print() {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1600 }, deviceScaleFactor: 8 });
   await page.goto(`http://localhost:${PORT}/`);
   await page.getByRole("button", { name: "Try the sample" }).first().click();
-  const sheet = page.locator("section.docx").first();
-  await sheet.waitFor();
-  await page.waitForTimeout(600);
-  papers.set("before", await printed(sheet));
+  await page.locator("button.strip").first().waitFor();
+  await page.waitForTimeout(2600); // until the last strip has risen
+  papers.set("before", await printed(page));
   papers.set("after", papers.get("before")!);
   await page.close();
 }
@@ -166,7 +165,7 @@ async function film({ name, length }: Plan) {
     await page.evaluate("follow()");
     if (looking) {
       // Skipping most pictures runs faster than real time, and reading a file needs real time.
-      if (name === "open") await new Promise((done) => setTimeout(done, 15));
+      if (["chair"].includes(name)) await new Promise((done) => setTimeout(done, 15));
       if (Math.floor(t / every) !== Math.floor((n - 1) / FPS / every) || n === count - 1) stills.push({ t, picture: await shoot() });
       continue;
     }

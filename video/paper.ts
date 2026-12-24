@@ -1,59 +1,49 @@
-import type { Locator } from "playwright-core";
+import type { Page } from "playwright-core";
+import type { Mat } from "../scripts/lamp-stage.ts";
 
-// The sheet of paper on the desk: a picture of the page the app draws, and where on it the things are that a blind student would miss.
+// The sheet of paper on the table: a picture of the page as the app draws it, and the strips of domes that the app lays on it.
 
-/** The paper is this many domes wide, so that three of them are as high as a line of print. */
+/** The paper is this many units wide, which makes a line of print three units high. */
 const WIDE = 126;
 
-type Box = [x: number, z: number, wide: number, deep: number];
 export interface Paper {
   picture: ImageBitmap;
-  width: number;
-  depth: number;
-  /** In domes, from the corner of the paper. */
-  places: Record<"graph" | "red" | "right" | "speed", Box>;
+  wide: number;
+  deep: number;
+  /** In reading order, with the names the app gives them, such as "red line, Needs color to follow, line 10". */
+  mats: [name: string, mat: Mat][];
 }
 
-/** Runs in the app. Finds the picture, two groups of words and the blank after "Speed:". */
-export function places(sheet: Element, wide: number): Paper["places"] {
+/** Runs in the app. Reads where the strips are, then hides everything that lies on the page. */
+function bare(wide: number) {
+  const sheet = document.querySelector("main ol")!.parentElement!;
+  sheet.id = "printed";
   const corner = sheet.getBoundingClientRect();
-  const domes = wide / corner.width;
-  const from = ({ left, top, width, height }: DOMRect): Box => [(left - corner.left) * domes, (top - corner.top) * domes, width * domes, height * domes];
-  const texts: Text[] = [];
-  const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) texts.push(walker.currentNode as Text);
-  const words = (find: string) => {
-    const text = texts.find((t) => t.data.includes(find))!;
-    const range = document.createRange();
-    range.setStart(text, text.data.indexOf(find));
-    range.setEnd(text, text.data.indexOf(find) + find.length);
-    return range.getBoundingClientRect();
-  };
-  const [speed, unit] = [words("Speed:"), words("m/s")];
-  return {
-    graph: from(sheet.querySelector("img")!.getBoundingClientRect()),
-    red: from(words("red line")),
-    right: from(words("graph on the right")),
-    speed: from(new DOMRect(speed.right + corner.width / 200, speed.top, unit.left - speed.right - corner.width / 100, speed.height)),
-  };
+  const unit = wide / corner.width;
+  const mats = Array.from(sheet.querySelectorAll("button.strip"), (strip): [string, Mat] => {
+    const { left, top, bottom, width, height } = strip.getBoundingClientRect();
+    // Words that do not help stand on one row of domes, a blank gets two, and a picture as many as fit.
+    const isFoot = strip.classList.contains("foot");
+    const deep = isFoot ? 1.5 : height * unit;
+    const rows = isFoot ? 1 : strip.classList.contains("whole") ? Math.max(3, Math.round(deep / 4.6)) : 2;
+    const z = isFoot ? (bottom - corner.top) * unit - 1.1 : (top - corner.top) * unit;
+    return [strip.getAttribute("aria-label")!, { x: (left - corner.left) * unit, z, wide: width * unit, deep, rows, many: Math.max(1, Math.round((width * unit * rows) / deep / 1.16 - 0.4)) }];
+  });
+  for (const part of sheet.querySelectorAll<HTMLElement>(":scope > ol, :scope > ol *")) part.style.visibility = "hidden";
+  return { wide, deep: corner.height * unit, mats };
 }
-/** The app's page as a picture, and the places on it. For the recorder. */
-export async function printed(sheet: Locator) {
-  return { picture: await sheet.screenshot(), places: await sheet.evaluate(places, WIDE) };
+
+/** The app's page as a picture, and what lies on it. For the recorder, with a page that shows the worksheet. */
+export async function printed(page: Page) {
+  const places = await page.evaluate(bare, WIDE);
+  return { picture: await page.locator("#printed").screenshot(), places };
 }
 
 /** In the film. */
 export async function paper(name: string): Promise<Paper> {
   const [picture, places] = await Promise.all([
     fetch(`/paper/${name}`).then((r) => r.blob()).then(createImageBitmap),
-    fetch(`/paper/${name}/places`).then((r) => r.json()),
+    fetch(`/paper/${name}/places`).then((r) => r.json() as Promise<Omit<Paper, "picture">>),
   ]);
-  return { picture, width: WIDE, depth: (WIDE * picture.height) / picture.width, places };
-}
-
-/** Yellow slabs over a place: as many as fit, each `high` domes high, and `up` of them risen. */
-export function slabs([x, z, wide, deep]: Box, up: number, high = 3): [number, number, number, number, number, number] {
-  const rows = Math.max(1, Math.round(deep / high));
-  const size = deep / rows / 3;
-  return [x, z, Math.max(1, Math.round(wide / size / 3)), Math.max(0, up), rows, size];
+  return { picture, ...places };
 }

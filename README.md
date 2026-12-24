@@ -2,7 +2,7 @@
 
 Hear your Word worksheet before a student does.
 
-A teacher drops in a Word file. Handout Loud shows the page as it looks, next to words that come close to what a screen reader says. It reads them out and marks the silent places it can find. The teacher fixes each spot where it is and gets one web page that every student can complete: real headings, math a screen reader can say, and a named box for each answer place it finds. The student hands in a saved copy with the answers in it, or prints it to a PDF. There is also a copy of the Word file with the same fixes in it, for whoever works with the file itself.
+A teacher drops in a Word file. Handout Loud shows the page as it looks and reads it out in words that come close to what a screen reader says. Yellow domes, like the ones at the edge of a train platform, lie on the silent places it can find. The teacher fixes each spot where it is and gets one web page that every student can complete: real headings, math a screen reader can say, and a named box for each answer place it finds. The student hands the answers in as text, in Classroom or an email. There is also a copy of the Word file with the same fixes in it, for whoever works with the file itself.
 
 All of it happens in the browser. There is no account and no upload, and the server stores nothing.
 
@@ -58,6 +58,7 @@ The server sends the built page with strict headers and answers `/health`. It ke
 3. The browser reads the words with a voice that is stored on the device. Online voices are never used, because they would send the worksheet to someone else's server.
 4. Each fix changes the worksheet in memory, and the finished page is written from that. Your own Word file is never changed.
 5. The copy of the Word file gets the same fixes right where the old words stand, so everything else in it stays as it was. Before it is saved it is read again, and it has to say what the fixed worksheet says. A line where that cannot be done safely, such as words that Word fills in by itself, is left as it was and named on the page.
+6. The page on the screen is this copy, drawn again by docx-preview after every fix. Before that, a number is written in front of every piece of text, and it is taken out again once the page is drawn. That tells where each line and each blank came to stand, so the domes lie on the right words. In a window under 900 pixels wide, or when a file cannot be drawn, the same lines and spots come as a list.
 
 The browser keeps every worksheet you open, with its fixes, until you forget it. The start page lists them, the last one first. There is room for 20. When it is full, the start page says which one the next file will push out. A file takes the place of an earlier one with the same name only when most lines are the same and nothing you did to that one gets lost. Otherwise both stay. "Forget" removes a worksheet, its fixes and what you typed into "See it as the student".
 
@@ -65,12 +66,12 @@ The student hands the answers in as text to paste into Classroom or an email. Th
 
 ### The answer boxes
 
-The student page gets a box for each blank, each empty table cell and each open question that is found, also for lines such as "T   F   4. The war began in 1861."
+The student page gets a box for each blank, each empty table cell and each open question that is found, also for lines such as "T   F   4. The war began in 1861." Titles and directions such as "II. True or false? Circle T or F." get none.
 
 - **Names.** No two boxes have the same name, and the preview says the same ones as the page. A name starts with what a teacher would say out loud: "Question 1, blank 1 of 2, after x equals", "Answer to 4. Why did the war begin?" or "Distance (m) where Time (s) is 1, table 1, row 3".
-- **Choices or parts.** Lines a), b) and c) under a question, or in the cells next to it and under it, share one box if they are choices, and get a box each if they are parts. Where the words do not show which, the teacher is asked. One answer can go for all the questions like it.
+- **Choices or parts.** Lines a), b) and c) or (1), (2) and (3) under a question, or in the cells next to it and under it, share one box if they are choices, and get a box each if they are parts. Where the words do not show which, the teacher is asked. One answer can go for all the questions like it.
 - **Tables.** Word names the columns of a table by its first row. The student page says the same names where that row must hold them, and leaves a word bank or two columns to match alone.
-- **Ready.** "The student page is ready" only appears when nothing is left. Until then the end of the page lists everything the student would miss: spots that are not fixed, parts of the file that are not on the page, and questions and pictures without a box.
+- **Ready.** "The student page is ready" only appears when nothing is left. Until then the end of the page lists what the student would miss: spots that are not fixed, parts of the file that are not on the page, and questions and pictures without a box.
 
 ### What one press can fix
 
@@ -112,7 +113,7 @@ Other screen readers, settings and voices will say some things differently. Befo
 
 - It does not read PDFs, scans, photos, chemistry, charts, SmartArt or languages other than English.
 - It does not describe pictures for you. It asks, and you type. Where math is typed with ^, / or a root it suggests an equation, and you check it.
-- It finds the questions by rules of thumb and misses some. In the After view you can give a line or a picture an answer box yourself. Inside a table you cannot, so add an empty cell in Word.
+- It finds the questions by rules of thumb and misses some. Once the boxes are in, press a line or a picture and you can give it an answer box yourself. Inside a table you cannot, so add an empty cell in Word.
 - It flags many directions that only work by eye, such as "the red line", "the graph on the right" or "the underlined word", and ones that need a pen, such as "circle the verb". It misses others.
 - It does not change your own Word file. The copy it saves has no answer boxes: those are only on the student page. Test copies were read back with python-docx, macOS's own reader and docx-preview, and checked against the published rules of the format. None has been opened in Word itself yet, so look yours over there before you pass it on.
 - It is tested in Chrome on a Mac. In Safari's engine there was one walk from the sample to a saved student page, and eight student pages were filled in. It has not been tested in Firefox, on a real phone, or with files from Google Docs.

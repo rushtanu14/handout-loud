@@ -1,4 +1,4 @@
-// The desk of video/stage3d.ts, for the still pictures of the start page: a worksheet on a kitchen table, by day and under one lamp.
+// A worksheet on a kitchen table, by day and under one lamp: for the still pictures of the start page, and for the film.
 // The domes are station paving: one thin mat with a beveled edge, low round domes, and every second row half a step along.
 
 const MATS = 16;
@@ -6,11 +6,12 @@ const MATS = 16;
 const SHADER = `#version 300 es
 precision highp float;
 uniform vec2 size, shift, sheet;  // the paper's corner is at the origin
-uniform vec3 eye, at, lamp, tint, fill;
+uniform vec3 eye, at, lamp, tint, fill, pool;
 uniform float zoom, blur, focus, seed, hard, table;
 uniform sampler2D print;
 uniform vec4 mats[${MATS}];       // x, z of the corner, width and depth
 uniform vec2 rows[${MATS}];       // rows of domes, and how many in a row
+uniform float ups[${MATS}];       // how much of it has come up through the paper, from its left end on
 uniform int count;
 out vec4 color;
 
@@ -23,10 +24,13 @@ float noise(vec2 p) {
 float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 17.; a *= .5; } return s; }
 
 /** One mat. Its corner is at the origin. */
-float matAt(vec3 p, vec2 wide, vec2 many) {
+float matAt(vec3 p, vec2 wide, vec2 many, float up) {
   // Every row begins or ends half a step further in, and no dome is cut.
   vec2 cell = vec2(wide.x / (many.y + .4), wide.y / many.x);
   float r = .29 * min(cell.x, cell.y * 1.16), high = r * .66, thick = min(.24, r * .3);
+  // It comes up like a wave that runs along it.
+  float soft = max(4., wide.x * .35);
+  p.y += (1. - smoothstep(0., 1., clamp((up * (wide.x + soft) - p.x) / soft, 0., 1.))) * (thick + high + .06);
   vec2 q = abs(p.xz - wide * .5) - wide * .5 + .12;
   float edge = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - .12;
   float d = max(p.y - thick, (edge + p.y) * .7071);
@@ -47,7 +51,7 @@ float matsAt(vec3 p) {
     vec4 m = mats[i];
     // Far from a mat its outline is enough, and much quicker.
     float away = length(max(vec3(abs(p.xz - m.xy - m.zw * .5) - m.zw * .5, p.y).xzy, 0.));
-    d = min(d, away > 3. ? away - 1.5 : matAt(p - vec3(m.x, 0., m.y), m.zw, rows[i]));
+    d = min(d, away > 3. ? away - 1.5 : matAt(p - vec3(m.x, 0., m.y), m.zw, rows[i], ups[i]));
   }
   return d;
 }
@@ -104,7 +108,8 @@ vec3 shade(vec3 p, vec3 dir, float t) {
   light *= max(dot(n, to), 0.) * shadow(p + n * .006, to);
   sum += base * light;
   sum += light * pow(max(dot(n, normalize(to - dir)), 0.), dull) * shine;
-  return sum;
+  // The edge of the lamp's light, if it has one.
+  return pool.z > 0. ? sum * mix(.045, 1., exp(-pow(length(p.xz - pool.xy) / pool.z, 2.6))) : sum;
 }
 
 vec3 look(vec2 where, vec2 lens) {
@@ -165,8 +170,19 @@ export interface Light {
   fill: Three;
   /** How much of it the table gives back: 1 by day, less when nothing but the sheet should be bright. */
   table: number;
+  /** Where on the paper the lamp points, and how far its light goes. Without it everything is lit. */
+  pool?: Three;
 }
-export interface Mat { x: number; z: number; wide: number; deep: number; rows: number; many: number }
+export interface Mat {
+  x: number;
+  z: number;
+  wide: number;
+  deep: number;
+  rows: number;
+  many: number;
+  /** How much of it has come up through the paper, from 0 to 1. */
+  up?: number;
+}
 
 export const eyeOf = ({ x, z, far, pitch, yaw }: Camera): Three => {
   const [p, y] = [pitch, yaw].map((degrees) => (degrees * Math.PI) / 180);
@@ -210,22 +226,23 @@ export function deskStage(canvas: HTMLCanvasElement, sheet: { picture: TexImageS
   gl.uniform2f(place("size"), width, height);
   gl.uniform2f(place("sheet"), sheet.wide, sheet.deep);
 
-  return (camera: Camera, { lamp, tint, fill, hard, table }: Light, mats: Mat[], passes: number) => {
+  return (camera: Camera, { lamp, tint, fill, hard, table, pool = [0, 0, 0] }: Light, mats: Mat[], passes: number, seed = 0) => {
     if (mats.length > MATS) throw new Error(`Room for ${MATS} mats, and there are ${mats.length}.`);
-    for (const [name, value] of Object.entries({ eye: eyeOf(camera), at: [camera.x, 0, camera.z] as Three, lamp, tint, fill })) gl.uniform3f(place(name), ...value);
+    for (const [name, value] of Object.entries({ eye: eyeOf(camera), at: [camera.x, 0, camera.z] as Three, lamp, tint, fill, pool })) gl.uniform3f(place(name), ...value);
     for (const [name, value] of Object.entries({ zoom: camera.zoom, blur: camera.blur, focus: camera.focus, hard, table })) gl.uniform1f(place(name), value);
     gl.uniform2f(place("shift"), ...camera.shift);
     gl.uniform1i(place("count"), mats.length);
     if (mats.length) {
       gl.uniform4fv(place("mats"), mats.flatMap(({ x, z, wide, deep }) => [x, z, wide, deep]));
       gl.uniform2fv(place("rows"), mats.flatMap(({ rows, many }) => [rows, many]));
+      gl.uniform1fv(place("ups"), mats.map(({ up = 1 }) => up));
     }
     const sum = new Float32Array(width * height * 4);
     const once = new Float32Array(sum.length);
     // In strips, because the system stops anything that keeps the graphics chip busy for too long.
     const strips = Math.ceil((width * height) / 60_000);
     for (let pass = 0; pass < passes; pass++) {
-      gl.uniform1f(place("seed"), pass * 1.37);
+      gl.uniform1f(place("seed"), (seed + pass) * 1.37);
       for (let i = 0; i < strips; i++) {
         const from = Math.floor((i * height) / strips);
         gl.scissor(0, from, width, Math.floor(((i + 1) * height) / strips) - from);
