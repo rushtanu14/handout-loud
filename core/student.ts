@@ -91,8 +91,8 @@ input, textarea { field-sizing: content; }
 input { margin: .25rem 0; min-width: min(11rem, 100%); }
 textarea { display: block; width: 100%; margin: .5rem 0; }
 ${Array.from({ length: MOST_ROWS - 1 }, (_, i) => `[rows="${i + 2}"] { min-height: ${(i + 2) * 1.8 + 0.85}rem; }`).join('\n')}
-td textarea { min-width: 9rem; margin: 0; }
-tr:has(> :nth-child(6)) textarea { min-width: 5rem; }
+td :is(input, textarea) { min-width: 9rem; margin: 0; }
+tr:has(> :nth-child(6)) :is(input, textarea) { min-width: 5rem; }
 button { padding: .3rem 1rem; margin: 0 .5rem .5rem 0; cursor: pointer; }
 #hand-in { margin-top: 2.5rem; }
 #status { margin-bottom: 0; }
@@ -130,11 +130,11 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
   .wide-table, .equation { overflow: visible; width: auto; max-width: none; }
   th, td { padding: .2rem .35rem; }
   td textarea { overflow-wrap: anywhere; }
-  td textarea, tr:has(> :nth-child(6)) textarea { min-width: 0; padding: .2rem; }
+  td :is(input, textarea), tr:has(> :nth-child(6)) :is(input, textarea) { min-width: 0; padding: .2rem; }
   tr:has(> :nth-child(6)) { font-size: .85em; }
 }
 `;
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
 export const SCRIPT_HASH = 'VjFGuboHen8V0zWoQLGWwKxNzPF2b41yOYQxezXwfwY=';
-export const STYLE_HASH = 'VLW5S1epk6e+5voOM/PZgSemdQPnNotjHvrrqm1S3Ow=';
+export const STYLE_HASH = 'CGX6s2FBNSBPY6CiBwexicI91OfSJAbaFUVRgW8CEac=';
