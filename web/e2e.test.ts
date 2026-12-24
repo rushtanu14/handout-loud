@@ -262,9 +262,9 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       const stored = () => page.evaluate(() => JSON.stringify(localStorage));
       await student.keyboard.type("two");
       assert.match(await stored(), /two/);
-      await tabTo(button(student, "Save my answers"));
+      await tabTo(button(student, "Save as a file"));
       assert.match((await saved(student)).html, /two/);
-      assert.doesNotMatch(await stored(), /two/); // the file has it now
+      assert.match(await stored(), /two/); // nobody knows whether the file arrived
       await tabTo(student.locator("main input, main textarea").first(), "Shift+Tab");
       await student.keyboard.type("three");
       await student.close();
@@ -288,6 +288,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
         const check = async (at: Page, name: string) => {
           await at.evaluate(axe);
           const wrong = await at.evaluate(async () => {
+            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); // until then a button may still have its old color
             const { violations } = await (window as unknown as { axe: typeof import("axe-core") }).axe.run();
             return violations.flatMap(({ id, nodes }) => nodes.map(({ html }) => `${id}: ${html.slice(0, 160)}`));
           });

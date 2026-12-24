@@ -661,7 +661,7 @@ test('true or false and yes or no to circle, before or after the words, get one 
 });
 
 test('a question that is only a picture gets its box right after it, or is listed so the teacher can give it one', () => {
-  const places = (w: Worksheet) => toPage(w, 'Test.docx').match(/<img|<textarea/g);
+  const places = (w: Worksheet) => toPage(w, 'Test.docx').split('<section')[0].match(/<img|<textarea/g);
   const homework = typedLines('Do these problems from the book. Show your work.', PICTURE, PICTURE, '16. Is this a function? How do you know?');
   assert.deepEqual(places(homework), ['<img', '<textarea', '<img', '<textarea']);
   assert.equal(homework.blocks[1].answer, 3); // "Show your work."
@@ -783,8 +783,8 @@ test('no two boxes have the same name, and the one for the name of the student i
   assert.deepEqual(labels(read(p(run('Part A'), style('Heading1')) + p(run('1. Why?')) + p(run('Part B'), style('Heading1')) + p(run('1. Why?')))), ['Answer to 1. Why? Part A', 'Answer to 1. Why? Part B']);
   assert.deepEqual(page('Reflection: ____', 'Reflection: ____'), ['Reflection, 1 of 2', 'Reflection, 2 of 2']);
   for (const line of ['Name: ____  Date: ____', 'Student Name ____', 'Date: ____ Name: ____']) {
-    assert.match(toPage(typedLines(line, '1. Why?', 'Name: ____'), 'Test.docx'), /aria-label="(?:Student )?Name(?:, 1 of 2)?" data-name>/, line);
-    assert.equal(toPage(typedLines(line, '1. Why?', 'Name: ____'), 'Test.docx').match(/ data-name>/g)!.length, 1, line);
+    assert.match(toPage(typedLines(line, '1. Why?', 'Name: ____'), 'Test.docx'), / id="name"[^>]* aria-label="(?:Student )?Name(?:, 1 of 2)?">/, line);
+    assert.equal(toPage(typedLines(line, '1. Why?', 'Name: ____'), 'Test.docx').match(/ id="name"/g)!.length, 1, line);
   }
 });
 
