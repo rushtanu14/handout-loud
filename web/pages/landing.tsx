@@ -124,7 +124,7 @@ function Examples() {
     <>
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-8 sm:py-20">
         <h2 className="text-3xl font-bold tracking-[-0.01em] sm:text-4xl">What goes silent</h2>
-        <p className="mt-3 mb-6 max-w-[60ch] text-lg">Six more spots from the same worksheet. On paper they look fine.</p>
+        <p className="mt-3 mb-6 max-w-[60ch] text-lg">Five more spots from the same worksheet. On paper they look fine.</p>
         <Suspense fallback={spotsRoom}>{show ? <Spots /> : spotsRoom}</Suspense>
       </section>
 
@@ -149,7 +149,7 @@ function Examples() {
 
 const LIMITS = [
   ["It is a close preview, not a screen reader.", "The words come close to NVDA at its default settings. It has not been checked against a real screen reader yet, and nobody blind has tried it yet."],
-  ["It does not write for you.", "You type each description and each equation, because you know what the question needs. Math typed as plain text is offered as an equation, and you check it."],
+  ["It does not write for you.", "You type each description, and each equation that is only a picture, because you know what the question needs. For math typed as text it suggests the equation, and you check it."],
   ["It flags many directions that need sight or a pen, not all of them.", "Read each line once with your eyes off the page."],
   ["It opens Word files ending in .docx, in English.", "It does not read PDFs, scans or photos, and it does not read chemistry, charts or SmartArt."],
   ["It does not change your own Word file.", "You get a web page for the student and, if you want it, a copy of the Word file with your fixes in it. The answer boxes are only on the web page. No such copy has been opened in Word itself yet, so look yours over there first."],

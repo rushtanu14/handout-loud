@@ -13,10 +13,14 @@ const THEN_WRITE = /\b(?:and|then)\s+(?:write|explain|describe|draw|list)\b/i;
 const HINT = /\?\s+(?:use|refer|look|think|remember|hint)\b[^?]*$/i; // "What do you notice? Use the graph."
 const LONG = /\b(?:explain|describe|why|discuss|justify|compare|contrast|paragraph|sentences|reasons|in your own words)\b|\bshow (?:all )?(?:your|all) (?:work|working|steps|reasoning)\b/i;
 // Steps to carry out, not questions to answer in writing.
-const DO = /^(?:copy|read|put|place|add|turn|open|close|cut|light|measure|fill|pour|wait|use|look|listen|watch|take|make|place|remove|stir|heat|repeat|record|complete|colou?r|glue|stick|fold|connect|check|bring|remember|do not|don't|never|always|wear|wash|collect|set up|study|refer|work with|go|start|press|click)\b/i;
+export const DO = /^(?:copy|read|put|place|add|turn|open|close|cut|light|measure|fill|pour|wait|use|look|listen|watch|take|make|place|remove|stir|heat|repeat|record|complete|colou?r|glue|stick|fold|connect|check|bring|remember|do not|don't|never|always|wear|wash|collect|set up|study|refer|work with|go|start|press|click)\b/i;
 export const HOUSEKEEPING = /^(?:name\b\W*(?:date|class|period|$)|(?:write|put|print) (?:your (?:full )?(?:name|initials|class|date|answers?|work|working)|in|on|neatly)\b|show (?:all )?(?:your|all) (?:work|working|steps)\W*$|find a (?:partner|quiet)|list of\b|(?:learning|lesson) (?:goal|objective|target|intention)|objectives?\b|success criteria|(?:i|we) (?:can|will)\b)/i;
 // A line for the teacher or the student to fill in, which answers none of the questions above it.
 export const FORM_LINE = /^(?:(?:total|final|your)\s+)?(?:score|total|marks?|grade|points?|signed|signature|parents?|teacher|name(?!\s+\p{L})|date|class)\b/iu;
+/** Nothing but the words of such a line: "Name: ____  Date: ____" or "Total points". "Grade 5 Math Review" says more. */
+export const FORM_WORDS = /^(?:\W*\b(?:first|last|full|final|total|your|students?|parents?|teachers?|names?|dates?|class|period|hour|block|scores?|grades?|marks?|points?|signed|signatures?|and|out|of|\d+)\b(?:['’]s\b)?)+\W*$/i;
+/** Bold so that nobody skips it: "Directions: Read every question" or "Show all your work". */
+export const ADVICE = /^(?:directions?|instructions?|note|remember|reminder|hint|tip|important|warning)\s*[:–-]\s*\S|^(?:please )?show (?:all )?(?:your|all) (?:work|working|steps)\W*$/i;
 /** Starts something new: "Complete the table." */
 const COMPLETE = /^(?:complete|fill)\b/i;
 const TRUE_FALSE = /\btrue\b\W+(?:or\W+)?false\b|\bT\s*(?:\/|or)\s*F\b|\byes\s*(?:\/|or)\s*no\b/i;
@@ -145,6 +149,25 @@ export function namedBy(table: TableBlock, row: number, cell: number, names = ta
 export function isEmptyCell(table: TableBlock, row: number, column: number): boolean {
   const corner = column === 0 && row <= (table.names ?? 0) && table.rows.length > 1 && table.rows[row].some((cell) => cell.length) && !(table.rows[row].some(isProblem) && table.rows.every(([first]) => !first?.length));
   return table.rows[row][column].length === 0 && table.spans?.[row][column][1] !== 0 && !corner;
+}
+
+const inCell = (cell: Block[]) => cell.map((b) => (b.kind === 'table' ? '' : words(b))).join(' ').trim();
+const inBold = (cell: Block[]) => /\p{L}/u.test(inCell(cell)) && cell.every((b) => b.kind !== 'table' && b.parts.every((p) => p.type === 'text' && (p.bold || !p.text.trim())));
+const isNumber = (cell: Block[]) => /^[^\p{L}\uFFFC]*\d[^\p{L}\uFFFC]*$/u.test(inCell(cell)); // "12", "$4.50", "3/4"
+/**
+ * Whether the student page says the names of the columns. Word always says them, by the first row. A web page has to be told, and it is
+ * where there is no doubt: a few words in every cell of the first row, nothing joined there, and under it places to write, numbers, or
+ * words that are not bold like the first row. A word bank and two columns to match have none of these.
+ */
+export function namesColumns(table: TableBlock): boolean {
+  const { header, names = 0, rows, spans } = table;
+  if (isGrid(table) || rows.length < names + 2) return false;
+  if (header) return true;
+  const place = (r: number) => rows[r].some((cell, c) => isEmptyCell(table, r, c) || cell.some(hasBlank));
+  const [top, ...below] = rows;
+  if (spans?.[0].some(([wide, high]) => wide > 1 || high !== 1) || place(0) || top.some((cell) => inCell(cell).split(/\s+/).length > 12) || headsOf(table).some((head, r) => r > 0 && head !== 0)) return false;
+  return below.some((_, r) => place(r + 1)) || (top.every(inBold) && !below.some((row) => row.every(inBold)))
+    || (!spans && top.every((cell, c) => !c || /\p{L}/u.test(inCell(cell))) && top.some((cell, c) => /\p{L}/u.test(inCell(cell)) && below.every((row) => isNumber(row[c] ?? []))));
 }
 
 // ---- lines a), b), c) under a question: choices with one answer, or parts to answer one by one?

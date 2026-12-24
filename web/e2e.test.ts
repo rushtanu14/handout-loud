@@ -228,9 +228,6 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await empty.waitFor({ state: "detached" });
       assert.equal(await formula.getAttribute("aria-label"), "The equation: v equals d over t"); // what is there now, not what it started with
       await keyboard.press("Enter");
-      await next();
-      await hasFocus(button(page, "Use these column names"));
-      await keyboard.press("Enter");
       await hasFocus(button(page, "Finish"));
       await page.locator("p[role=status]", { hasText: /^Fixed\. The student now hears: .+ That was the last spot\.$/ }).waitFor();
       await keyboard.press("Enter");
@@ -239,8 +236,9 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
 
       await tabTo(button(page, /^Undo the last change/).last(), "Shift+Tab");
       await keyboard.press("Enter");
-      await hasFocus(button(page, "Use these column names"));
+      await hasFocus(page.locator("math-field"));
       await button(page, "1 spot to fix").waitFor();
+      await keyboard.type("v=d/t");
       await keyboard.press("Enter");
       await hasFocus(button(page, "Finish"));
 
@@ -302,7 +300,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
         await check(page, "landing");
         await openSample(page);
         await check(page, "worksheet");
-        for (const spot of ["Math typed as plain text", "Only looks like a heading", "Picture with no description", "Needs color to follow", "Maybe a picture of an equation", "Table with no column names"]) {
+        for (const spot of ["Math typed as plain text", "Only looks like a heading", "Picture with no description", "Needs color to follow", "Maybe a picture of an equation"]) {
           await button(page, spot).click();
           await page.locator("ol form [data-leave]").waitFor();
           await check(page, spot);
@@ -346,7 +344,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
         await check(page, "landing");
         await openSample(page);
         await check(page, "worksheet");
-        for (const spot of ["Math typed as plain text", "Picture with no description", "Table with no column names"]) {
+        for (const spot of ["Math typed as plain text", "Picture with no description"]) {
           await button(page, spot).click();
           await page.locator("ol form [data-leave]").waitFor();
           await check(page, spot);
@@ -382,7 +380,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await everything(page);
       await openSample(page);
       await (await openStudentPage(page)).getByRole("textbox").first().fill("Maria Lopez");
-      await button(page, "Table with no column names").click();
+      await button(page, "Math typed as plain text").click();
       await button(page, "Leave it as it is").click();
       await everything(page);
 
@@ -427,7 +425,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       assert.match(await everything(page), /History.*A map of Eur.*Danube/);
 
       await button(page, "Try the sample from the start").click(); // it has one place, so trying it often never pushes out real work
-      await button(page, "7 spots to fix").waitFor();
+      await button(page, "6 spots to fix").waitFor();
       assert.doesNotMatch(await everything(page), /Maria Lopez/); // the next person finds nothing of the one before
       await page.goto(base);
       assert.deepEqual(await keptNames(page), ["Sample worksheet.docx", "History.docx"]);
@@ -888,7 +886,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
         assert.ok(await title.isVisible());
         await start.click();
         await goBack(page, "Sample worksheet.docx").click();
-        await button(page, "6 spots to fix").waitFor();
+        await button(page, "5 spots to fix").waitFor();
       },
       () => {
         Object.defineProperty(window, "speechSynthesis", { value: undefined });

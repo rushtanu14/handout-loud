@@ -5,7 +5,7 @@ import { NO_DESCRIPTION } from './listen.ts';
 import { fingerprint, marksOf } from './marks.ts';
 import { safeMathml } from './mathml.ts';
 import { esc } from './omml.ts';
-import { isFrame, isGrid, numberBlanks, typedLabel } from './questions.ts';
+import { isFrame, namesColumns, numberBlanks, typedLabel } from './questions.ts';
 import { SCRIPT, SCRIPT_HASH, STYLE, STYLE_HASH } from './student.ts';
 import { canShow, flatText } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock, Worksheet } from './types.ts';
@@ -102,7 +102,7 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
     if (isFrame(t)) return only.length ? `<div class="frame">${render(only)}</div>` : boxesFor(only).map(box).join('');
     const number = ++tables;
     const top = t.names ?? 0;
-    const named = t.header && t.rows.length > top + 1 && !isGrid(t);
+    const named = namesColumns(t);
     const rows = t.rows.map((row, r) => `<tr>${row.map((cell, c) => {
       const [wide, high] = t.spans?.[r][c] ?? [1, 1];
       if (!high) return '';
