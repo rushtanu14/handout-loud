@@ -16,6 +16,7 @@ import { chromium, type Page } from "playwright-core";
 import { build } from "vite";
 import { createApp } from "../server/app.ts";
 import type { Cue } from "./kit.ts";
+import { printed } from "./paper.ts";
 
 const FPS = Number(process.env.FPS ?? 60);
 /** Drawn this many times larger, then shrunk, so slow camera moves do not shimmer. */
@@ -36,7 +37,11 @@ const frames = new Map<string, Buffer>();
 const waiting = new Map<string, (frame: Buffer) => void>();
 const clips = new Map<string, Buffer>();
 
+const papers = new Map<string, Awaited<ReturnType<typeof printed>>>();
+
 const web = new Hono();
+web.get("/paper/:name", (c) => c.body(new Uint8Array(papers.get(c.req.param("name"))!.picture)));
+web.get("/paper/:name/places", (c) => c.json(papers.get(c.req.param("name"))!.places));
 web.get("/frame/:scene/:n", async (c) => {
   const id = `${c.req.param("scene")}/${c.req.param("n")}`;
   const frame = frames.get(id) ?? await new Promise<Buffer>((resolve) => waiting.set(id, resolve));
@@ -106,6 +111,20 @@ await list.goto(url);
 const all = await list.evaluate<Plan[]>("scenes");
 const chosen = all.filter((s) => !only.length || only.includes(s.name));
 if (!chosen.length) throw new Error(`No scene with that name. There are: ${all.map((s) => s.name).join(", ")}`);
+
+/** The paper on the desk is a picture of the app's own page, so the camera can go from one to the other. */
+async function print() {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1600 }, deviceScaleFactor: 8 });
+  await page.goto(`http://localhost:${PORT}/`);
+  await page.getByRole("button", { name: "Try the sample" }).first().click();
+  const sheet = page.locator("section.docx").first();
+  await sheet.waitFor();
+  await page.waitForTimeout(600);
+  papers.set("before", await printed(sheet));
+  papers.set("after", papers.get("before")!);
+  await page.close();
+}
+await print();
 
 interface Words { lines: [from: number, to: number, text: string][]; cues: Cue[] }
 

@@ -1,0 +1,58 @@
+// How it works, shown with the real file: the zip it is, one line of its text, what the voice makes of it, and the check of the copy.
+import { strFromU8, unzipSync } from "fflate";
+import { hear } from "../core/listen.ts";
+import { readDocx } from "../core/read-docx.ts";
+import { add, captions, linear, look, mix, ramp, type Scene } from "./kit.ts";
+
+/** When the three pieces of the line come. The sounds use these too. */
+export const PIECES = [5.4, 6.9, 8.4];
+export const CHECKED = 12.2;
+
+const code = (text: string) => text.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+export const built: Scene = {
+  name: "built",
+  length: 21,
+  async build(stage) {
+    stage.className = "";
+    const bytes = new Uint8Array(await (await fetch("/sample.docx")).arrayBuffer());
+    const files = Object.entries(unzipSync(bytes));
+    const main = "word/document.xml";
+    const xml = strFromU8(files.find(([name]) => name === main)![1]);
+    const line = readDocx(bytes).blocks.find((b) => b.kind !== "table" && b.parts.some((p) => p.type === "text" && p.text.startsWith("Speed")))!;
+    // The runs of that line as they stand in the file, without what is about spaces.
+    const runs = xml.slice(xml.lastIndexOf("<w:p>", xml.indexOf("Speed:"))).match(/<w:r>.*?<\/w:r>/gs)!.slice(0, 3).map((run) => run.replace(/<\/?w:r>|<\/?w:rPr>| xml:space="preserve"/g, ""));
+
+    const list = add(stage, `<ol class="files">${files.map(([name, data]) => `<li><b>${name}</b><span>${data.length.toLocaleString("en-US")} bytes</span></li>`).join("")}</ol>`);
+    const rows = [...list.children] as HTMLElement[];
+    const chosen = files.findIndex(([name]) => name === main);
+    const title = add(stage, `<p class="file-name">Sample worksheet.docx</p>`);
+    const table = add(stage, `<div class="pieces">${hear(line).map((sound, i) => `<p><code>${code(runs[i])}</code><b>${sound.silent ? `<i class="strip"></i>` : sound.text.trim()}</b></p>`).join("")}</div>`);
+    const pieces = [...table.children] as HTMLElement[];
+    const words = captions(stage, [
+      [0.5, 3.7, "A Word file is a zip full of text."],
+      [4.3, 7.7, "Your browser reads it. Nothing is uploaded."],
+      [8.3, 11.8, "Where the file has something and the voice has nothing, it lays domes."],
+      [12.2, 15.8, "Every fix goes into a copy, and the copy is read again to check it."],
+      [16.2, 18, "Built with Claude Code, in TypeScript."],
+      [18.3, 20.8, "Nobody blind has tried it yet. If you use a screen reader, tell us what is wrong."],
+    ]);
+    return (t) => {
+      const open = ramp(t, 4, 0.8);
+      look(title, { y: 24 * (1 - ramp(t, 0.1, 0.5)), o: ramp(t, 0.1, 0.4) - ramp(t, 4, 0.4) });
+      rows.forEach((row, i) => {
+        const here = ramp(t, 0.9 + i * 0.09, 0.5);
+        const isMain = i === chosen;
+        // The one that matters goes up to be the heading.
+        look(row, { y: 26 * (1 - here) + (isMain ? mix(0, -i * 78 - 110, open) : 0), o: here * (isMain ? 1 : 1 - ramp(t, 3.9, 0.4, linear)) });
+      });
+      look(table, { o: ramp(t, 4.4, 0.3) });
+      pieces.forEach((piece, i) => {
+        const [left, right] = piece.children as unknown as HTMLElement[];
+        look(left, { y: 20 * (1 - ramp(t, PIECES[i] - 0.5, 0.5)), o: ramp(t, PIECES[i] - 0.5, 0.4) });
+        look(right, { x: -30 * (1 - ramp(t, PIECES[i], 0.5)), o: ramp(t, PIECES[i], 0.3) });
+      });
+      words(t);
+    };
+  },
+};
