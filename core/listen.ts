@@ -6,7 +6,7 @@ import type { Box, Boxes } from './boxes.ts';
 import { CHOOSE } from './omml.ts';
 import { columnOf, isFrame, isGrid, label, listsOf, namedBy, numberBlanks, unclearLetters } from './questions.ts';
 import { canShow, clip, flatText, textBlocks, typedMath } from './text.ts';
-import type { Block, Part, Path, Picture, Problem, ProblemCode, TableBlock, TextBlock, Worksheet } from './types.ts';
+import type { Block, Part, Path, Picture, Problem, ProblemCode, Sound, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 const DEFAULT = 1; // NVDA punctuation level "some" (its default)
 export const MOST = 2;
@@ -19,16 +19,29 @@ const SYMBOL: Record<string, [name: string, level: number]> = {
 };
 // Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
 const PASSED_ON = new Set(['-', '(', ')']);
-const SAID_BEFORE_A_NUMBER = /(?<![\p{L}\p{N}_])[-−](?=[$£€]?\.?\d)/gu; // "-5" is "minus 5", but " - 5" is only a pause
+const SIGNS = /((?<![\p{L}\p{N}_])[-−](?=[$£€]?\.?\d))|(.)\2{3,}|./gsu; // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted.
 
-function sayText(text: string, level: number) {
-  return text.replace(SAID_BEFORE_A_NUMBER, 'minus ').replace(/(.)\1{3,}|./gsu, (match: string, repeated?: string) => {
-    const [name, needs] = SYMBOL[repeated ?? match] ?? [];
-    if (!name) return match;
-    if (level < needs) return PASSED_ON.has(match) ? match : ' ';
-    return ` ${repeated ? `${match.length} ` : ''}${name} `;
-  });
+/** What is said for one letter or sign, or for a row of the same one. Nothing when the voice leaves it out. */
+function saySign(match: string, repeated: string | undefined, level: number): string | undefined {
+  const [name, needs] = SYMBOL[repeated ?? match] ?? [];
+  if (!name) return match;
+  if (level < needs) return PASSED_ON.has(match) ? match : undefined;
+  return ` ${repeated ? `${match.length} ` : ''}${name} `;
 }
+
+/** The words of a text, cut wherever letters stand that nobody hears. */
+function hearText(text: string, level: number): { text: string; from: number; to: number; silent?: true }[] {
+  const out: ReturnType<typeof hearText> = [];
+  for (const { 0: match, 1: minus, 2: repeated, index: from } of text.matchAll(SIGNS)) {
+    const said = minus ? 'minus ' : saySign(match, repeated, level);
+    const last = out.at(-1);
+    const to = from + match.length;
+    if (last && !last.silent === (said !== undefined)) (last.text += said ?? ''), (last.to = to);
+    else out.push(said === undefined ? { text: ' ', from, to, silent: true } : { text: said, from, to });
+  }
+  return out;
+}
+const sayText = (text: string, level: number) => hearText(text, level).map((sound) => sound.text).join('');
 
 const STYLE = 'TriangleSymbol_Delta'; // without this, Δx is read "triangle x"
 export const startSpeech = (options?: Record<string, unknown>): Promise<unknown> => SRE.setupEngine({ locale: 'en', domain: 'clearspeak', modality: 'speech', style: STYLE, ...options });
@@ -48,7 +61,21 @@ function wordsFor(mathml: string): string {
 }
 
 const LINE_BREAK = '\uE000'; // a private character no worksheet uses
-const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/ ([.,;:?!])/g, '$1').trim().replaceAll(LINE_BREAK, '\n');
+/** The pieces of one line with one space between two words and none before a comma, also where one piece ends and the next begins. */
+function tidy(sounds: Sound[]): Sound[] {
+  let [begun, gap] = [false, false];
+  return sounds.flatMap((sound) => {
+    const text = sound.text.replace(/(\s*)(\S*)/g, (_, space: string, word: string) => {
+      gap ||= space !== '';
+      if (!word) return '';
+      const before = begun && gap && !/^[.,;:?!\uE000]/.test(word) ? ' ' : '';
+      [begun, gap] = [true, false];
+      return before + word;
+    }).replaceAll(LINE_BREAK, '\n');
+    return text || sound.silent ? [{ ...sound, text }] : [];
+  });
+}
+const join = (sounds: Sound[]) => sounds.map(({ text }) => text).join('');
 /** What stands on the student page for a picture nobody described. */
 export const NO_DESCRIPTION = 'Picture with no description';
 
@@ -59,32 +86,42 @@ interface Hearing {
 }
 
 /** An answer box: its name, then what kind of box it is. */
-export const sayBox = ({ name, rows }: Box, level = DEFAULT) => tidy(`${sayText(name, level)}${/[.?!]$/.test(name) ? '' : ','} edit${rows ? ', multi line' : ''}`);
+export const sayBox = ({ name, rows }: Box, level = DEFAULT) => join(tidy([{ text: `${sayText(name, level)}${/[.?!]$/.test(name) ? '' : ','} edit${rows ? ', multi line' : ''}` }]));
 
-/** The words for one block. */
-export function say(block: Block, { level = DEFAULT, boxes }: Hearing = {}): string {
-  if (block.kind === 'table') return tableLines(block, { level, boxes }).map((line) => tidy(line.map(({ before, cell }) => before + (cell ? sayCell(block, cell, { level, boxes }) : '')).join(', '))).join('\n');
-  const box = (key: object) => (boxes?.get(key) ?? []).map((one) => ` ${sayBox(one, level)} `).join('');
-  const part = (i: Part) => {
-    if (i.type === 'math') return ` ${sayMath(boxes ? numberBlanks(i.mathml) : i.mathml).replace(/ (?=(?:Case|Line) \d+: )/g, LINE_BREAK)} ${box(i)}`;
-    if (i.type === 'blank') return boxes ? box(i) : sayText(i.raw, level).replace(/[▢⬜⬚☐]/gu, ' ');
-    if (i.type === 'text') return `${i.href ? ' link ' : ''}${sayText(i.text, level)}`;
-    if (i.decorative) return '';
-    if (boxes && !canShow(i)) return i.alt ? ` Picture: ${i.alt} ` : ' Picture not included ';
-    return ` graphic${i.alt || boxes ? `, ${i.alt || NO_DESCRIPTION}` : ''} `;
+/**
+ * One block as the pieces a student hears, in order: what is said, and which letters of the file it stands for.
+ * What stands in the file and is not said is a silent piece. Everything the tool shows as missing comes from here.
+ */
+export function hear(block: Block, { level = DEFAULT, boxes }: Hearing = {}): Sound[] {
+  if (block.kind === 'table') return hearTable(block, { level, boxes });
+  const boxesAt = (key: object, at?: { part: number }): Sound[] => (boxes?.get(key) ?? []).map((box) => ({ text: ` ${sayBox(box, level)} `, ...at, box }));
+  const partOf = (i: Part, part: number): Sound[] => {
+    const whole = (text: string): Sound => ({ text, part, ...(!text.trim() && { silent: true }) });
+    if (i.type === 'math') return [whole(` ${sayMath(boxes ? numberBlanks(i.mathml) : i.mathml).replace(/ (?=(?:Case|Line) \d+: )/g, LINE_BREAK)} `), ...boxesAt(i, { part })];
+    if (i.type === 'blank') return boxes ? boxesAt(i, { part }) : [whole(sayText(i.raw, level).replace(/[▢⬜⬚☐]/gu, ' '))];
+    if (i.type === 'text') return [{ text: i.href ? ' link ' : '' }, ...hearText(i.text, level).map((sound) => ({ ...sound, part }))];
+    if (i.decorative) return [];
+    if (boxes && !canShow(i)) return [whole(i.alt ? ` Picture: ${i.alt} ` : ' Picture not included ')];
+    return [whole(` graphic${i.alt || boxes ? `, ${i.alt || NO_DESCRIPTION}` : ''} `)];
   };
   const lead = `${block.kind === 'heading' ? `heading level ${block.level}, ` : ''}${block.list?.text ? `${sayText(block.list.text, level)} ` : ''}`;
-  return tidy(lead + block.parts.map(part).join('') + box(block));
+  return tidy([{ text: lead }, ...block.parts.flatMap(partOf), ...boxesAt(block)]);
 }
+
+/** The words for one block. */
+export const say = (block: Block, hearing?: Hearing) => join(hear(block, hearing));
 
 type Cell = [row: number, column: number];
 
 /** What is heard for the inside of a cell. */
-export function sayCell(table: TableBlock, [r, c]: Cell, { level = DEFAULT, boxes }: Hearing = {}): string {
+export const sayCell = (table: TableBlock, cell: Cell, hearing?: Hearing) => join(hearCell(table, cell, hearing));
+function hearCell(table: TableBlock, [r, c]: Cell, { level = DEFAULT, boxes }: Hearing = {}): Sound[] {
   const cell = table.rows[r][c];
   const [box] = boxes?.get(cell) ?? [];
-  return cell.map((b) => say(b, { level, boxes })).join(' ') || (box ? sayBox(box, level) : 'blank');
+  if (!cell.length) return [{ text: box ? sayBox(box, level) : 'blank', at: [r, c], ...(box && { box }) }];
+  return cell.flatMap((b, k): Sound[] => [{ text: k ? ' ' : '' }, ...hear(b, { level, boxes }).map((sound) => ({ ...sound, at: [r, c, k, ...(sound.at ?? [])] }))]);
 }
+const hearTable = (table: TableBlock, hearing: Hearing) => tidy(tableLines(table, hearing).flatMap((line, i) => line.flatMap(({ before, cell }, k): Sound[] => [{ text: `${k ? ', ' : i ? LINE_BREAK : ''}${before}` }, ...(cell ? hearCell(table, cell, hearing) : [])])));
 
 /** One line for the size of the table, then one for each row: what is said before each cell, and which cell it is. */
 export function tableLines(table: TableBlock, { level = DEFAULT, boxes }: Hearing = {}): { before: string; cell?: Cell }[][] {

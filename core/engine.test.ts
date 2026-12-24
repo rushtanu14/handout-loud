@@ -6,7 +6,7 @@ import { DOMParser } from '@xmldom/xmldom';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { applyFix, blockAt, sameBlocks } from './fix.ts';
 import { boxesOf } from './boxes.ts';
-import { MOST, problems, review, say, sayMath, startSpeech } from './listen.ts';
+import { hear, MOST, problems, review, say, sayMath, startSpeech } from './listen.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
 import { MAX_FILE, NotReadable, readDocx, repack } from './read-docx.ts';
@@ -100,6 +100,32 @@ test('nothing is dropped quietly: whatever cannot be read is reported', () => {
   assert.deepEqual(doc.elsewhere, [['header', 'Period 3'], ['hidden text', 'Answer: 42']]);
   assert.deepEqual(words(doc), ['Pick']);
   assert.deepEqual(review(doc).file.map((f) => f.code), ['not-read', 'not-read', 'not-read', 'not-read', 'outside-page', 'outside-page']);
+});
+
+test('what is heard comes in pieces, each with the letters it stands for, and what nobody hears is a silent piece', () => {
+  const link = (inner: string) => `<w:hyperlink r:id="rId9">${inner}</w:hyperlink>`;
+  const doc = readDocx(makeDocx(
+    p(run('Is ~p true? ') + link(run('Help')) + run(' x = ________ or |y|')) + p(image(1, 'Picture 1', 4, 3) + math(frac(r('1'), r('2')))) + p(run('Part [B]'), '<w:pStyle w:val="Heading2"/>') + tbl([cell(p(run('Day'))), cell(p(run('Rain')))], [cell(p(run('~5'))), cell(p(''))], [cell(p(run('____'))), cell(p(run('7')))]),
+    [['rId9', 'hyperlink', 'https://example.org', 'External']],
+  ), DOMParser);
+  const [line, picture, heading, table] = doc.blocks;
+  const silent = { text: '', silent: true };
+  assert.deepEqual(hear(line), [
+    { text: 'Is', part: 0, from: 0, to: 3 }, { ...silent, part: 0, from: 3, to: 4 }, { text: ' p true?', part: 0, from: 4, to: 12 }, { text: ' link' }, { text: ' Help', part: 1, from: 0, to: 4 },
+    { text: ' x equals', part: 2, from: 0, to: 5 }, { ...silent, part: 3 }, { text: ' or', part: 4, from: 0, to: 4 }, { ...silent, part: 4, from: 4, to: 5 }, { text: ' y', part: 4, from: 5, to: 6 }, { ...silent, part: 4, from: 6, to: 7 },
+  ]);
+  assert.deepEqual(hear(picture), [{ text: 'graphic', part: 0 }, { text: ' one half', part: 1 }]);
+  assert.deepEqual(hear(heading), [{ text: 'heading level 2,' }, { text: ' Part', part: 0, from: 0, to: 5 }, { ...silent, part: 0, from: 5, to: 6 }, { text: ' B', part: 0, from: 6, to: 7 }, { ...silent, part: 0, from: 7, to: 8 }]);
+  // Inside a table every piece has the way to it: row, column and block. An empty cell has no block.
+  assert.deepEqual(hear(table).slice(-11), [
+    { text: '\nrow 2' }, { text: ', Day, column 1,' }, { ...silent, at: [1, 0, 0], part: 0, from: 0, to: 1 }, { text: ' 5', at: [1, 0, 0], part: 0, from: 1, to: 2 }, { text: ', Rain, column 2,' }, { text: ' blank', at: [1, 1] },
+    { text: '\nrow 3' }, { text: ', Day, column 1,' }, { ...silent, at: [2, 0, 0], part: 0 }, { text: ', Rain, column 2,' }, { text: ' 7', at: [2, 1, 0], part: 0, from: 0, to: 1 },
+  ]);
+  // On the student page the boxes stand where the blanks were.
+  const boxes = boxesOf(doc.blocks);
+  assert.deepEqual(hear(line, { boxes }).filter(({ box }) => box), [{ text: ' Blank, after Help x equals, edit', part: 3, box: { name: 'Blank, after Help x =', rows: 0 } }]);
+  assert.deepEqual(hear(table, { boxes }).filter(({ box }) => box).map(({ at }) => at), [[1, 1], [2, 0, 0]]);
+  for (const sheet of [doc, read()]) for (const block of sheet.blocks) for (const hearing of [{}, { boxes: boxesOf(sheet.blocks) }]) assert.equal(hear(block, hearing).map(({ text }) => text).join(''), say(block, hearing));
 });
 
 test('blanks: silent at NVDA defaults, counted at "most", a labelled box once fixed', () => {
