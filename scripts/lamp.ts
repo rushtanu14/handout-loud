@@ -17,12 +17,12 @@ const work = mkdtempSync(join(tmpdir(), "handout-loud-lamp-"));
 const WIDE = 126;
 
 const VIEWS: Record<"wide" | "tall", { size: [number, number]; camera: Camera }> = {
-  wide: { size: [2880, 1376], camera: { x: 60, z: 90, far: 170.59, pitch: 38.99, yaw: 22, zoom: 2.55, shift: [0.646, -0.197], blur: 0.35, focus: 168.86 } },
+  wide: { size: [2880, 1376], camera: { x: 60, z: 90, far: 170.59, pitch: 38.99, yaw: 22, zoom: 2.55, shift: [0.672, -0.197], blur: 0.35, focus: 168.86 } },
   tall: { size: [1170, 876], camera: { x: 30, z: 95, far: 304.8, pitch: 46.01, yaw: 23.99, zoom: 6.42, shift: [0.158, 0.15], blur: 0.2, focus: 299.11 } },
 };
 const LIGHTS: Record<"paper" | "loud", Light> = {
   paper: { lamp: [-260, 420, -120], tint: [0.98, 0.94, 0.87], fill: [0.6, 0.58, 0.545], hard: 2.2, table: 1 },
-  loud: { lamp: [-150, 140, 10], tint: [1.84, 1.73, 1.52], fill: [0.3, 0.29, 0.285], hard: 5, table: 0.55 },
+  loud: { lamp: [-150, 140, 10], tint: [1.84, 1.73, 1.535], fill: [0.3, 0.29, 0.285], hard: 5, table: 0.55 },
 };
 
 const server = await createServer({ root, server: { port: Number(process.env.PORT ?? 5452), strictPort: true }, logLevel: "error" });
@@ -115,7 +115,7 @@ for (const [name, { size, camera }] of Object.entries(VIEWS)) {
     const png = join(work, `${name}-${light}.png`);
     const avif = join(out, `${name}-${light}.avif`);
     writeFileSync(png, Buffer.from(picture, "base64"));
-    execFileSync("sips", ["-s", "format", "avif", "-s", "formatOptions", "55", png, "--out", avif], { stdio: "ignore" });
+    execFileSync("sips", ["-s", "format", "avif", "-s", "formatOptions", "68", png, "--out", avif], { stdio: "ignore" });
     console.log(`${avif}: ${Math.round(statSync(avif).size / 1024)} KB`);
   }
 }
