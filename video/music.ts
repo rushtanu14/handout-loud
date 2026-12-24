@@ -189,10 +189,6 @@ export async function score(length: number, starts: Record<string, number>, cues
     const [root, ...notes] = CHORDS[chord];
     [up(root), ...notes].forEach((note, i) => piano(at + i * 0.045, note, beats * BEAT, force * (i ? 0.62 : 0.8)));
   };
-  const under = (at: number, chord: string, force: number) => {
-    const [root, a, b, c] = CHORDS[chord];
-    [up(root), a, b, c].forEach((note, i) => piano(at + i * BEAT, note, (4 - i) * BEAT, force * (i ? 0.5 : 0.7)));
-  };
   warmth.frequency.setValueAtTime(420, 0);
   for (const [scene, start] of Object.entries(starts)) {
     const { chords, loud, bright, moves } = SONG[scene];
@@ -260,10 +256,6 @@ export async function score(length: number, starts: Record<string, number>, cues
     buzz.gain.linearRampToValueAtTime(0.012, at + 0.3);
     buzz.gain.setTargetAtTime(0.003, at + 0.6, 1);
     hum("sawtooth", 120, at, Math.min(length, at + 6), buzz);
-  };
-  const keyPress = (at: number, loud = 1) => {
-    click(at, 1.5 * loud);
-    swish(at, 0.05, 0.12 * loud, 1800, 900);
   };
   const sounds: Record<string, (at: number) => void> = {
     black(at) { piano(at + ASKED.page, "A2", 2, 0.5); },
