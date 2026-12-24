@@ -217,15 +217,27 @@ test('squares inside a sum or a word are places to write, and squares that start
   assert.equal(count('c□t  d□g'), 2);
   assert.equal(count('3 miles = [ ] km = [ ] m'), 2);
   assert.equal(count('The sun is a star. ☐ True ☐ False', 'Water is an element. ☐ True ☐ False'), 2);
+  assert.equal(count('1. The sun is a star. ☐ True ☐ False', '2. Water is an element. ☐ True ☐ False', '3. Iron floats. ☐ True ☐ False'), 3);
+  assert.equal(count('1. Tick true or false.', 'a) The sun is a star. ☐ True ☐ False', 'b) Iron floats. ☐ True ☐ False'), 2);
+  assert.equal(count('1. The sun is a star.', '☐ True ☐ False', '2. Iron floats.', '☐ True ☐ False'), 2);
   assert.equal(count('Tick the mammals: ☐ shark ☐ dolphin ☐ whale'), 1);
   assert.equal(count('I can add fractions. ☐ yes ☐ not yet'), 0);
   assert.equal(count('I feel: ☐ happy ☐ sad ☐ angry'), 1);
-  assert.deepEqual(labels(read(words([['Statement', 'Your answer'], ['The sun is a star.', '☐ True ☐ False'], ['Water is an element.', '☐ True ☐ False']]))).length, 2);
+  assert.deepEqual(labels(read(words([['Statement', 'Your answer'], ['The sun is a star.', '☐ True ☐ False'], ['Water is an element.', '☐ True ☐ False']]))), ['Answer for table 1, row 2, The sun is a star., Your answer', 'Answer for table 1, row 3, Water is an element., Your answer']);
 });
 
 test('questions in a table: every one has a place to answer, also in the first row and next to an empty cell', () => {
   const grid = words([['1. Solve 3x + 5 = 20', '2. Solve 2x - 1 = 9'], ['3. Solve x + 4 = 11', '4. Solve 5x = 45'], ['5. Solve 7x = 49', '']]);
-  assert.deepEqual(labels(read(grid)).map((name) => /\d\. Solve/.exec(name)?.[0]), ['1. Solve', '2. Solve', '3. Solve', '4. Solve', '5. Solve']);
+  const names = ['Answer to 1. Solve 3x + 5 = 20, table 1, row 1, column 1', 'Answer to 2. Solve 2x - 1 = 9, table 1, row 1, column 2', 'Answer to 3. Solve x + 4 = 11, table 1, row 2, column 1', 'Answer to 4. Solve 5x = 45, table 1, row 2, column 2', 'Answer for table 1, row 3, 5. Solve 7x = 49, column 2'];
+  assert.deepEqual(labels(read(grid)), names);
+  // Its first row names no columns, whatever the file says, and nobody is asked which row does.
+  assert.deepEqual(review(read(grid)).blocks[0].problems, []);
+  const marked = read(grid.replace('<w:tr w:rsidR="00A1">', '<w:tr><w:trPr><w:tblHeader/></w:trPr>'));
+  assert.deepEqual(labels(marked), names);
+  assert.doesNotMatch(toPage(marked, 'Test.docx'), /<th\b/);
+  assert.match(story(marked)[0], /row 2, column 1, 3\. Solve/);
+  // Numbers can name columns too.
+  assert.deepEqual(labels(read(words([['Question', '1.', '2.'], ['Answer', '', '']]))), ['Answer for table 1, row 2, Answer, 1.', 'Answer for table 1, row 2, Answer, 2.']);
   assert.equal(labels(read(words([['Question', 'Points'], ['What is a mammal?', '2'], ['Name a river.', '1']]))).length, 2); // the names of the columns are no questions
   assert.equal(labels(read(words([['1. The capital of Peru is ____.', '2. What is the capital of Chile?']]))).length, 2);
   assert.equal(labels(read(words([['What is a mammal?', 'Answer: ____']]))).length, 1);

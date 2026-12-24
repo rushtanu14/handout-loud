@@ -61,6 +61,9 @@ export function numberBlanks(mathml: string): string {
 /** A table with one cell only draws a line around something. */
 export const isFrame = ({ rows }: TableBlock) => rows.length === 1 && rows[0].length === 1;
 
+/** A table that only sets out numbered questions side by side, so its first row names no columns. */
+export const isGrid = ({ rows, names = 0 }: TableBlock) => [rows[names], rows[names + 1]].every((row) => row?.some(([first]) => numbered(first) || isSum(first)));
+
 /** The column a cell starts in, counted from 0, also after joined cells. */
 export const columnOf = ({ spans }: TableBlock, row: number, cell: number) => spans?.[row].slice(0, cell).reduce((sum, [wide]) => sum + wide, 0) ?? cell;
 
@@ -84,7 +87,7 @@ const isOption = (blocks: Block[], i: number): boolean => {
   const b = blocks[i];
   if (!b || b.kind === 'table' || b.kind === 'heading') return false;
   const above = blocks[i - 1];
-  if (TICKS.test(words(b)) && !asks(words(b))) return !!above && above.kind !== 'table' && (numbered(above) || asks(words(above))); // "□ Yes □ No" under its question
+  if (TICKS.test(words(b)) && !asks(words(b))) return !numbered(b) && !!above && above.kind !== 'table' && (numbered(above) || asks(words(above))); // "□ Yes □ No" under its question
   if (!lettered(b) || asks(bare(b))) return false;
   let first = i;
   while (first > 0 && i - first < 12 && numbered(blocks[first - 1]) && lettered(blocks[first - 1] as TextBlock)) first--;

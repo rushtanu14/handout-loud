@@ -4,7 +4,7 @@
 import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
 import { CHOOSE } from './omml.ts';
-import { columnOf, isFrame, namedBy, numberBlanks } from './questions.ts';
+import { columnOf, isFrame, isGrid, namedBy, numberBlanks } from './questions.ts';
 import { canShow, clip, flatText, textBlocks, typedMath } from './text.ts';
 import type { Block, Part, Path, Picture, Problem, ProblemCode, TableBlock, Worksheet } from './types.ts';
 
@@ -90,7 +90,8 @@ export function tableLines(table: TableBlock, { level = DEFAULT, boxes }: Hearin
   const top = (boxes && table.names) || 0;
   // A column is named by its words only. A table or an answer box in there would say itself again in every row.
   const names = rows[top].map((cell) => cell.map((b) => (b.kind === 'table' ? '' : say(b, { level, boxes: boxes && new Map() }))).join(' '));
-  const name = (r: number, c: number) => names[(header || !boxes ? namedBy(table, r, c, top) : undefined) ?? -1] || undefined;
+  const named = !boxes || (header && !isGrid(table));
+  const name = (r: number, c: number) => names[(named ? namedBy(table, r, c, top) : undefined) ?? -1] || undefined;
   return [
     [{ before: `table with ${rows.length} rows and ${Math.max(...rows.map((row, r) => columnOf(table, r, row.length)))} columns` }],
     ...rows.map((row, r) => [
@@ -158,7 +159,7 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
   if (block.box) flag('text-box', 'A floating box starts here, so the student may hear it at the wrong moment, after the paragraph it is attached to.');
   if (block.kind === 'table') {
     const values = (block.names ?? 0) + 1;
-    if (!block.header && block.rows.length > values) flag('table-no-header', `Word names the columns by itself, but on a web page the student hears only "${clip(say(block, { boxes: new Map() }).split('\n')[values + 1])}".`);
+    if (!block.header && block.rows.length > values && !isGrid(block)) flag('table-no-header', `Word names the columns by itself, but on a web page the student hears only "${clip(say(block, { boxes: new Map() }).split('\n')[values + 1])}".`);
     if (block.merged) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
     for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { above, path: [...path, r, c, k], hues, looks }));
     return out;

@@ -16,6 +16,9 @@ const LINE_ONLY = new RegExp(LINE, 'gu');
 /** Two squares or more, each in front of a word, at the start of a line or a sentence: "□ Yes □ No". That is one choice to make, not a blank for each square. */
 export const TICKS = new RegExp(`(?:^\\s*|[.?!:]\\s+)(?:${SQUARE})\\s*\\p{L}.*(?:${SQUARE})\\s*\\p{L}`, 'u');
 
+/** "□ Yes □ No" with nothing asked before the first square. */
+export const ONLY_TICKS = new RegExp(`^\\s*(?:${SQUARE})`, 'u');
+
 /** "1." or "b)" with nothing after it. */
 export const LONE_LABEL = /^\(?(?:\p{L}|\d{1,3}|[ivx]{1,4})[.):]$/iu;
 

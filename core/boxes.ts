@@ -1,8 +1,8 @@
 // Every answer box on the student page, and the name it is heard by. The page writes the boxes and the preview says them, so the two cannot differ.
 import { sayMath } from './listen.ts';
-import { columnOf, hasBlank, isEmptyCell, isFrame, MATH_BLANK, namedBy, numberBlanks, questionFor } from './questions.ts';
+import { columnOf, hasBlank, isEmptyCell, isFrame, isGrid, MATH_BLANK, namedBy, numberBlanks, questionFor } from './questions.ts';
 import { MOST_ROWS } from './student.ts';
-import { clip, flatText, LONE_LABEL } from './text.ts';
+import { clip, flatText, LONE_LABEL, ONLY_TICKS } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock } from './types.ts';
 
 export interface Box {
@@ -59,12 +59,15 @@ export function boxesOf(blocks: Block[]): Boxes {
 
   function table(t: TableBlock): void {
     const number = ++tables;
+    const grid = isGrid(t);
     for (const [r, row] of t.rows.entries()) for (const [c, cell] of row.entries()) {
-      const by = namedBy(t, r, c);
+      const by = grid ? undefined : namedBy(t, r, c);
       const names = by === undefined ? [] : t.rows[t.names ?? 0][by];
       const column = names.some(hasBlank) ? '' : clip(wordsOf(names), 6); // a cell to fill in names nothing
-      const place = [`table ${number}`, `row ${r + 1}`, c && clip(wordsOf(row[0]), 6), column || `column ${columnOf(t, r, c) + 1}`].filter(Boolean).join(', ');
-      if (isEmptyCell(t, r, c)) add(cell, `Answer for ${place}`, 1, c ? wordsOf(row[c - 1]) : '');
+      const empty = isEmptyCell(t, r, c);
+      const beside = !c ? '' : !grid ? wordsOf(row[0]) : empty ? wordsOf(row[c - 1]) : ''; // a question is not named by the one next to it
+      const place = [`table ${number}`, `row ${r + 1}`, clip(beside, 6), column || `column ${columnOf(t, r, c) + 1}`].filter(Boolean).join(', ');
+      if (empty) add(cell, `Answer for ${place}`, 1, c ? wordsOf(row[c - 1]) : '');
       else visit(cell, place);
     }
   }
@@ -84,7 +87,9 @@ export function boxesOf(blocks: Block[]): Boxes {
         const count = part.mathml.split(MATH_BLANK).length - 1;
         for (let n = 1; n <= count; n++) add(part, `Equation blank${count > 1 ? ` ${n}` : ''}, in ${clip(sayMath(numberBlanks(part.mathml)), 20)}`, 0);
       }
-      if (b.answer) add(b, `Answer to ${clip(withNumber(questionFor(siblings, i)), 12)}${where && `, ${where}`}`, b.answer === 3 ? 4 : 1);
+      if (!b.answer) continue;
+      const asked = withNumber(questionFor(siblings, i));
+      add(b, where && ONLY_TICKS.test(asked) ? `Answer for ${where}` : `Answer to ${clip(asked, 12)}${where && `, ${where}`}`, b.answer === 3 ? 4 : 1);
     }
   }
 
