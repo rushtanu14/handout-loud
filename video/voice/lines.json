@@ -8,5 +8,7 @@
   "box": {"text":"Question 3, after Speed, edit","seconds":2.69,"marks":[0.06,0.67,0.99,1.69,2.06]},
   "one": {"text":"1","seconds":0.43,"marks":[0]},
   "dot": {"text":"dot","seconds":0.37,"marks":[0.01]},
-  "five": {"text":"5","seconds":0.52,"marks":[0.01]}
+  "five": {"text":"5","seconds":0.52,"marks":[0.01]},
+  "door": {"text":"This tests your page. It is not what being blind is like.","seconds":4.17,"marks":[0.01,0.41,0.86,1.07,1.54,2.22,2.46,2.69,2.95,3.23,3.66,3.85]},
+  "speedbox": {"text":"Speed: Question 3, after Speed, edit m slash s","seconds":4.46,"marks":[0.01,0.45,1.42,1.74,2.44,2.82,3.45,3.8,4.2]}
 }

@@ -1,6 +1,6 @@
 // The teacher's own Word page, drawn again after every fix, with domes wherever a blind student would miss something. Every strip of domes is a button.
 import { cn } from "cn";
-import { type CSSProperties, memo, type MouseEvent, useEffect, useRef, useState } from "react";
+import { type CSSProperties, memo, type MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Box } from "../../core/boxes.ts";
 import { type Bench, bringUp, inPlace } from "@/lib/bench";
 import { nameOf, type Spot, spotsIn, type Stop } from "@/lib/line";
@@ -26,7 +26,8 @@ export function Sheet({ bench, typed, onFail }: { bench: Bench; typed?: Readonly
   const host = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<Shown>();
 
-  useEffect(() => {
+  // An ordinary effect waits until the light is on, and the light would go on over an empty page.
+  useLayoutEffect(() => {
     let newest = true;
     async function redraw() {
       const { draw } = await import("@/lib/draw");

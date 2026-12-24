@@ -31,14 +31,14 @@ While you change the code, use `npm run dev`. It refreshes the page when you sav
 
 | Command | What it checks |
 | --- | --- |
-| `npm test` | The engine, the server's headers, the voice, the words on the page, and which fixes come back with a file. It skips one test until NVDA has read the pages in [proof](proof). |
-| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, saves a Word file with the fixes in it and opens that again, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. It also fills in the student page inside a sealed frame, and hands it out again after a correction to see every answer at its own question. About a minute. Without Chrome it says so and checks nothing. |
+| `npm test` | The engine, the server's headers, the voice, the words on the page, the line that the start page plays, and which fixes come back with a file. It skips one test until NVDA has read the pages in [proof](proof). |
+| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, saves a Word file with the fixes in it and opens that again, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. It also fills in the student page inside a sealed frame, and hands it out again after a correction to see every answer at its own question. One to three minutes. Without Chrome it says so and checks nothing. |
 | `npm run typecheck` | The types. |
 
 ## Put it online
 
 **For free, as plain files.** The page needs no server of its own. Run `npm run build` and put `dist` on any static host,
-with `/worksheet` answered by `index.html` and the headers from [vercel.json](vercel.json). That file does both on Vercel. The
+with `/worksheet` answered by `app.html`, `/about` by `about.html`, and the headers from [vercel.json](vercel.json). That file does both on Vercel. The
 headers are what stops a page from sending a worksheet anywhere. The built page carries the same rules, so they also hold on a
 host that sends no headers. A test keeps all three the same.
 
@@ -116,7 +116,7 @@ Other screen readers, settings and voices will say some things differently. Befo
 - It finds the questions by rules of thumb and misses some. Once the boxes are in, press a line or a picture and you can give it an answer box yourself. Inside a table you cannot, so add an empty cell in Word.
 - It flags many directions that only work by eye, such as "the red line", "the graph on the right" or "the underlined word", and ones that need a pen, such as "circle the verb". It misses others.
 - It does not change your own Word file. The copy it saves has no answer boxes: those are only on the student page. Test copies were read back with python-docx, macOS's own reader and docx-preview, and checked against the published rules of the format. None has been opened in Word itself yet, so look yours over there before you pass it on.
-- It is tested in Chrome on a Mac. In Safari's engine there was one walk from the sample to a saved student page, and eight student pages were filled in. It has not been tested in Firefox, on a real phone, or with files from Google Docs.
+- It is tested in Chrome on a Mac. In Safari's engine, 27 worksheets were drawn and fixed to the last spot, there was one walk from the sample to a saved student page, and eight student pages were filled in. It has not been tested in Firefox, on a real phone, or with files from Google Docs.
 
 ## The film
 
@@ -140,6 +140,7 @@ npm run film
 | `web` | The page. |
 | `server` | A small server for the built page. |
 | `video` | The demo film. |
+| `scripts` | `node scripts/lamp.ts` takes the pictures of the start page: the app draws its own sample, and that page is laid on a table in two lights. Run it again when the drawn page changes. It needs Chrome and a Mac. |
 | `proof` | Two pages for the real NVDA to read, and the count of the lines that are the same. It has not run yet. |
 | `public/sample.docx` | The sample worksheet, made by `node core/sample.ts`. |
 
