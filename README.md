@@ -117,7 +117,7 @@ These projects each do part of this, and may suit you better:
 - [Slide X-ray](https://github.com/NL-Hackerton/slide-xray) for PowerPoint
 - [Earshot](https://earshot-ruddy.vercel.app/) for PDF worksheets
 
-Built with [speech-rule-engine](https://github.com/zorkow/speech-rule-engine) and [docx-preview](https://github.com/VolodymyrBaydalka/docxjs) (Apache 2.0), and [MathLive](https://github.com/arnog/mathlive), [fflate](https://github.com/101arrowz/fflate), React, Base UI, Motion, Phosphor Icons, Tailwind CSS, Hono and Vite (MIT). The typeface is Atkinson Hyperlegible Next by the Braille Institute (SIL Open Font License). The film is encoded with [Mediabunny](https://mediabunny.dev), its music is made in code, and its reading voice is [eSpeak NG](https://github.com/espeak-ng/espeak-ng), the open source voice that comes with NVDA.
+Built with [speech-rule-engine](https://github.com/zorkow/speech-rule-engine) and [docx-preview](https://github.com/VolodymyrBaydalka/docxjs) (Apache 2.0), and [MathLive](https://github.com/arnog/mathlive), [fflate](https://github.com/101arrowz/fflate), React, Base UI, Motion, Phosphor Icons, Tailwind CSS, Hono and Vite (MIT). The typeface is Atkinson Hyperlegible Next by the Braille Institute (SIL Open Font License). One test file, a page of equations from Word 16, comes from the tests of docx-preview. The film is encoded with [Mediabunny](https://mediabunny.dev), its music is made in code, and its reading voice is [eSpeak NG](https://github.com/espeak-ng/espeak-ng), the open source voice that comes with NVDA.
 
 **AI use.** The code, the texts, the film and its music were made with Claude Code. The app itself uses no language model.
 
