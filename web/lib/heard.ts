@@ -1,111 +1,132 @@
-import type { Boxes } from "../../core/boxes.ts";
-import { say, sayBox, sayCell, tableLines } from "../../core/listen.ts";
-import { flatText } from "../../core/text.ts";
-import type { Block, Part, Problem, TableBlock, TextBlock } from "../../core/types.ts";
-import type { Piece } from "./line.ts";
+// Cuts what is heard on every line where the page has something else to show: domes where a blind student misses something, or a box to type in.
+import type { Box, Boxes } from "../../core/boxes.ts";
+import { hear, say } from "../../core/listen.ts";
+import type { Block, Part, Path, Problem, Sound, TextBlock } from "../../core/types.ts";
+import type { Piece, Spot, Stop } from "./line.ts";
 
-const known = new WeakMap<Block, Map<string, Piece[]>>();
+/** Two problems are the same spot when they are about the same words or picture, even after another fix moved them. Only the start says which line it is. */
+export const keyOf = (line: number, { code, at, id, found, part }: Problem) => [line, code, at?.slice(1), id ?? found ?? part].join(" ");
 
-/** With `boxes` it is the student page, where every blank is a named answer box. `problems` are the ones to mark. */
-export function pieces(block: Block, problems: Problem[], boxes?: Boxes, name = ""): Piece[] {
-  // A fix leaves the other blocks as they were. Giving back the same pieces for them keeps a long worksheet quick.
+const lettersOf = (part: Part) => (part.type === "text" ? part.text : part.type === "blank" ? part.raw : "");
+/** The letters from the start of one part to the start of another. Pictures and equations have none. */
+const reach = (parts: Part[], from: number, to = from + 1) => [from, to].map((k) => parts.slice(0, k).map(lettersOf).join("").length) as [number, number];
+
+/** Where the words of a problem stand. They start in its part, and may go on in the next ones. */
+function wordsOf(parts: Part[], { part = 0, found = "" }: Problem): [number, number] {
+  const text = parts.map(lettersOf).join("");
+  const [from, to] = reach(parts, part);
+  const first = text.indexOf(found, from);
+  let at = first;
+  while (at > from && /[\p{L}\p{N}]/u.test(text[at - 1])) at = text.indexOf(found, at + 1); // "red", but not in "hundred"
+  if (at < 0) at = first;
+  return at < 0 ? [from, to] : [at, at + found.length];
+}
+
+/** The block itself, and in a table every line, every table and every empty cell in it, with the way to each. */
+function* allIn(block: Block, path: Path): Generator<[path: Path, thing: Block | []]> {
+  yield [path, block];
+  if (block.kind !== "table") return;
+  for (const [r, row] of block.rows.entries()) {
+    for (const [c, cell] of row.entries()) {
+      if (!cell.length) yield [[...path, r, c], cell as []];
+      for (const [k, inner] of cell.entries()) yield* allIn(inner, [...path, r, c, k]);
+    }
+  }
+}
+
+/** The spots of one line or cell. Without `boxes` the places to answer have their boxes already. */
+function spotsAt(path: Path, thing: Block | [], problems: Problem[], boxes?: Boxes): Spot[] {
+  const [line, ...at] = path;
+  const parts = "parts" in thing ? thing.parts : [];
+  const wrong = problems
+    .filter((problem) => (problem.at ?? [line]).join() === path.join())
+    .map((problem): Spot => {
+      const where = problem.found ? { letters: wordsOf(parts, problem) } : problem.part !== undefined ? { part: problem.part } : at.length && parts.length ? { letters: reach(parts, 0, parts.length) } : {};
+      return { key: keyOf(line, problem), path, problem, said: "", ...where };
+    });
+  const answers = (key: object, name: string, where: Partial<Spot> = {}) =>
+    (boxes?.get(key) ?? []).map((_, nth): Spot => ({ key: [line, at, name, nth].join(" "), path, said: "", ...where, ...(name === "equation" && { nth }) }));
+  return [
+    ...wrong,
+    ...parts.flatMap((part, k) => (part.type === "blank" ? answers(part, `blank ${part.n}`, { part: k, letters: reach(parts, k) }) : answers(part, "equation", { part: k }))),
+    ...answers(thing, "answer"),
+  ];
+}
+
+/** Cuts a sound at the letters where a spot starts or ends. `start` is where its part starts. Where the words before that place cannot be told apart, it stays whole. */
+function* cut(sound: Sound, start: number, letters: string, edges: number[]): Generator<Sound> {
+  let rest = sound;
+  for (const edge of edges.sort((a, b) => a - b)) {
+    if (edge <= start + rest.from! || edge >= start + rest.to!) continue;
+    const before = say({ kind: "paragraph", level: 0, list: null, title: false, parts: [{ type: "text", text: letters.slice(start + rest.from!, edge) }] });
+    const lead = rest.text.search(/\S|$/);
+    if (!rest.text.startsWith(before, lead)) continue;
+    const length = before ? lead + before.length : 0;
+    yield { ...rest, text: rest.text.slice(0, length), to: edge - start };
+    rest = { ...rest, text: rest.text.slice(length), from: edge - start };
+  }
+  yield rest;
+}
+
+const known = new WeakMap<Block, Map<string, Stop[]>>();
+
+/**
+ * One line of the worksheet as its stops. `boxes` are the answer boxes of the student page. They are heard once the teacher has
+ * `given` them, and until then every one of them is a spot.
+ */
+export function listen(line: number, block: Block, problems: Problem[], boxes: Boxes, given: boolean): Stop[] {
+  // A fix leaves the other lines as they were. Giving back the same stops for them keeps a long worksheet quick.
   if (!known.has(block)) known.set(block, new Map());
   const lines = known.get(block)!;
-  const key = JSON.stringify([problems, name, boxes && say(block, { boxes })]);
-  if (!lines.has(key)) lines.set(key, block.kind === "table" ? tablePieces(block, problems, boxes, name) : linePieces(block, problems, boxes, name));
+  const names = Array.from(allIn(block, [line]), ([, thing]) => [thing, ...("parts" in thing ? thing.parts : [])].map((key) => boxes.get(key)));
+  const key = JSON.stringify([line, problems, given, names]);
+  if (!lines.has(key)) lines.set(key, stopsOf(line, block, problems, boxes, given));
   return lines.get(key)!;
 }
 
-const MARK = 2;
-const blankSlabs = (raw: string) => Math.min(8, Math.max(2, Math.round(raw.replaceAll("\t", "    ").length / 2)));
-const NO_BOXES: Boxes = new Map(); // the student page's wording, with the boxes left out because they get pieces of their own
-
-function linePieces(block: TextBlock, problems: Problem[], boxes: Boxes | undefined, name: string): Piece[] {
-  const out: Piece[] = [];
-  const plain = { ...block, kind: "paragraph", list: null } as const;
-  const gap = (key: string, slabs: number, more?: { box?: string; silent?: boolean }) => out.push({ kind: "gap", key: name + key, slabs, ...more });
-  const boxesFor = (what: object, key: string, slabs: number) => boxes!.get(what)?.forEach((box, i) => gap(`${key}${i || ""}`, slabs, { box: sayBox(box) }));
-  let run: Part[] = [];
-  let started = false;
-  const flush = () => {
-    const text = say({ ...(started ? plain : block), parts: run }, { boxes: boxes && NO_BOXES });
-    for (const [i, words] of text.split("\n").entries()) {
-      if (i) out.push({ kind: "break" });
-      if (words) out.push({ kind: "words", text: words });
-    }
-    started = true;
-    run = [];
-  };
-
-  const text = flatText(block.parts);
-  const cuts = problems
-    .filter((problem) => problem.found)
-    .map(({ code, found = "" }) => ({ code, end: text.indexOf(found) + found.length + /^[.,;:?!)\]"”’]*/.exec(text.slice(text.indexOf(found) + found.length))![0].length }))
-    .sort((a, b) => a.end - b.end);
-
-  if (problems.some(({ code }) => code === "fake-heading" || code === "text-box")) gap("start", MARK);
-  let at = 0;
-  for (const [i, part] of block.parts.entries()) {
-    if (part.type === "text") {
-      let from = 0;
-      for (const { code, end } of cuts.filter((cut) => cut.end > at && cut.end <= at + part.text.length)) {
-        run.push({ ...part, text: part.text.slice(from, end - at) });
-        from = end - at;
-        flush();
-        gap(code, MARK);
-      }
-      if (from < part.text.length) run.push({ ...part, text: part.text.slice(from) });
-      at += part.text.length;
-      continue;
-    }
-    at += 1;
-    if (part.type === "blank") {
-      const silent = !say({ ...plain, parts: [part] }); // a drawn square is not
-      if (!boxes && !silent) run.push(part);
-      flush();
-      if (boxes) boxesFor(part, `blank-${part.n}`, blankSlabs(part.raw));
-      else gap(`blank-${part.n}`, blankSlabs(part.raw), { silent });
-      continue;
-    }
-    run.push(part);
-    if (boxes?.has(part) || problems.some((problem) => problem.part === i)) flush();
-    if (boxes) boxesFor(part, `part-${i}-box`, 3);
-    if (problems.some((problem) => problem.part === i)) gap(`part-${i}`, MARK);
+function stopsOf(line: number, block: Block, problems: Problem[], boxes: Boxes, given: boolean): Stop[] {
+  const places = new Map(Array.from(allIn(block, [line]), ([path, thing]) => [path.join(), { thing, spots: spotsAt(path, thing, problems, given ? undefined : boxes) }]));
+  const left = new Set([...places.values()].flatMap(({ spots }) => spots));
+  const rows: Piece[][] = [[]];
+  function add(text: string, spot?: Spot, box?: Box) {
+    if (spot) left.delete(spot), (spot.said += text);
+    const last = rows.at(-1)!.at(-1);
+    if (last && !box && !last.box && last.spot === spot) last.text += text;
+    else rows.at(-1)!.push({ text, ...(spot && { spot }), ...(box && { box }) });
   }
-  if (run.length || !started) flush();
-  if (boxes) boxesFor(block, "answer", 6);
-  else if (block.answer) gap("answer", 6, { silent: true });
-  return out;
-}
+  /** Spots without words of their own, such as a line that only looks like a heading, or the room for an answer. */
+  const addSilent = (spots: Spot[], which: (spot: Spot) => boolean = () => true) => spots.filter((spot) => left.has(spot) && which(spot)).forEach((spot) => add("", spot));
 
-function tablePieces(table: TableBlock, problems: Problem[], boxes: Boxes | undefined, name: string): Piece[] {
-  const out: Piece[] = [];
-  let text = "";
-  const flush = () => {
-    const words = text.replace(/\s+/g, " ").replace(/ ([.,;:?!])/g, "$1").trim();
-    if (words) out.push({ kind: "words", text: words });
-    text = "";
-  };
-  for (const [i, line] of tableLines(table, { boxes }).entries()) {
-    if (i) out.push({ kind: "break" });
-    for (const [k, { before, cell }] of line.entries()) {
-      text += `${k ? ", " : ""}${before}`;
-      if (!cell) continue;
-      const [r, c] = cell;
-      const blocks = table.rows[r][c];
-      const inside = blocks.flatMap((block, b) => pieces(block, problems.filter(({ at }) => at?.length && at.slice(-3).join() === [r, c, b].join()), boxes, `${name}${r}.${c}.${b}.`));
-      if (boxes?.has(blocks)) inside.push({ kind: "gap", key: `${name}${r}.${c}`, slabs: 3, box: sayCell(table, cell, { boxes }) });
-      else if (!inside.length) text += sayCell(table, cell);
-      for (const piece of inside) {
-        if (piece.kind === "words") text += ` ${piece.text}`;
-        else {
-          flush();
-          out.push(piece);
-        }
-      }
+  let here = places.get("")!;
+  for (const sound of hear(block, given ? { boxes } : {})) {
+    const place = places.get([line, ...(sound.at ?? [])].join())!;
+    const { thing, spots } = place;
+    if (place !== here) {
+      if (here && !("rows" in here.thing)) addSilent(here.spots);
+      here = place;
+      if ("parts" in thing) addSilent(spots, ({ problem, part, letters }) => !!problem && part === undefined && !letters);
     }
-    flush();
-    if (i === 0 && problems.some(({ code, at }) => code.startsWith("table-") && !at)) out.push({ kind: "gap", key: `${name}table`, slabs: MARK });
+    if ("rows" in thing && sound.text.startsWith("\n")) {
+      addSilent(spots);
+      rows.push([]);
+      add(sound.text.slice(1));
+    } else if (sound.box) add(sound.text, undefined, sound.box);
+    else if (sound.from !== undefined) {
+      const { parts } = thing as TextBlock;
+      const [start] = reach(parts, sound.part!);
+      for (const { text, from, to } of cut(sound, start, parts.map(lettersOf).join(""), spots.flatMap(({ letters = [] }) => letters))) {
+        add(text, spots.find(({ part, letters }) => part === undefined && letters && letters[0] < start + to! && letters[1] > start + from!));
+      }
+    } else if (sound.part !== undefined) {
+      const own = spots.filter(({ part }) => part === sound.part);
+      const whole = own.find(({ nth }) => nth === undefined);
+      const blanks = own.filter(({ nth }) => nth !== undefined);
+      const words = sound.text.split(/\b(blank)\b/); // the word the voice has for a blank in an equation, and what stands around it
+      if (blanks.length && words.length === 2 * blanks.length + 1) words.forEach((text, k) => (text || k % 2) && add(text, k % 2 ? blanks[(k - 1) / 2] : whole));
+      else add(sound.text, whole ?? blanks[0]);
+      addSilent(own);
+    } else add(sound.text, Array.isArray(thing) ? spots[0] : undefined);
   }
-  return out;
+  addSilent([...left]);
+  return rows.map((pieces, k) => ({ id: k ? `${line + 1}.${k}` : `${line + 1}`, line, ...(k > 0 && { row: k - 1 }), pieces }));
 }

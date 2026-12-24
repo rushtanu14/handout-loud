@@ -15,8 +15,8 @@ export interface DrawnLine {
   elements: Element[];
   /** Its words, in order: which letters of the line each node holds. Pictures and equations count for no letter, and a blank for all of its own. */
   words: { node: Node; from: number; to: number }[];
-  /** Its pictures and equations, in order. */
-  things: Element[];
+  /** Its pictures and equations, by the number of their part. */
+  things: Map<number, Element>;
 }
 
 export interface Drawing {
@@ -69,7 +69,7 @@ export async function draw(bytes: Open["bytes"], steps: Step[], sheet: Worksheet
   const paragraph = (node: Text) => node.parentElement!.closest("p")!;
 
   function numberLine({ parts }: TextBlock, path: Path) {
-    const line: DrawnLine = { elements: [], words: [], things: [] };
+    const line: DrawnLine = { elements: [], words: [], things: new Map() };
     lines.set(path.join(), line);
     const from = trace.lines.get(parts);
     for (const p of trace.ruled.get(parts) ?? (from ? [from.p] : [])) first(p, number((node) => line.elements.push(paragraph(node))));
@@ -80,14 +80,14 @@ export async function draw(bytes: Open["bytes"], steps: Step[], sheet: Worksheet
       const words = make("t", number((node) => line.words.push({ node: stays ? node.nextSibling! : node, from, to })) + (stays ? "" : text));
       element.parentNode![stays ? "insertBefore" : "replaceChild"](words, element);
     }
-    for (const part of parts) {
+    for (const [k, part] of parts.entries()) {
       if (part.type !== "math" && part.type !== "image") continue;
       let { from } = trace.parts.get(part)!;
       const place = number((node) => {
         const drawn = part.type === "image" && (node.nextSibling as Element)?.querySelector?.("img, svg");
         const thing = drawn || (write(part) as Element);
         if (!drawn) node.after(thing);
-        line.things.push(thing);
+        line.things.set(k, thing);
       });
       if (part.type === "math") {
         // The equations of the worksheet take the place of the drawn ones, which have stray signs in them.
@@ -190,13 +190,13 @@ function write(part: Part): Node {
 
 /** Writes a line of the worksheet into an element of the page, and remembers where its words are. */
 function writeLine(line: DrawnLine, into: Element, parts: Part[], lead = "") {
-  Object.assign(line, { elements: [into], words: [], things: [] });
+  Object.assign(line, { elements: [into], words: [], things: new Map() });
   into.replaceChildren(lead);
   let at = 0;
-  for (const part of parts) {
+  for (const [k, part] of parts.entries()) {
     const node = write(part);
     into.append(node);
-    if (part.type === "math" || part.type === "image") line.things.push(node as Element);
+    if (part.type === "math" || part.type === "image") line.things.set(k, node as Element);
     else line.words.push({ node: node.firstChild ?? node, from: at, to: (at += (part.type === "text" ? part.text : part.raw).length) });
   }
 }
