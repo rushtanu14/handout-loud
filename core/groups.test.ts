@@ -33,7 +33,7 @@ test('typed math becomes an equation without asking only where its small letters
     ['x{2} - 5x + 6 = 0', 'x squared minus 5 x plus 6 equals 0'], ['3{x}+1 = 27', '3 to the x-th power plus 1 equals 27'], ['3{x + 1} = 27', '3 raised to the x plus 1 power equals 27'], ['Is 2{3} · 2{4} = 2{7}?', 'Is 2 cubed times 2 to the fourth power equals 2 to the seventh power?'],
     ['v{2} = v[0]{2} + 2ad', 'v squared equals v sub 0 squared plus 2 a d'], ['2(x + 3){2} - 1', '2 times open paren x plus 3 close paren squared minus 1'], ['AB{2} + BC{2} = AC{2}', 'A B squared plus B C squared equals A C squared'],
     ['x{a+b} = x{a}x{b}', 'x raised to the a plus b power equals x to the a-th power x to the b-th power'], ['Volume (in cm{3})', 'Volume (in cm cubed)'], ['Area = 12 in{2}', 'Area equals 12 in squared'], ['x{2} (or y{2}).', 'x squared (or y squared).'], ['10{-3} m', '10 to the negative 3 power m'],
-    ['5 cm{2} and 3 cm{3}', '5 cm squared and 3 cm cubed'], // two on one line
+    ['Solve x{2} + y{2} = 4 and z{2} + 1 = 5 or w{2}.', 'Solve x squared plus y squared equals 4 and z squared plus 1 equals 5 or w squared.'], // the first one takes away what the others were counted from
   ]) {
     const sheet = read(small(line));
     const { sure, yours } = groupsOf(sheet, new Map());
