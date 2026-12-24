@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { strFromU8, unzipSync } from 'fflate';
-import { boxesOf } from './boxes.ts';
+import { type Box, boxesOf } from './boxes.ts';
 import { applyFix, blockAt } from './fix.ts';
 import { groupsOf } from './groups.ts';
 import { hear, problems, review, say, sayBox, sayMath, startSpeech } from './listen.ts';
+import { marksOf } from './marks.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
 import { inside, readDocx, type Trace } from './read-docx.ts';
@@ -255,6 +256,34 @@ test(`${RUNS} random worksheets: one fix changes one block and nothing else, and
     }
     toPage(next, 'Test.docx');
   });
+});
+
+test(`${RUNS} random worksheets: when one line changes, an answer comes back to its own box or to none`, () => {
+  /** The mark of every box, and where the box stands: in which block or cell, and as which one there. */
+  const placesIn = ({ blocks }: Worksheet) => {
+    const boxes = boxesOf(blocks);
+    const places = new Map<Box, string>();
+    const put = (keys: object[], place: string) => keys.flatMap((key) => boxes.get(key) ?? []).forEach((box, k) => places.set(box, `${place} box ${k}`));
+    const visit = (blocks: Block[], base: Path) => blocks.forEach((b, i) => {
+      if (b.kind !== 'table') return put([...b.parts, b], `${[...base, i]}`);
+      b.rows.forEach((row, r) => row.forEach((cell, c) => { put([cell], `${[...base, i, r, c]}`); visit(cell, [...base, i, r, c]); }));
+    });
+    visit(blocks, []);
+    const marks = marksOf(blocks, boxes);
+    assert.equal(places.size, marks.size);
+    return new Map(Array.from(places, ([box, place]) => [marks.get(box)!.mark, place]));
+  };
+  let back = 0;
+  let boxes = 0;
+  each(({ worksheet, below, pick }) => {
+    const was = placesIn(worksheet);
+    const { path, fix } = anyFix(worksheet, { below, pick });
+    for (const [mark, place] of placesIn(applyFix(worksheet, path, fix))) {
+      boxes++;
+      if (was.has(mark)) back++, assert.equal(place, was.get(mark), JSON.stringify(fix));
+    }
+  });
+  assert.ok(back > boxes / 2, `${back} of ${boxes} come back`);
 });
 
 test(`${RUNS} random equations: every one passes the page's gate unchanged and has words`, () => {

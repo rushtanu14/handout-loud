@@ -141,7 +141,7 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
     return lines.flatMap(({ boxes, room, ...line }, i) => {
       // What comes after the box counts too, up to the next one: it may be what there is to choose from.
       const next = lines.findIndex((line, k) => k > i && line.boxes.length);
-      const words = [...above, ...all.slice(0, next < 0 ? undefined : next)].filter(Boolean).join('\n');
+      const words = [...above, ...all.with(i, `> ${all[i]}`).slice(0, next < 0 ? undefined : next)].filter(Boolean).join('\n'); // ">" is the line that the box is in
       return boxes.map((box, k) => {
         const named = /^(?:Question|Answer to) \(?(\d+)/.exec(box.name)?.[1];
         const elsewhere = !!room && !!named && Number(named) !== number; // "5. ____" on a list of answers
@@ -153,7 +153,7 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
   // 3. A question that is on the page twice is told apart by everything above it.
   const same = Map.groupBy(found, ({ words }) => words);
   return new Map(found.map(({ box, asks, words, above, elsewhere, form }) => {
-    const all = elsewhere || same.get(words)!.length > 1 ? [...page.slice(0, above), words].join('\n') : words;
+    const all = elsewhere || same.get(words)!.length > 1 ? ['twice', ...page.slice(0, above), words].join('\n') : words;
     return [box, { mark: box.who ? 'name' : `${form ? 'form-' : ''}${fingerprint(all)}`, asks }];
   }));
 }

@@ -83,6 +83,7 @@ test('in a table the row and the names of its columns decide', () => {
   const [iron, gold, tin] = ['Iron', 'Gold', 'Tin'].map((metal) => [metal, '', '']);
   assert.equal(back(metals(iron, gold), metals(iron, tin, gold)), '1, 2, 5 from 3, 6 from 4, 7 from 5');
   assert.equal(back(metals(iron, gold), metals(iron, tin)), '1, 2, 5');
+  assert.equal(back(['Warm up: ____', table(['Iron', '']), 'Use your book.'], ['Warm up: ____', table(['Iron', ''])]), '2', 'a line above a table reads the same as the row in it');
   assert.equal(back(['1. Fill in the table for y = 2x.', table(['x', 'y'], ['3', ''])], ['1. Fill in the table for y = 5x.', table(['x', 'y'], ['3', ''])]), '');
   const side = (left: string) => [table([`1. ${left} ____`, '2. Add 5 and 8. ____'])];
   assert.equal(marked(...side('Add 1 and 2.')).length, 2);
