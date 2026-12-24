@@ -2,6 +2,7 @@ import { MotionConfig } from "motion/react";
 import { Component, lazy, type ReactNode, StrictMode, Suspense, useDeferredValue, useLayoutEffect, useRef, ViewTransition } from "react";
 import { createRoot } from "react-dom/client";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useDesk } from "@/lib/desk";
 import { byKeyboard } from "@/lib/motion";
 import { useRoute } from "@/lib/route";
 import { About } from "@/pages/about";
@@ -14,6 +15,7 @@ const Workspace = lazy(() => import("@/pages/workspace").then((page) => ({ defau
 function App() {
   const route = useDeferredValue(useRoute()); // the old page stays up until the new one is ready
   const shown = useRef(route);
+  const { open, reading } = useDesk();
   useLayoutEffect(() => {
     if (shown.current === route) return;
     shown.current = route;
@@ -22,10 +24,10 @@ function App() {
     title.tabIndex = -1;
     title.focus({ preventScroll: true }); // so a screen reader reads out the new page
   }, [route]);
-  // Opening a worksheet turns the light on. lamp.css has the movement.
-  const lightOn = shown.current === "/" && route === "/worksheet" && !byKeyboard();
+  // A worksheet that was just read turns the light on, and lamp.css has the movement. React holds a page's effects back until it is over, so no other way in may wait for it.
+  const lightOn = shown.current === "/" && route === "/worksheet" && !!open && open.name === reading && !byKeyboard();
   return (
-    <ViewTransition key={route} default="none" enter={lightOn ? "light-on" : "none"} exit={route === "/" ? "lamp-off" : "none"}>
+    <ViewTransition default="none" update={lightOn ? "light-on" : "none"}>
       {route === "/" ? <Landing /> : route === "/worksheet" ? <Workspace /> : route === "/about" ? <About /> : <NotFound />}
     </ViewTransition>
   );

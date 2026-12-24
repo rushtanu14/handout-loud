@@ -5,11 +5,11 @@ import { boxesOf } from "../../core/boxes.ts";
 import { review, say, sayMath, startSpeech } from "../../core/listen.ts";
 import { readDocx } from "../../core/read-docx.ts";
 import { makeDocx, p, run } from "../../core/sample.ts";
-import { flatText, NotReadable } from "../../core/text.ts";
+import { NotReadable } from "../../core/text.ts";
 import type { Block, TableBlock, TextBlock } from "../../core/types.ts";
 import { writeDocx } from "../../core/write-docx.ts";
 import { listen } from "./heard.ts";
-import { answerLine, nameOf, type Stop, spoken, spotsIn } from "./line.ts";
+import { nameOf, type Stop, spoken, spotsIn } from "./line.ts";
 import { fromPlain, toMathml, toPlain, typedPlain } from "./plain-math.ts";
 import { prepare } from "./sample.ts";
 
@@ -81,13 +81,6 @@ test("the name of a spot starts with its words, and says what is wrong and where
 test("a line that did not change keeps its stops, so a fix in a long worksheet stays quick", () => {
   const [one] = reviewed([line({ parts: [text("Read this.")] })]);
   assert.equal(stopsOf([one], 0, false), stopsOf([one], 0, false));
-});
-
-test("the first screen's line is the one the engine reads from the sample", () => {
-  const { blocks } = review(readDocx(makeDocx(), DOMParser as never));
-  const i = blocks.findIndex(({ block }) => block.kind !== "table" && block.parts.filter(({ type }) => type === "blank").length === 2 && flatText(block.parts).startsWith("x"));
-  const plain = ({ pieces }: Pick<Stop, "pieces">) => pieces.map(({ text, spot, box }) => [text, !!spot, !!box]);
-  for (const given of [false, true]) assert.deepEqual(stopsOf(blocks, i, given).map(plain), [plain({ pieces: answerLine(given) })]);
 });
 
 test("the sample shows every kind of spot, in the order of the page, and each one can be mended", () => {

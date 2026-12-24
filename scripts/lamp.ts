@@ -37,7 +37,7 @@ await app.getByRole("button", { name: "Try the sample" }).click();
 await app.locator(".strip.over").first().waitFor();
 await app.waitForTimeout(2600); // until the last strip has risen
 const { high, strips, words } = await app.evaluate(() => {
-  const list = document.querySelector("main ol")!;
+  const list = document.querySelector<HTMLElement>("main ol")!;
   const sheet = list.parentElement!;
   const corner = sheet.getBoundingClientRect();
   const box = ({ left, top, width, height }: DOMRect) => ({ x: left - corner.left, y: top - corner.top, w: width, h: height });

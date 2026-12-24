@@ -69,12 +69,3 @@ export function nameOf({ path, problem, part, said }: Spot) {
   const where = path.length ? `line ${path[0] + 1}` : /in the file's \w+/.exec(problem!.why);
   return [said.trim(), kind, where].filter(Boolean).join(", ");
 }
-
-/** The answer line of the sample worksheet, as the engine reads it. Kept as text so the first screen needs no engine. */
-export const answerLine = (labelled: boolean): Piece[] =>
-  ["x equals", " or x equals"].flatMap((text, i) => {
-    const name = `Question 1, blank ${i + 1} of 2, after ${text.trim()}`;
-    const box = { name, rows: 0 };
-    const spot = { key: `blank ${i}`, path: [], box, letters: [0, 9] as [number, number], said: "" };
-    return [{ text }, labelled ? { text: ` ${name}, edit`, spot, box } : { text: "", spot }];
-  });
