@@ -101,7 +101,7 @@ test("an equation is heard as it was typed, also where MathLive leaves a sign ou
 });
 
 test("an equation that would lose something on the way is refused with a reason", () => {
-  for (const latex of ["\\underline{x}", "\\ce{H2O}", "\\overparen{AB}", "x\\not\\le3", "\\phantom{x}y", "\\limsup x"]) assert.throws(() => toMathml(latex), (why) => why instanceof NotReadable && /would be lost on the student page/.test(why.message), latex);
+  for (const latex of ["\\underline{x}", "\\ce{H2O}", "\\overparen{AB}", "x\\not\\le3", "\\phantom{x}y", "\\limsup x", "\\mathring{A}", "\\dddot{x}"]) assert.throws(() => toMathml(latex), (why) => why instanceof NotReadable && /would be lost on the student page/.test(why.message), latex);
   for (const latex of ["\\frac{}{2}", "1+\\sqrt{}", "x^", "x=_{}", "\\frac{\\placeholder{}}{2}"]) assert.throws(() => toMathml(latex), /empty box/, latex);
 });
 

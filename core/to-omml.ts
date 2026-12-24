@@ -136,7 +136,12 @@ export function toOmml(math: Element, look: string): string {
       case 'msub': return pair('sSub', '', 'e', 'sub');
       case 'msubsup': return pair('sSubSup', '', 'e', 'sub', 'sup');
       case 'munder': return pair('limLow', '', 'e', 'lim');
-      case 'mover': return attr(c, 'accent') === 'true' ? make('acc', says('chr', ACCENT.get(text(slots[1])) ?? text(slots[1])), ['e', row(open(slots[0]))]) : pair('limUpp', '', 'e', 'lim');
+      case 'mover': {
+        if (attr(c, 'accent') !== 'true') return pair('limUpp', '', 'e', 'lim');
+        const sign = text(slots[1]);
+        if (Array.from(sign).length !== 1) throw new RangeError('An accent is one sign.');
+        return make('acc', says('chr', ACCENT.get(sign) ?? sign), ['e', row(open(slots[0]))]);
+      }
       case 'msqrt': return `<m:rad><m:radPr>${says('degHide', '1')}${control}</m:radPr><m:deg/><m:e>${inside()}</m:e></m:rad>`;
       case 'mroot': return make('rad', '', ['deg', row(open(slots[1]))], ['e', row(open(slots[0]))]);
       case 'mtable': return table(c);

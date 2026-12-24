@@ -296,17 +296,23 @@ test('names from the file never reach inherited properties', () => {
 });
 
 test('old equation-editor objects are flagged, and a described picture is not asked about again', () => {
-  const doc = read(p('<w:r><w:object><v:shape style="width:60pt;height:30pt"><v:imagedata r:id="rIdImg2"/></v:shape><o:OLEObject ProgID="Equation.DSMT4" r:id="rId7"/></w:object></w:r>') + p(run('Look')));
+  const old = (alt = '') => read(p(`<w:r><w:object><v:shape style="width:60pt;height:30pt"${alt}><v:imagedata r:id="rIdImg2"/></v:shape><o:OLEObject ProgID="Equation.DSMT4" r:id="rId7"/></w:object></w:r>`) + p(run('Look')));
+  const doc = old();
   assert.deepEqual(problems(doc.blocks[0]).map((q) => q.code), ['equation-picture']);
   const after = applyFix(doc, [0], { kind: 'describe', part: 0, text: 'v equals d over t' });
   assert.deepEqual(problems(after.blocks[0]), []);
+  // Nor when the description comes out of the file. A name and code say none of the math.
+  assert.deepEqual(problems(old(' alt="v equals d over t"').blocks[0]), []);
+  for (const alt of ['Newton', 'E=mc^2']) assert.deepEqual(problems(old(` alt="${alt}"`).blocks[0]).map((q) => q.code), ['equation-picture'], alt);
 });
 
 test('a description that Word wrote by itself is asked about, one that a teacher wrote is not', () => {
   const asked = (alt: string) => problems(read(p(image(1, 'Picture 1', 4, 3, alt)) + p(run('Look'))).blocks[0]).map((q) => q.why)[0];
   for (const alt of ['image1.png', 'IMG_2041.jpeg', 'Picture 3', 'Description automatically generated']) assert.match(asked(alt), /which does not say what the picture shows/, alt);
   for (const tail of ['Description automatically generated', 'Description automatically generated with medium confidence', 'AI-generated content may be incorrect.']) assert.match(asked(`A graph of a line\n\n${tail}`), /"A graph of a line", which Word guessed by itself/, tail);
-  for (const alt of ['A graph of a line', 'Picture of a cell with five arrows', 'Map']) assert.equal(asked(alt), undefined, alt);
+  for (const alt of ['A graph of a line', 'Picture of a cell with five arrows', 'Map', 'Graph of the equation y = 2x + 1', 'The formula for water on a card: two hydrogen atoms and one oxygen atom.']) assert.equal(asked(alt), undefined, alt);
+  // The name of an equation, its code and a guess at it say none of the math.
+  for (const alt of ['Equation 3', 'Formula for the area of a circle', 'v=\\frac{d}{t}', 'formula.png', 'A math equation on a white background. AI-generated content may be incorrect.']) assert.match(asked(alt), /^If this picture is an equation, the student hears only the description/, alt);
 });
 
 test('a picture keeps its size in Word, never shows what Word hides, and is reported when a page cannot show it', () => {
@@ -336,8 +342,40 @@ test('a picture keeps its size in Word, never shows what Word hides, and is repo
 test('rewording takes the whole sentence, also when a word in it is bold, and leaves powers and links alone', () => {
   const doc = read(p(run('Use the ') + run('red', '<w:b/>') + run(' line in the graph.')) + p(run('Solve x') + run('2', SUP) + run(' with the red line.')));
   const texts = (w: Worksheet, i: number) => (w.blocks[i] as TextBlock).parts.map((q) => (q.type === 'text' ? q.text : `<${q.type}>`));
-  assert.deepEqual(texts(applyFix(doc, [0], { kind: 'reword', part: 1, text: 'Use the steep line: ____.' }), 0), ['Use the steep line: ', '<blank>', '.']);
+  assert.deepEqual(texts(applyFix(doc, [0], { kind: 'reword', part: 0, text: 'Read the graph: ____.' }), 0), ['Read the graph: ', '<blank>', '.']);
   assert.deepEqual(texts(applyFix(doc, [1], { kind: 'reword', part: 2, text: ' with the steep line.' }), 1), ['Solve x', '2', ' with the steep line.']);
+});
+
+test('in a reworded line the words that stay keep their look, and new ones look like the ones they replace', () => {
+  // Bold, /italic/, _underlined_ and ~crossed out~ words, the way people type them.
+  const LOOKS = { '*': 'bold', '/': 'italic', _: 'line', '~': 'struck' } as const;
+  const PR = { '*': '<w:b/>', '/': '<w:i/>', _: UNDERLINE, '~': '<w:strike/>' };
+  const cut = (line: string) => line.match(/([*/_~]).*?\1|[^*/_~]+/g)!.map((s) => (s[0] in PR ? { sign: s[0] as keyof typeof PR, text: s.slice(1, -1) } : { text: s }));
+  const reworded = (line: string, text: string, part = 0) => {
+    const doc = applyFix(read(p(cut(line).map(({ sign, text }) => run(text, sign && PR[sign])).join(''))), [0], { kind: 'reword', part, text });
+    return (doc.blocks[0] as TextBlock).parts.map((q) => {
+      if (q.type !== 'text') return '[]';
+      const sign = Object.entries(LOOKS).filter(([, look]) => q[look]).map(([sign]) => sign).join('');
+      return sign + q.text + sign;
+    }).join('');
+  };
+  const LINE = '*1.* Use the red line to find the _average speed_ of the cart. /(2 marks)/';
+  const plain = LINE.replace(/[*/_]/g, '');
+  for (const [from, to, line] of [
+    ['red', 'steep', LINE.replace('red', 'steep')],
+    ['average speed', 'mean velocity', LINE.replace('average speed', 'mean velocity')],
+    ['speed', 'speeds', LINE.replace('speed', 'speeds')], // a word is new as a whole
+    ['average speed', 'average ground speed', LINE.replace('average', 'average ground')],
+    ['speed of', 'speed and the time of', LINE.replace(' of', ' and the time of')], // between two looks
+    ['average speed of', 'height for', LINE.replace('_average speed_ of', 'height for')], // in the place of two looks
+    ['red ', '', LINE.replace('red ', '')],
+    [' (2 marks)', '', LINE.replace(' /(2 marks)/', '')],
+    ['marks)', 'marks) Show your work.', LINE.replace('marks)', 'marks) Show your work.')],
+  ]) assert.equal(reworded(LINE, plain.replace(from, to)), line, to);
+  // Crossed out words are a spot of their own. Only the fix for that spot takes the line off the words that stay.
+  assert.equal(reworded('Use the ~red dashed~ _blue_ line.', 'Use the red dashed low line.'), 'Use the ~red dashed~ _low_ line.');
+  assert.equal(reworded('Use the ~red dashed~ _blue_ line.', 'Use the dashed blue line.', 1), 'Use the dashed _blue_ line.');
+  assert.equal(reworded('Use the ~red~ line.', 'Use the steep line.'), 'Use the steep line.');
 });
 
 test('an equation with two doubts is one thing to fix, and a spot keeps its name when the line changes', () => {

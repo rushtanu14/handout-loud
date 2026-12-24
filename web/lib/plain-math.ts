@@ -34,7 +34,8 @@ export function toMathml(latex: string): string {
     if (at >= 0) left.splice(at, 1);
     return at < 0;
   });
-  if (lost || /\\not(?![a-z])/i.test(input) || mathml.includes(">undefined<")) throw new NotReadable("Part of this equation would be lost on the student page. Write it another way.");
+  // An accent it has no sign for comes out as "undefined", or as the number of the sign, so A with a ring would be heard as "A under 730".
+  if (lost || /\\not(?![a-z])/i.test(input) || />undefined<|<mo>\d+<\/mo><\/mover>/.test(mathml)) throw new NotReadable("Part of this equation would be lost on the student page. Write it another way.");
   for (const sign of new Set(input.match(SIGN)))
     if (!LOOKS.test(sign) && [" ", "{}"].some((nothing) => convertLatexToMathMl(input.replace(SIGN, (one) => (one === sign ? nothing : one))) === mathml))
       throw new NotReadable(`The sign ${sign} would be lost on the student page. Write that part another way.`);

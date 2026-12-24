@@ -24,6 +24,14 @@ import { play, rate, setRate, stop, useReadingId, useVoiceState } from "@/lib/vo
 
 const Paper = lazy(() => import("@/components/paper").then((part) => ({ default: part.Paper })));
 
+/** Word opens a template, or a file with macros, only under the ending that belongs to it. */
+const WORD_TYPES: Record<string, string> = {
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".dotx": "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+  ".docm": "application/vnd.ms-word.document.macroEnabled.12",
+  ".dotm": "application/vnd.ms-word.template.macroEnabled.12",
+};
+
 export function Workspace() {
   const { open, reading } = useDesk();
   const [looked, setLooked] = useState(false);
@@ -323,7 +331,8 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
       const copy = writeDocx(bytes, steps);
       const left = [...new Set(copy.left.map(([i]) => i))].sort((a, b) => a - b);
       if (copy.bytes === bytes) return tell("No Word file was saved, because it would be the same as yours.", left);
-      tell(`${download(new Blob([copy.bytes], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), `${ownName} fixed.docx`)}.`, left);
+      const [, plain, ending = ".docx"] = /^(.*?)(\.do[ct][xm])?$/is.exec(name)!;
+      tell(`${download(new Blob([copy.bytes], { type: WORD_TYPES[ending.toLowerCase()] }), `${plain} fixed${ending}`)}.`, left);
     } catch {
       tell(`The Word file could not be made. Check your connection, then try again.${unkept ? "" : " If that does not help, load this page again. Your fixes are kept."}`);
     }

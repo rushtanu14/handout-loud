@@ -5,6 +5,9 @@ import type { Block, Part, Picture } from './types.ts';
 export class NotReadable extends Error {}
 
 export type TextPart = Extract<Part, { type: 'text' }>;
+export type Look = Omit<TextPart, 'type' | 'text'>;
+/** Words next to each other that look the same are one part. */
+export const sameLook = (a: Look, b: Look) => (['bold', 'italic', 'struck', 'script', 'line', 'href', 'colour', 'mark'] as const).every((key) => (a[key] || 0) === (b[key] || 0));
 
 // Three or more underscores, or a lone pair (so __init__ is left alone), or a dotted line.
 // Dashes only after words, because a row of them alone divides the page. "- - - ->" is an arrow.
