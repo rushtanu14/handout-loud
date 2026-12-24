@@ -63,7 +63,7 @@ export const clip = (text: string, words = 10) => {
 const ENGLISH = /^(?:a|i|an|as|at|be|by|do|go|he|if|in|is|it|me|my|no|of|on|or|so|to|up|us|we|am)$/i;
 const LETTER_RUNS = /\p{L}+/gu;
 const mathy = (word: string) =>
-  /^[\p{L}\d.,+\-−*×÷/=<>≤≥≠±^()[\]{}√°π²³]+$/u.test(word) && (word.match(LETTER_RUNS) ?? []).every((run) => run.length <= 2 || /^(?:sqrt|sin|cos|tan|log)$/.test(run));
+  word !== '|' && /^[\p{L}\d.,+\-−*×÷/=<>≤≥≠±^()[\]{}√°π²³|]+$/u.test(word) && (word.match(LETTER_RUNS) ?? []).every((run) => run.length <= 2 || /^(?:sqrt|sin|cos|tan|log)$/.test(run));
 
 /** The first piece of math typed as plain text, with where it starts and ends in the block. */
 export function typedMath(parts: Part[]): { text: string; from: [part: number, offset: number]; to: [part: number, offset: number] } | undefined {
@@ -77,7 +77,7 @@ export function typedMath(parts: Part[]): { text: string; from: [part: number, o
     starts.push(length);
     length += p.type === 'text' ? p.text.length : 1;
   }
-  const typed = /(?:[\p{L}\d)]\^)|sqrt\(/u.exec(text);
+  const typed = /[\p{L}\d)]\^|(?:sqrt|√)\s?\(|(?<![|\p{L}])\|(?=[-−(\d]|\p{L}{1,2}\b)[^|]{0,30}[\p{L}\d)]\|(?![|\p{L}\d])/u.exec(text);
   if (typed && (hit === undefined || typed.index < hit)) hit = typed.index;
   if (hit === undefined) return;
 
@@ -86,7 +86,7 @@ export function typedMath(parts: Part[]): { text: string; from: [part: number, o
   const belongs = (k: number, near: number) => {
     const word = words[k]?.word;
     if (!word || text.slice(Math.min(words[k].end, words[near].end), Math.max(words[k].start, words[near].start)).includes('\uFFFC')) return false;
-    return mathy(word) && (!ENGLISH.test(word) || /[=+\-−*×÷/<>]$/.test(words[near].word));
+    return mathy(word.replace(/[;:?!]+$/, '')) && (!ENGLISH.test(word) || /[=+\-−*×÷/<>]$/.test(words[near].word));
   };
   let first = at;
   let last = at;

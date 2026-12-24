@@ -63,6 +63,9 @@ const KNOWN: [name: string, omml: string[], heard: string][] = [
   ['negative exponent', [r('3×'), sup(r('10'), r('-8'))], '3 times 10 to the negative 8 power'],
   ['typed ² inside an equation', [r('x²')], 'x squared'],
   ['a word and a product', [r('area=lw')], 'area equals l w'],
+  ['short words teachers write', [r('sinθ='), frac(r('opp'), r('hyp'))], 'sine theta equals opp over hyp'],
+  ['words in a fraction', [r('speed='), frac(r('distance'), r('time'))], 'speed equals distance over time'],
+  ['a blank before a sign', [r('□+7=10')], 'blank plus 7 equals 10'],
 ];
 test(`${KNOWN.length} equations: Word math -> MathML -> the exact words expected, and the page's gate lets each through`, () => {
   for (const [name, omml, heard] of KNOWN) {
@@ -141,6 +144,12 @@ test('typed math: flagged, the exact words to replace are found, and the dash is
   assert.equal(found(body), 'x2 - 5x = 0');
   assert.equal(found(p(run('Find the value of 3x^2 + 2 when x is 4.'))), '3x^2 + 2');
   assert.equal(found(p(run('What is sqrt(16)?'))), 'sqrt(16)');
+  assert.equal(found(p(run('What is x^2 + 4?'))), 'x^2 + 4');
+  assert.equal(found(p(run('2. |-5| = ____'))), '|-5| =');
+  assert.equal(found(p(run('Solve 2|x - 1| < 5.'))), '2|x - 1| < 5');
+  assert.equal(found(p(run('Simplify √(16 + 9).'))), '√(16 + 9)');
+  for (const bars of ['Name | Date | Period', '|Element|Symbol|', 'Yes|No', '|a|b|c|', 'p(x|y)']) assert.equal(found(p(run(bars))), undefined, bars);
+  assert.match(review(read(p(run('|-5| = ____')))).blocks[0].problems.find((q) => q.code === 'typed-math')!.why, /hears "minus 5 equals", .* its bars are silent/);
   assert.equal(found(p(run('It is a 5 m') + run('2', SUP) + run(' room.'))), '5 m2');
   for (const fine of [run('Due Friday the 9') + run('th', SUP), run('The Ca') + run('2+', SUP) + run(' ion'), run('as Smith said') + run('4', SUP), run('le 1') + run('er', SUP) + run(' mai')]) assert.equal(found(p(fine)), undefined);
 });

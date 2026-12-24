@@ -39,7 +39,11 @@ export function sayMath(mathml: string): string {
 }
 function wordsFor(mathml: string): string {
   // The engine reads "n choose k" as a column matrix and * as "asterisk"; MathCAT, which NVDA uses, says "choose" and "times".
-  const speakable = mathml.replaceAll(CHOOSE[0], '<mrow>').replaceAll(CHOOSE[1], '<mo>choose</mo>').replaceAll(CHOOSE[2], '</mrow>').replace(/<mo>[*∗]<\/mo>(?!<\/msup>)/g, '<mo>×</mo>');
+  const speakable = mathml.replaceAll(CHOOSE[0], '<mrow>').replaceAll(CHOOSE[1], '<mo>choose</mo>').replaceAll(CHOOSE[2], '</mrow>').replace(/<mo>[*∗]<\/mo>(?!<\/msup>)/g, '<mo>×</mo>')
+    // MathCAT says "rise over run" and "blank plus 7". The engine says that only when words are text and a blank before a sign is not.
+    .replace(/(?<=<mfrac>)<mi>(\p{L}{3,})<\/mi>/gu, '<mtext>$1</mtext>')
+    .replace(/<mi>(\p{L}{3,})<\/mi>(?=<\/mfrac>)/gu, '<mtext>$1</mtext>')
+    .replace(/<mtext>(blank(?: \d+)?)<\/mtext>(?=<mo>[-+−±]<\/mo>)/g, '<mi>$1</mi>');
   return SRE.toSpeech(speakable);
 }
 
@@ -240,7 +244,7 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
   const typed = typedMath(parts);
   if (typed) {
     const heard = say({ ...block, kind: 'paragraph', list: null, parts: [{ type: 'text', text: typed.text }] });
-    flag('typed-math', `The student hears "${clip(heard)}", because this math is typed as plain text and its powers or roots are lost.`, { part: typed.from[0], found: typed.text });
+    flag('typed-math', `The student hears "${clip(heard)}", because this math is typed as plain text and ${/\|/.test(typed.text) ? 'its bars are silent' : /√/.test(typed.text) ? 'nobody hears where the root ends' : 'its powers or roots are lost'}.`, { part: typed.from[0], found: typed.text });
   }
   return out;
 }

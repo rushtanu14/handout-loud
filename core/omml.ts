@@ -22,6 +22,7 @@ export const flat = (n: MaybeNode): Element[] =>
   });
 
 const FUNCTION = /^(?:(?:arc)?(?:sin|cos|tan|cot|sec|csc)h?|log|ln|lim|max|min|exp|det|gcd|lcm|mod)$/;
+const SHORT_WORD = /^(?:opp|adj|hyp|run|avg|sum|net)$/;
 const LINK_WORD = /^(?:or|and|if|for|then)$/;
 const OPERATOR: Record<string, string> = { '-': '−', "'": '′' };
 const ACCENT = new Map(Object.entries({ '\u0302': '^', '\u0303': '~', '\u0304': '¯', '\u0305': '¯', '\u0306': '˘', '\u0307': '˙', '\u0308': '¨', '\u030C': 'ˇ', '\u20D6': '←', '\u20D7': '→', '\u20E1': '↔' }));
@@ -45,7 +46,7 @@ function tokens(run: MathRun, skip: string) {
     else if (number) out.push(`<mn${v}>${number}</mn>`);
     else if (letters && LINK_WORD.test(letters)) out.push(`<mtext> ${letters} </mtext>`);
     // shortcut: 4+ letters in a row are read as a word (rate), 2-3 as a product (lwh); add a per-equation toggle if teachers disagree
-    else if (letters && !/\p{M}/u.test(letters) && (run.plain || FUNCTION.test(letters) || letters.length > 3)) out.push(`<mi${v}>${letters}</mi>`);
+    else if (letters && !/\p{M}/u.test(letters) && (run.plain || FUNCTION.test(letters) || SHORT_WORD.test(letters) || letters.length > 3)) out.push(`<mi${v}>${letters}</mi>`);
     else if (letters) for (const [, base, mark] of letters.matchAll(/(\p{L}|^\p{M})(\p{M}?)/gu)) out.push(mark ? accent(`<mi${v}>${base}</mi>`, mark) : `<mi${v}>${base}</mi>`);
     else if (SUPER[all] && out.length) out.push(`<msup>${out.pop()}<mn>${SUPER[all]}</mn></msup>`);
     else if (!/[\u200B\u2060\uFEFF]/.test(all)) out.push(`<mo>${esc(OPERATOR[all] ?? all)}</mo>`);

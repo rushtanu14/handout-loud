@@ -47,7 +47,7 @@ const BODY = [
   p(run('x = ________ or x = ________')),
   p(`${run('Find the value of ')}${FRACTION}${run(' when x = 3. Show your work.')}`, item()),
   p(run('Part B: Reading a graph', BOLD)),
-  p(image(1, 'Picture 1', 4, 3)),
+  p(image(1, 'Picture 1', 4, 3), '<w:jc w:val="right"/>'),
   p(run('Use the red line in the graph on the right to find the speed of the cart.'), item()),
   p(run('Speed: ') + run('\t\t', '<w:u w:val="single"/>') + run(' m/s')),
   p(run('This formula will help:')),
