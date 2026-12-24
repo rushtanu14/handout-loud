@@ -1,13 +1,13 @@
 import { WarningIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { PageLink } from "@/components/site";
-import { look, openFile, openSample, useDesk } from "@/lib/desk";
+import { look, MOST, openFile, openSample, SAMPLE, useDesk } from "@/lib/desk";
 import { byKeyboard } from "@/lib/motion";
 
 /** Where a worksheet goes in. A file dropped anywhere on the page lands here too, so a near miss still counts. */
 export function Drop() {
-  const { kept, reading, refused } = useDesk();
+  const { open, unkept, kept, reading, refused } = useDesk();
+  const tried = kept.some(({ id, steps, drafts }) => id === SAMPLE && steps.length + drafts.size);
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const reason = useRef<HTMLParagraphElement>(null);
@@ -17,6 +17,7 @@ export function Drop() {
     const listening = new AbortController();
     const on = (type: "dragover" | "dragleave" | "drop", run: (event: DragEvent) => void) =>
       addEventListener(type, run, { signal: listening.signal });
+    addEventListener("focus", look, { signal: listening.signal }); // another tab may have opened or forgotten one
     on("dragover", () => setOver(true));
     on("dragleave", (event) => event.relatedTarget === null && setOver(false));
     on("drop", (event) => {
@@ -52,8 +53,8 @@ export function Drop() {
         <Button disabled={!!reading} focusableWhenDisabled onClick={() => picker.current!.click()}>
           Choose a Word file
         </Button>
-        <Button disabled={!!reading} focusableWhenDisabled onClick={openSample}>
-          Try the sample
+        <Button disabled={!!reading} focusableWhenDisabled className="max-w-full whitespace-normal" onClick={openSample}>
+          Try the sample{tried && " from the start"}
         </Button>
       </div>
       {refused && (
@@ -62,12 +63,10 @@ export function Drop() {
           {refused}
         </p>
       )}
-      {kept && !reading && (
-        <p className="mt-3">
-          <PageLink to="/worksheet" className="font-semibold underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
-            Go back to {kept}
-          </PageLink>
-          . Opening another file forgets it and its fixes.
+      {unkept && open && <p className="mt-3 text-lg">This browser is not keeping {open.name}. Opening another worksheet loses it and its fixes.</p>}
+      {kept.length >= MOST && (
+        <p className="mt-3 text-lg">
+          This browser keeps {MOST} worksheets. Opening another one forgets the oldest, {kept.at(-1)!.name}, and its fixes.
         </p>
       )}
     </div>

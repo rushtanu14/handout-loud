@@ -17,6 +17,7 @@ student can complete.
 ## What it does
 
 - Everything happens on one screen, in the browser. No account and no upload. There is a sample worksheet to try.
+- The browser keeps up to 20 worksheets with their fixes. The start page lists them, and each can be forgotten.
 - The page as it looks on one side, the words that are heard on the other, with a play button for each line, one for all
   of it, and a switch between before and after. Only voices that are on the device.
 - Checks that give a reason and a fix in place: silent blanks, pictures with no description, math typed as text, pictures
@@ -32,7 +33,7 @@ student can complete.
 - PDFs, scans and photos. ReadableSTEM does these.
 - Descriptions or equations written by a language model.
 - Saving back into Word. A11yra does this.
-- Accounts, share links and stored worksheets.
+- Accounts, share links, and worksheets stored anywhere but in the teacher's own browser.
 - Separate previews for JAWS, VoiceOver and ChromeVox.
 - A score, a badge or the word "compliant".
 - Chemistry, charts, SmartArt and languages other than English. The app says so instead of guessing.

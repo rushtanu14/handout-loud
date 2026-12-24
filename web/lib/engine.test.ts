@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { DOMParser } from "@xmldom/xmldom";
+import { problems } from "../../core/listen.ts";
+import { image, makeDocx, p, run } from "../../core/sample.ts";
+import type { Kept, Step } from "./desk.ts";
+
+Object.assign(globalThis, { DOMParser });
+const { earlier, linesOf, readDocx, ready, refit, UPDATED, withSteps } = await import("./engine.ts");
+await ready;
+
+const PICTURE = p(image(1, "Picture 1", 4, 3));
+const docx = (...lines: string[]) => makeDocx(lines.map((line) => (line === PICTURE ? line : p(run(line)))).join(""));
+
+/** A kept worksheet in which these lines were left as they are, and something was typed at `typed` and not used. */
+function kept(id: string, lines: string[], done: number[] = [], typed: number[] = []): Kept {
+  const bytes = docx(...lines);
+  const worksheet = readDocx(bytes);
+  const steps = done.map((i) => ({ path: [i] as [number], fix: null, problem: problems(worksheet.blocks[i])[0] }));
+  return { id, name: "Homework.docx", at: 1, lines: linesOf(worksheet), steps, drafts: new Map(typed.map((i) => [`${i} needs-colour  red line`, { text: `Typed at ${lines[i]}` }])), bytes };
+}
+const open = (lines: string[], ...others: Kept[]) => earlier(readDocx(docx(...lines)), others);
+
+const CELLS = ["Use the red line.", PICTURE, "Name three parts of a cell.", "Look at the graph on the right."];
+const RIVERS = ["Use the blue line.", "Where does the Danube end?", "Look at the map on the left."];
+
+test("a file that was open before gets its place and its fixes back, at the lines where they are now", () => {
+  const before = kept("cells", CELLS, [0, 3], [0]);
+  assert.deepEqual(open(CELLS, before), { id: "cells", steps: before.steps, drafts: before.drafts, note: "You had this file open before. Everything you did is put back." });
+  const longer = open(["New first line.", ...CELLS], before)!;
+  assert.deepEqual([longer.id, longer.steps.map(({ path }) => path), [...longer.drafts]], ["cells", [[1], [4]], [["1 needs-colour  red line", { text: "Typed at Use the red line." }]]]);
+  assert.deepEqual(open(CELLS, kept("cells", CELLS)), { id: "cells", steps: [], drafts: new Map(), note: "" });
+  assert.equal(open(CELLS), undefined);
+});
+
+test("a file never takes the place of one whose work would be lost by that", () => {
+  const before = kept("cells", CELLS, [0, 3]);
+  const corrected = open(CELLS.with(3, "Look at the graph below."), before)!;
+  assert.deepEqual([corrected.id, corrected.steps.length], ["", 1]);
+  assert.equal(corrected.note, "You had a file with this name open before. 1 of the 2 things you did are put back. The other lines have changed. The earlier file is still on the start page, as you left it.");
+  assert.equal(open(CELLS.with(0, "Use the steep line."), kept("cells", CELLS, [], [0]))!.id, ""); // words that were typed and not used yet count too
+  // Another worksheet that only has the same name, also when nothing was done to the first one.
+  for (const other of [before, kept("cells", CELLS)]) assert.deepEqual(open(RIVERS, other), { id: "", steps: [], drafts: new Map(), note: "You had a file with this name open before. The earlier file is still on the start page, as you left it." });
+  const shared = open(["Use the red line.", ...RIVERS], kept("cells", CELLS, [0]))!;
+  assert.deepEqual([shared.id, shared.steps.length], ["", 1]);
+  // One that this browser does not keep has no place, and is not on the start page.
+  assert.equal(open(CELLS.with(3, "Look at the graph below."), { ...before, id: "" })!.note, "You had a file with this name open before. 1 of the 2 things you did are put back. The other lines have changed.");
+});
+
+test("of several files with one name, the one with the same lines counts", () => {
+  const [cells, longer, rivers] = [kept("cells", CELLS, [0]), kept("longer", [...CELLS, "One more line."], [3]), kept("rivers", RIVERS, [2])];
+  for (const others of [[cells, longer, rivers], [rivers, longer, cells]]) {
+    assert.equal(open(CELLS, ...others)!.id, "cells");
+    assert.equal(open([...CELLS, "One more line."], ...others)!.id, "longer");
+    assert.equal(open(RIVERS, ...others)!.id, "rivers");
+  }
+  const broken = { ...kept("broken", CELLS), bytes: new Uint8Array([1, 2, 3]) }; // one that a later version cannot read any more
+  assert.equal(open(CELLS, broken), undefined);
+  assert.equal(open(CELLS, broken, cells)!.id, "cells");
+});
+
+test("after an update that reads some lines in another way, only what was done there is gone, and no fix lands on a wrong line", () => {
+  const before = kept("cells", CELLS, [0, 3], [0]);
+  const sizes = before.lines.split(" ");
+  const after = (...lines: string[]) => refit(readDocx(before.bytes), { ...before, lines: lines.join(" ") });
+  const { steps, drafts } = before;
+  assert.deepEqual(after(...sizes), { steps, drafts, note: undefined });
+  assert.deepEqual(after(...sizes.with(3, "7")), { steps: [steps[0]], drafts, note: UPDATED });
+  assert.deepEqual(after(...sizes.with(0, "7")), { steps: [steps[1]], drafts: new Map(), note: UPDATED });
+  // Lines may have moved when there are more or fewer of them, or when most look different.
+  for (const lines of [sizes.slice(1), [...sizes, "7"], [sizes[0], "7", "7", "7"]]) assert.deepEqual(after(...lines), { steps: [], drafts: new Map(), note: UPDATED });
+  const wrong: Step[] = [{ path: [0], fix: { kind: "describe", part: 4, text: "There is no picture here." } }];
+  assert.throws(() => withSteps(readDocx(before.bytes), wrong));
+  assert.deepEqual(refit(readDocx(before.bytes), { ...before, steps: wrong }), { steps: [], drafts: new Map(), note: UPDATED });
+
+  // The same file from the disk gets its place, with what is left. A corrected one leaves the earlier one as it was.
+  const read = { ...before, lines: sizes.with(3, "7").join(" ") };
+  assert.deepEqual(open(CELLS, read), { id: "cells", steps: [steps[0]], drafts, note: UPDATED });
+  assert.match(open(CELLS.with(0, "Use the steep line."), read)!.note, /^You had a file with this name open before\. The earlier file is still on the start page/);
+});
