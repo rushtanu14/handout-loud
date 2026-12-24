@@ -20,8 +20,8 @@ student can complete.
 - The page as it looks on one side, the words that are heard on the other, with a play button for each line, one for all
   of it, and a switch between before and after. Only voices that are on the device.
 - Checks that give a reason and a fix in place: silent blanks, pictures with no description, math typed as text, pictures
-  that are really equations, bold text posing as a heading, directions that rely on colour or position, tables without a
-  row that names the columns.
+  that are really equations, bold text posing as a heading, directions that rely on colour, position or how words look, tables
+  without a row that names the columns.
 - Word's own equations are read from the file. Anything unsure is shown, never hidden. The teacher types every
   replacement. The app suggests an equation for typed math, and never makes up a description.
 - One file for the student: real headings, math a screen reader can say, a named box for every answer, and a button that
@@ -42,7 +42,7 @@ student can complete.
 - That it sounds exactly like a screen reader. The words come close to NVDA at its default settings, and no real screen
   reader has been run against it.
 - That it helps blind students. Nobody blind has tried it yet. That is the first thing to do next.
-- That it finds every direction that relies on colour or position. It finds some.
+- That it finds every direction that only works by eye. It finds some.
 - That it works with Google Docs files. Nobody has tested one.
 - That it is the first of its kind. The README links five others.
 
@@ -84,7 +84,8 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   student.ts    the script and the styles of that file
   sample.ts     builds the sample worksheet as a real .docx
 web/      React, Tailwind, shadcn/ui on Base UI, Motion, Phosphor icons
-server/   a small Hono server: the built page, strict headers, /health. It stores nothing.
+server/   a small Hono server: the built page, strict headers, /health. It stores nothing. The rules in policy.ts are also
+          written into the page when it is built.
 video/    the demo film, made from the real app
 public/sample.docx   the sample, written by `node core/sample.ts`
 ```

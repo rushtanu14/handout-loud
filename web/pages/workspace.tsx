@@ -6,7 +6,7 @@ import { applyFix, blockAt } from "../../core/fix.ts";
 import { review, say, sayBox } from "../../core/listen.ts";
 import { opening, toPage } from "../../core/page.ts";
 import { withoutSpace } from "../../core/questions.ts";
-import { clip, flatText } from "../../core/text.ts";
+import { clip, flatText, textBlocks } from "../../core/text.ts";
 import type { Block, Fix, Problem, TextBlock } from "../../core/types.ts";
 import { Drop } from "@/components/drop";
 import { FixForm, SPOT } from "@/components/fix";
@@ -132,7 +132,7 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
   const gaps = lines.flat().filter((piece) => piece.kind === "gap");
   // What the student page does by itself, so nothing is asked about it.
   const names = original.blocks.some(({ problems }) => problems.some(({ code }) => code === "blank"));
-  const adds = worksheet.blocks.some((block) => block.kind !== "table" && block.answer);
+  const adds = [...textBlocks(worksheet.blocks)].some(({ block }) => block.answer);
   const noSpace = withoutSpace(sheet.blocks);
   const readingLine = reading?.startsWith("line ") ? Number(reading.slice(5)) : undefined;
   // An open spot is where the teacher is working, until they scroll well away from it.

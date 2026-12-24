@@ -39,7 +39,8 @@ While you change the code, use `npm run dev`. It refreshes the page when you sav
 
 **For free, as plain files.** The page needs no server of its own. Run `npm run build` and put `dist` on any static host,
 with `/worksheet` answered by `index.html` and the headers from [vercel.json](vercel.json). That file does both on Vercel. The
-headers matter: they are what stops a page from sending a worksheet anywhere. A test keeps them the same as the server's.
+headers are what stops a page from sending a worksheet anywhere. The built page carries the same rules, so they also hold on a
+host that sends no headers. A test keeps all three the same.
 
 **With the small server.** Any host that runs Node 24 will do: run the three commands above. Or use the container:
 
@@ -52,12 +53,14 @@ The server sends the built page with strict headers and answers `/health`. It ke
 
 ## How the preview works
 
-1. The browser opens the Word file and reads its text, lists, tables, pictures and equations. Word's own equations are turned into MathML. Parts it knows it cannot read are listed for the teacher.
+1. The browser opens the Word file and reads its text, lists, tables, pictures and equations. Word's own equations are turned into MathML. What Word hides, and words typed in white, stay off the student page, because they may be the answers. The teacher sees a list of those, and of every part that could not be read.
 2. Each line becomes words close to the ones NVDA passes to the voice at its default settings. Equations are put into words by speech-rule-engine.
 3. The browser reads the words with a voice that is stored on the device. Online voices are never used, because they would send the worksheet to someone else's server.
 4. Each fix changes the worksheet in memory, and the finished page is written from that. The Word file is never changed.
 
 The browser keeps the worksheet you opened last, with its fixes. They are still there after a refresh, and the start page offers the way back. Opening another file replaces them, and "Forget this worksheet" removes them.
+
+The student page keeps typed answers in the student's browser only until they are saved into the file to hand in. Answers that were never saved stay there, so on a shared computer the page asks the student to press "Clear my answers". Pictures go out without the details a camera stores, such as the place where a photo was taken.
 
 ### How close is it?
 
@@ -76,7 +79,7 @@ Other screen readers, settings and voices will say some things differently. Befo
 - It does not read PDFs, scans, photos, chemistry, charts, SmartArt or languages other than English.
 - It does not describe pictures for you. It asks, and you type. Where math is typed as plain text it suggests an equation, and you check it.
 - It finds the questions by rules of thumb and misses some. In the After view you can give a line an answer box yourself.
-- It flags some directions that rely on colour or position, not all of them.
+- It flags some directions that only work by eye, such as "the red line", "the graph on the right" or "the underlined word". It misses others.
 - It does not change your Word file or save one.
 - It has been tested in Chrome on a Mac. It has not been tested in Safari or Firefox, on a real phone, or with files from Google Docs.
 

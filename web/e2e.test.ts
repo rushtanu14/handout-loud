@@ -280,6 +280,7 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
           await button(page, spot).click();
           await page.locator("ol form [data-leave]").waitFor();
           await check(page, spot);
+          if (spot.startsWith("Picture")) assert.equal(await page.locator("ol form img").evaluate((picture) => getComputedStyle(picture).backgroundColor), "rgb(255, 255, 255)"); // black lines on a see-through background
         }
         await button(page, "After").click();
         await check(page, "after fixing");

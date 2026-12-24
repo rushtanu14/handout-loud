@@ -295,7 +295,7 @@ function Picture({ block, part }: { block: Block; part: number }) {
       src={picture.src}
       alt="The picture from the worksheet"
       style={high ? { height: `${high}in`, aspectRatio: `${wide} / ${high}` } : undefined} // its place is kept while it loads, so the buttons stay in view
-      className="max-h-[clamp(8rem,100vh-36rem,14rem)] min-h-20 max-w-full justify-self-start rounded-paper bg-white object-contain forced-color-adjust-none shadow-paper dark:brightness-[0.82]"
+      className="max-h-[clamp(8rem,100vh-36rem,14rem)] min-h-20 max-w-full justify-self-start rounded-paper bg-[#fff] object-contain forced-color-adjust-none shadow-paper dark:brightness-[0.82]"
     />
   );
 }
