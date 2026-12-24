@@ -141,10 +141,21 @@ export function namedBy(table: TableBlock, row: number, cell: number, names = ta
   return at < 0 || column >= columnOf(table, names, at + 1) ? undefined : at;
 }
 
-/** A cell a student is meant to fill in: nothing in it, not the leftover of a joined cell, not the corner between the names of the rows and the columns. */
+/** What lettered lines leave empty: the cell after c) in two columns, and those under "1. What is iron?" or a "1." alone when b) and c) have a row each. */
+function isByLetters({ rows }: TableBlock, row: number, column: number): boolean {
+  if (rows[row]?.[column]?.length !== 0) return false;
+  const sign = (r: number, c: number) => isSign(rows[r]?.[c] ?? []);
+  const goesOn = isLetter(rows[row - 1]?.[column]?.[0]) || sign(row - 1, column - 1);
+  if (goesOn && !sign(row, column - 1) && rows[row].slice(0, column).some(([b]) => isLetter(b))) return true;
+  const letter = (r: number) => { const next = rows[r]?.slice(column + 1).find(([first]) => isLetter(first)); return next ? label(next[0] as TextBlock) : ''; };
+  let r = row;
+  while (!rows[r]?.[column]?.length && letter(r) && (letter(r - 1) ? letter(r - 1) < letter(r) : sign(r - 1, column))) r--;
+  return r < row && (asksSomething(rows[r][column]) || sign(r, column - 1));
+}
+/** A cell a student is meant to fill in: nothing in it, not the leftover of a joined cell or of lettered lines, not the corner between the names of the rows and the columns. */
 export function isEmptyCell(table: TableBlock, row: number, column: number): boolean {
   const corner = column === 0 && row <= (table.names ?? 0) && table.rows.length > 1 && table.rows[row].some((cell) => cell.length) && !(table.rows[row].some(isProblem) && table.rows.every(([first]) => !first?.length));
-  return table.rows[row][column].length === 0 && table.spans?.[row][column][1] !== 0 && !corner;
+  return table.rows[row][column].length === 0 && table.spans?.[row][column][1] !== 0 && !corner && !isByLetters(table, row, column);
 }
 
 // ---- lines a), b), c) under a question: choices with one answer, or parts to answer one by one?
@@ -174,15 +185,30 @@ const MOST = 12;
 interface Run { question: number; from: number; to: number; lines: TextBlock[]; count: number; are: Letters; sure: boolean }
 
 const isLetter = (b: Block | undefined): b is TextBlock => numbered(b) && lettered(b as TextBlock);
+/** The lines in a row of a table. "a." in a cell of its own is one line with the words in the next cell, and a box for that line belongs to those words. */
+function linesIn(row: Block[][]): Block[] {
+  const wordsAfter = (c: number) => (isSign(row[c] ?? []) && row[c + 1]?.length === 1 && row[c + 1][0].kind !== 'table' && !numbered(row[c + 1][0]) ? (row[c + 1][0] as TextBlock) : undefined);
+  return row.flatMap((cell, c) => {
+    if (wordsAfter(c - 1)) return [];
+    const next = wordsAfter(c);
+    if (!next) return cell;
+    const [sign] = cell as TextBlock[];
+    const line: TextBlock = { ...next, kind: 'paragraph', list: sign.list, parts: [...sign.parts, { type: 'text', text: ' ' }, ...next.parts] };
+    joinedFrom.set(line, next);
+    return [line];
+  });
+}
+const joinedFrom = new WeakMap<Block, TextBlock>();
 /** Lines a), b), c) that a table only sets out side by side. */
 function lettersIn(b: Block | undefined): TextBlock[] {
   if (b?.kind !== 'table' || !isLetter(b.rows[0]?.[0]?.[0]) || hasBlank(b)) return [];
-  const lines = b.rows.flat(2);
+  const lines = b.rows.flatMap(linesIn);
   return lines.length > 1 && lines.every(isLetter) && lines.every(bare) ? lines : [];
 }
 /** Something to look at or to read between a question and its choices. */
 const isFigure = (b: Block | undefined) => !!b && (b.kind === 'picture' || b.kind === 'equation' || b.kind === 'table') && !hasBlank(b) && !lettersIn(b).length;
 const isNote = (b: Block | undefined): b is TextBlock => b?.kind === 'paragraph' && !numbered(b) && !hasBlank(b) && (NOTE.test(words(b)) || HOUSEKEEPING.test(words(b)));
+const asksSomething = (cell: Block[]) => cell.some((b) => numbered(b) || (b.kind !== 'table' && asks(words(b)) && !isNote(b)));
 const isReading = (b: Block | undefined) => b?.kind === 'paragraph' && !numbered(b) && !hasBlank(b) && (isNote(b) || (!sectionTitle(b) && /[.!]["”’)]*$/.test(words(b)) && !asks(words(b))));
 
 /** The lettered lines that line `i` stands with, their question, and what they are to it. Not `sure` means the teacher has to say. */
@@ -259,7 +285,7 @@ export function unclearLetters(blocks: Block[], i: number): Problem['letters'] {
   const { lines } = run;
   if (run.are === 'parts' && !asks(words(blocks[i] as TextBlock)) && !lines.some((b) => b.answer)) return;
   const first = label(lines[0]);
-  const last = run.count > lines.length ? String.fromCharCode(first.charCodeAt(0) + run.count - 1) : label(lines.at(-1)!);
+  const last = run.count > lines.length ? String.fromCharCode(first.charCodeAt(0) + run.count - 1) : lines.map(label).toSorted().at(-1)!; // c) may stand next to a)
   const sign = /^\(?\p{L}\)/u.test(lines[0].list?.text ?? words(lines[0])) ? ')' : '';
   return { range: `${first}${sign} ${run.count === 2 ? 'and' : 'to'} ${last}${sign}`, guess: run.are };
 }
@@ -374,31 +400,41 @@ export function questionsIn(table: TableBlock): Map<Block[], Block[]> {
   for (const [r, row] of table.rows.entries()) {
     let [beside, before]: (Block[] | undefined)[] = []; // the question in this row, and the one of the letters just before
     const high = (c: number) => table.spans?.[r][c][1] ?? 1;
-    const matched = withoutMatches(row) !== row && !row.some((_, c) => high(c) > 1); // a cell joined down goes with more than one letter
+    const matched = withoutMatches(row) !== row && !row.some((_, c) => high(c) > 1 || isByLetters(table, r + 1, c)); // a cell with more letters under the first one is no pair
     const places = row.filter((cell) => cell.every(isPlace)).length;
     const over = table.rows[r - 1] ?? [];
     let letters = 0;
     for (const [c, cell] of row.entries()) {
-      const [from, to] = [columnOf(table, r, c), columnOf(table, r, c + 1)];
+      const from = columnOf(table, r, c);
+      const goesOn = (question?: Block[]) => { for (let k = from; k < columnOf(table, r, c + 1); k++) above[k] = question; };
+      if (!cell.length && !isEmptyCell(table, r, c)) continue; // left empty by a joined cell or by letters
       if (cell.every(isPlace)) {
-        // One "Answer: ____" next to a) and b), or under them, is for their question.
-        const question = letters > places || high(c) > 1 ? before : row.length < over.length && over.every((inside) => found.has(inside)) ? above[from] : undefined;
+        const under = beside ? undefined : (row.length < over.length ? over : [over[c]]).map((inside) => found.get(inside)).find(Boolean);
+        let k = r;
+        while (under && found.get(table.rows[k - 1]?.[c]) === under) k--;
+        const choices = () => lettersAt([...under!, ...asTable(table.rows.slice(k, r).map((cells) => cells[c]))], under!.length)?.are === 'choices';
+        // One "Answer: ____" next to a) and b), or under them, is for their question. Under a part it is for that part.
+        const question = letters > places || high(c) > 1 ? before : under && (row.length < over.length || choices()) ? under : undefined;
         if (question) found.set(cell, question);
+        if (beside) goesOn(beside);
         continue;
       }
-      let question: Block[] | undefined = beside ?? above[from] ?? before;
-      if (isLetter(cell[0])) {
+      const sign = isSign(row[c - 1] ?? []) ? found.get(row[c - 1]) : undefined; // the question of an "a)" alone before these words
+      let question: Block[] | undefined = sign ?? beside ?? above[from] ?? before;
+      if (sign) found.set(cell, sign);
+      else if (isLetter(cell[0])) {
         if (!question || matched || !(opened.has(question) || /^a$/i.test(label(cell[0])))) continue;
         found.set(cell, question);
         opened.add(question);
         before = question;
         letters += cell.filter(isLetter).length;
       } else {
-        const asked: boolean = cell.some((b) => numbered(b) || (b.kind !== 'table' && asks(words(b)) && !isNote(b))) || (!!beside && isSign(beside)); // "1." may have a cell of its own
+        const asked: boolean = asksSomething(cell) || (!!beside && isSign(beside)); // "1." may have a cell of its own
         if (!asked && (beside || !cell.some(sectionTitle))) continue; // a picture or "Choose one." between a question and its choices
+        if (beside && isSign(beside) && !numbered(cell[0])) above.forEach((inside, k) => { if (inside === beside) above[k] = cell; }); // what stands under "1." goes on with its words
         beside = question = asked ? cell : undefined;
       }
-      for (let k = from; k < to; k++) above[k] = question;
+      goesOn(question);
     }
   }
   return found;
@@ -410,27 +446,34 @@ function openRows(table: TableBlock, questions: Map<Block[], Block[]>): Block[][
   const heads = headsOf(table);
   const grid = isGrid(table);
   const asking = ([first]: Block[]) => !!first && first.kind !== 'table' && (numbered(first) || (asks(words(first)) && !/^answers?\b/i.test(words(first))));
-  return table.rows.filter((row, r) => {
+  let pairs = false; // words to match, and then maybe "c. a rock" with no word next to it
+  return table.rows.map((row) => {
+    const rest = row.some((cell) => questions.has(cell)) ? row : pairs && row.flat().every(isLetter) ? [] : withoutMatches(row);
+    pairs = rest !== row;
+    return rest;
+  }).filter((_, r) => {
+    const row = table.rows[r];
     const names = r <= (table.names ?? 0) && table.rows.length > 1 && !grid && !asksItself(row) && !row.some((cell) => asked.has(cell));
     const next = table.rows[r + 1];
     const below = isSpace(table, r + 1) && next.length >= row.length && heads[r + 1] === r; // the places under the questions are for them
     return !names && !below && !row.some((cell, c) => isEmptyCell(table, r, c) || (cell.some(hasBlank) && !asking(cell)));
-  }).map((row) => (row.some((cell) => questions.has(cell)) ? row : withoutMatches(row)));
+  });
 }
 
 const ROOM: Block = { kind: 'paragraph', level: 0, list: null, title: false, parts: [{ type: 'blank', n: 0, raw: '____' }] };
 const asTable = (cells: Block[][]): Block[] => (cells.length ? [{ kind: 'table', header: false, merged: false, rows: [cells] }] : []);
 /** The cells of a table where every question needs a box, each as a list of lines. Its letters in other cells come after them as a table, and then a line when it or its letters have a place in the table already. */
 export function listsOf(table: TableBlock): Map<Block[], Block[]> {
-  const questions = new Map(Array.from(questionsIn(table)).filter(([cell]) => !isSign(cell))); // "a)" alone does not tell what its words in the next cell are
+  const questions = questionsIn(table);
   const open = new Set(openRows(table, questions).flat());
   const lists = new Map(Array.from(open).flatMap((cell) => (questions.has(cell) || (questions.size && cell.every(isNote)) ? [] : [[cell, cell]])));
   for (const [question, cells] of Map.groupBy(questions.keys(), (cell) => questions.get(cell)!)) {
     if (!open.has(question) && !cells.some((cell) => open.has(cell))) continue;
     const room = [question, ...cells].every((cell) => open.has(cell)) ? [] : [ROOM];
     const all = [...question, ...asTable(cells.filter((cell) => !cell.every(isPlace))), ...room];
-    // Only the letters with no place next to them need a box, but all of them tell whether they are choices.
-    lists.set(question, lettersAt(all, question.length)?.are === 'choices' ? all : [...question, ...asTable(cells.filter((cell) => open.has(cell))), ...room]);
+    // Only the letters with no place next to them need a box, but all of them tell whether they are choices. A place of the question is not for its parts.
+    const left = cells.filter((cell) => open.has(cell));
+    lists.set(question, lettersAt(all, question.length)?.are === 'choices' ? all : [...question, ...asTable(left), ...(linesIn(left).length > 1 ? [] : room)]);
   }
   return lists;
 }
@@ -462,7 +505,7 @@ function spaces(blocks: Block[], from = 0, to = blocks.length - 1): Map<number, 
   return found;
 }
 
-const mark = (blocks: Block[], from?: number, to?: number) => spaces(blocks, from, to).forEach((lines, i) => { (blocks[i] as TextBlock).answer = lines; });
+const mark = (blocks: Block[], from?: number, to?: number) => spaces(blocks, from, to).forEach((lines, i) => { (joinedFrom.get(blocks[i]) ?? (blocks[i] as TextBlock)).answer = lines; });
 export function markQuestions(blocks: Block[]): void {
   for (const [i, b] of blocks.entries()) if (b.kind === 'table') {
     const run = lettersAt(blocks, i);
@@ -481,7 +524,7 @@ export function withLetters(blocks: Block[], i: number, letters: Letters): Block
   const found = spaces(said, i, run.to);
   return said.map((b, k) => {
     if (k !== i && (k < run.from || k > run.to)) return b;
-    if (b.kind === 'table') return { ...b, rows: b.rows.map((row) => row.map((cell) => cell.map((line) => ({ ...line, answer: letters === 'parts' ? 1 : undefined }) as TextBlock))) };
+    if (b.kind === 'table') return { ...b, rows: b.rows.map((row) => row.map((cell) => (isSign(cell) ? cell : cell.map((line) => ({ ...line, answer: letters === 'parts' ? 1 : undefined }) as TextBlock)))) };
     const { answer, ...rest } = b;
     return found.has(k) ? { ...rest, answer: found.get(k)! } : rest;
   });
@@ -509,7 +552,8 @@ export function withoutSpace(blocks: Block[]): number[] {
     if (b.kind === 'table') {
       const gaps = b.rows.some((row, r) => isSpace(b, r) || row.some((_, c) => isEmptyCell(b, r, c))); // then "1." next to nothing but words is an example
       const lists = listsOf(b);
-      const lacks = (cell: Block[], row: Block[][]) => withoutSpace(lists.get(cell) ?? []).length && !(isSign(cell) && (gaps || row.some(hasBox)));
+      const asked = new Set(questionsIn(b).values()); // the letters of these may stand in another row
+      const lacks = (cell: Block[], row: Block[][]) => withoutSpace(lists.get(cell) ?? []).length && !(isSign(cell) && (gaps || row.some((inside) => hasBox(inside) || asked.has(inside))));
       return lettersAt(blocks, i)?.are !== 'choices' && b.rows.some((row) => !pairInRow(row) && row.some((cell) => lacks(cell, row))) ? [i] : [];
     }
     if (answered.has(b) || (isNote(b) && answered.has(blocks[i - 1] as TextBlock))) return [];
