@@ -47,15 +47,16 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
 
   return (
     <section aria-label="Listen" className="z-10 bg-band text-band-foreground tall:fixed tall:inset-x-0 tall:bottom-0">
-      <div className="mx-auto max-w-[79rem] px-4 pt-4 pb-3 sheet:px-12 sheet:pt-5.5">
-        <div className="flex items-center gap-4 sheet:gap-5.5">
-          <button type="button" aria-label={playing ? "Pause" : `Play from line ${current.line + 1}`} onClick={toggle} className="grid size-12 shrink-0 place-items-center rounded-full bg-band-foreground text-ink transition-[scale] duration-150 ease-out active:scale-[0.95] sheet:size-16">
-            {playing ? <PauseIcon weight="fill" className="size-6" /> : <PlayIcon weight="fill" className="size-6" />}
-          </button>
-          <p ref={words} aria-hidden className="relative max-h-[2lh] min-w-0 flex-1 overflow-hidden text-[1.625rem] leading-[1.25] font-medium sheet:text-[2.625rem] sheet:whitespace-nowrap">
-            <Heard pieces={current.pieces} at={at} />
-          </p>
-        </div>
+      {/* On a wide screen a long line runs off the side of the window, and turns when the voice gets there. */}
+      <div className="page flex items-center gap-4 pt-4 sheet:gap-5.5 sheet:pt-5.5 sheet:pr-0">
+        <button type="button" aria-label={playing ? "Pause" : `Play from line ${current.line + 1}`} onClick={toggle} className="grid size-12 shrink-0 place-items-center rounded-full bg-band-foreground text-ink transition-[scale] duration-150 ease-out active:scale-[0.95] sheet:size-16">
+          {playing ? <PauseIcon weight="fill" className="size-6" /> : <PlayIcon weight="fill" className="size-6" />}
+        </button>
+        <p ref={words} aria-hidden className="relative max-h-[2lh] min-w-0 flex-1 overflow-hidden text-[1.625rem] leading-[1.4] font-medium sheet:text-[2.625rem] sheet:leading-[4rem] sheet:whitespace-nowrap">
+          <Heard pieces={current.pieces} at={at} />
+        </p>
+      </div>
+      <div className="page pb-3">
         <Track stops={stops} i={i} moveTo={moveTo} />
         <div className="flex items-center justify-between gap-4 text-band-muted sheet:text-[1.0625rem]">
           {/* It can come up in the middle of the work, so it stands where the teacher looks. */}
@@ -65,11 +66,11 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
             </p>
           ) : (
             <p>
-              Line {current.line + 1} of {blocks.length}. {spots.length === 1 ? "1 spot" : `${spots.length || "No"} spots`} a blind student would miss.
-              {voice === "none" && " This browser has no English voice of its own, so the words show without sound."}
+              Line {current.line + 1} of {blocks.length}. {spots.length === 1 ? "1 spot" : `${spots.length || "No"} spots`} left.
+              {voice === "none" ? " This browser has no English voice of its own, so the words show without sound." : keys && " Space plays, the arrow keys change the line."}
             </p>
           )}
-          <Select aria-label="Speed" defaultValue={rate} onChange={(event) => setRate(Number(event.target.value))} className="border-transparent bg-transparent text-band-foreground [&>option]:text-ink">
+          <Select aria-label="Speed" defaultValue={rate} onChange={(event) => setRate(Number(event.target.value))} className="field-sizing-content border-transparent bg-transparent text-band-foreground [&>option]:text-ink">
             {[0.75, 1, 1.5, 2].map((speed) => (
               <option key={speed} value={speed}>
                 {speed}x
@@ -121,13 +122,19 @@ function Track({ stops, i, moveTo }: { stops: Stop[]; i: number; moveTo: (i: num
 }
 
 const Bar = memo(function Bar({ pieces, read }: Pick<Stop, "pieces"> & { read: boolean }) {
-  // Yellow keeps 3 pixels as long as there is room, so it can still be seen in a packet of thirty pages.
-  const parts = pieces.map(({ text, spot, box }) => (spot && !box ? { missing: true, long: Math.max(text.length, 6), least: 3 } : { missing: false, long: text.length, least: 0 }));
-  const sum = (of: "long" | "least") => parts.reduce((sum, part) => sum + part[of], 0);
+  // What is said runs on to the next yellow part. Yellow keeps 3 pixels as long as there is room, so it can still be seen in a packet of thirty pages.
+  const parts: { missing: boolean; long: number }[] = [];
+  for (const { text, spot, box } of pieces) {
+    const missing = !!spot && !box;
+    const last = parts.at(-1);
+    if (last && !last.missing && !missing) last.long += text.length;
+    else parts.push({ missing, long: missing ? Math.max(text.length, 6) : text.length });
+  }
+  const long = parts.reduce((sum, part) => sum + part.long, 0);
   return (
-    <span className={`flex items-center gap-px ${read ? "text-band-foreground" : "text-to-come"}`} style={{ flex: `${sum("long")} 1 ${sum("least")}px` }}>
-      {parts.map(({ missing, long, least }, i) => (
-        <span key={i} className={missing ? "domes h-3.5" : "h-1.5 bg-current"} style={{ flex: `${long} 1 ${least}px` }} />
+    <span className={`flex items-center gap-px ${read ? "text-band-foreground" : "text-to-come"}`} style={{ flex: `${long} 1 ${3 * parts.filter(({ missing }) => missing).length}px` }}>
+      {parts.map(({ missing, long }, i) => (
+        <span key={i} className={missing ? "domes h-3.5" : "h-1.5 bg-current"} style={{ flex: `${long} 1 ${missing ? 3 : 0}px` }} />
       ))}
     </span>
   );

@@ -83,7 +83,7 @@ function Work(open: Open) {
           {open.name}
         </h1>
         <PageLink to="/" className="inline-flex min-h-11 shrink-0 items-center underline underline-offset-4">
-          {open.id === SAMPLE ? "Open your own Word file" : "Open another file"}
+          {!wide ? "Open a file" : open.id === SAMPLE ? "Open your own Word file" : "Open another file"}
         </PageLink>
       </SiteHeader>
       <Band bench={bench} keys={onDrawing && !finishing} />
@@ -100,17 +100,18 @@ function Work(open: Open) {
           // The column stands beside the sheet where there is room. On a narrower screen it stands above, and the work on a line lies over the sheet.
           <div className="grid grid-cols-[760px] gap-x-9 gap-y-6 min-[1200px]:grid-cols-[760px_minmax(0,1fr)]">
             <div className="grid content-start gap-4 min-[1200px]:sticky min-[1200px]:top-6 min-[1200px]:order-1 min-[1200px]:self-start">
+              {/* The picture can be seen on the sheet itself, so its form needs no second one. */}
+              <div className="over-sheet empty:hidden min-[1200px]:[&_img]:hidden">
+                <LineWork bench={bench} line={opened ? (opened.path[0] ?? -1) : (done?.line ?? current.line)} onFinish={finish} />
+              </div>
               <div className={opened ? "min-[1200px]:hidden" : ""}>
                 <Summary bench={bench} onFinish={finish} />
-              </div>
-              <div className="over-sheet empty:hidden">
-                <LineWork bench={bench} line={opened ? (opened.path[0] ?? -1) : (done?.line ?? current.line)} onFinish={finish} />
               </div>
             </div>
             <Sheet bench={bench} onFail={() => setFailed(true)} />
           </div>
         ) : (
-          <div className="grid max-w-[760px] gap-6 max-sm:-mx-2">
+          <div className="grid max-w-[760px] gap-6">
             {failed && wide && <p className="text-lg font-semibold">The page could not be drawn. Every line that could be read is still in the list.</p>}
             <Summary bench={bench} onFinish={finish} />
             <Lines bench={bench} onFinish={finish} />

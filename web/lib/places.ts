@@ -13,7 +13,7 @@ export interface Rect {
 export interface Strip {
   /**
    * `over`: nothing is said for what stands there, and it is covered. `beside`: nothing stands there, so the strip is next to
-   * the words. `foot`: something is said that does not help, so only the foot of the words is covered. `picture`: covered whole.
+   * the words. `foot`: something is said that does not help, so the words stay and stand on domes. `picture`: covered whole.
    * `box`: nothing is missing any more, and the student types there.
    */
   look: "over" | "beside" | "foot" | "picture" | "box";
@@ -22,7 +22,7 @@ export interface Strip {
 
 const STRIP = 18;
 const SHORT = 36; // a strip that stands beside the words, not on them
-const HALF = 9;
+const ROOM = 3; // a box is a little higher than the strip it takes the place of
 
 /** One rectangle for each row of words. The browser gives one for each piece of them. */
 function rowsOf(what: Range | Element): DOMRect[] {
@@ -83,9 +83,9 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
   function stripFor({ path, problem, part, nth, letters, said }: Spot, given: boolean): Strip {
     const beside = (rect: Rect): Strip => ({ look: given ? "box" : "beside", rects: [rect] });
     const over = (rows: DOMRect[]): Strip => {
-      if (!given) return { look: said ? "foot" : "over", rects: rows.map(({ left, bottom, width }) => (said ? at(left, bottom - 4, width, HALF) : at(left, bottom - STRIP - 2, width, STRIP + 2))) };
+      if (!given) return { look: said ? "foot" : "over", rects: rows.map(({ left, top, bottom, width, height }) => (said ? at(left, top, width, height + 5) : at(left, bottom - STRIP - 2, width, STRIP + 2))) };
       const [left, top, right, bottom] = [Math.min(...rows.map((row) => row.left)), Math.min(...rows.map((row) => row.bottom)), Math.max(...rows.map((row) => row.right)), Math.max(...rows.map((row) => row.bottom))];
-      return { look: "box", rects: [at(left, top - STRIP - 3, right - left, bottom - top + STRIP + 6)] };
+      return { look: "box", rects: [at(left, top - STRIP - ROOM, right - left, bottom - top + STRIP + 2 * ROOM)] };
     };
     if (!path.length) {
       const words = problem!.found!.replace(/\s/g, "");
@@ -93,9 +93,9 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
       return rows.length ? over(rows) : beside(at(zero.left - SHORT / 2, zero.top + STRIP, SHORT, STRIP));
     }
     const cell = cells.get(path.join())?.getBoundingClientRect();
-    if (cell) return given ? { look: "box", rects: [at(cell.left + 3, cell.top + 3, cell.width - 6, cell.height - 6)] } : { look: "foot", rects: [at(cell.left + 2, cell.bottom - HALF - 2, cell.width - 4, HALF)] };
+    if (cell) return { look: given ? "box" : "foot", rects: [at(cell.left + ROOM, cell.top + ROOM, cell.width - 2 * ROOM, cell.height - 2 * ROOM)] };
     const line = lines.get(path.join());
-    if (!line) return beside(margin(path.join(), cells.get([...path, 0, 0].join())!.closest("table")!));
+    if (!line) return beside(margin(path.join(), cells.get([...path, 0, 0].join())!.closest("tr")!)); // the row that would name the columns
     if (letters) return over(lettersOf(line, letters));
     if (part !== undefined) {
       const thing = line.things.get(part)!;
@@ -108,7 +108,7 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
     const last = line.elements.at(-1)!;
     const { right, bottom } = rowsOf(last).at(-1) ?? last.getBoundingClientRect();
     const left = Math.min(right + 6, zero.right - 12);
-    return beside(at(left, bottom - STRIP - 1, given ? Math.min(Math.max(zero.right - 20 - left, SHORT), 4 * SHORT) : SHORT, STRIP));
+    return beside(given ? at(left, bottom - STRIP - 1 - ROOM, Math.min(Math.max(zero.right - 20 - left, SHORT), 4 * SHORT), STRIP + 2 * ROOM) : at(left, bottom - STRIP - 1, SHORT, STRIP));
   }
 
   /** Where a line stands, for the bar beside the one that is read. It starts where its words start. */

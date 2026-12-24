@@ -89,9 +89,9 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
         aria-label={nameOf(spot)}
         aria-expanded={spot.key === opened?.key}
         className={cn("strip domes", look, motion === "rise" && "rise")}
-        style={{ ...style, "--rows": rowsIn(look, rects[0].height), "--wait": `${500 + Math.min(40 * nth++, 1500)}ms` } as CSSProperties}
+        style={{ ...style, "--rows": rowsIn(look, rects[0]), "--wait": `${500 + Math.min(40 * nth++, 1500)}ms` } as CSSProperties}
       >
-        {look === "picture" && <span className="word">{spot.said.trim()}</span>}
+        {look === "picture" && <span className="word">{/^[^,]*/.exec(spot.said.trim())}</span>}
         {more.map((style, i) => (
           <span key={i} className={cn("strip domes", look)} style={style} />
         ))}
@@ -121,13 +121,14 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
           );
         })}
       </ol>
-      {motion === "sink" && gone.flatMap(({ look, rects }, i) => rects.map((rect, k) => <span key={`${i} ${k}`} aria-hidden className={cn("strip domes sink", look)} style={{ ...boxStyle(rect), "--rows": rowsIn(look, rect.height) } as CSSProperties} />))}
+      {motion === "sink" && gone.flatMap(({ look, rects }, i) => rects.map((rect, k) => <span key={`${i} ${k}`} aria-hidden className={cn("strip domes sink", look)} style={{ ...boxStyle(rect), "--rows": rowsIn(look, rect) } as CSSProperties} />))}
     </div>
   );
 }
 
 const boxStyle = ({ left, top, width, height }: Rect, from: Pick<Rect, "left" | "top"> = { left: 0, top: 0 }): CSSProperties => ({ left: left - from.left, top: top - from.top, width, height });
-const rowsIn = (look: Strip["look"], height: number) => (look === "picture" ? 2 * Math.max(1, Math.round(height / 52)) : look === "foot" ? 1 : 2);
+/** A picture gets as many rows of domes as it is high. */
+const rowsIn = (look: Strip["look"], { height }: Rect) => (look === "picture" ? 2 * Math.max(1, Math.round(height / 55)) : 2);
 
 /** Takes a page away, with the pictures that were made for it. */
 function discard(page: Element) {
