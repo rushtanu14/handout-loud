@@ -61,6 +61,7 @@ export const SCRIPT = `(() => {
     changed = false;
     say('Your answers are in a file called ' + file + '. Look in your downloads, then hand in that file. This browser no longer keeps them.');
   });
+  document.getElementById('print').addEventListener('click', () => print());
   document.getElementById('clear').addEventListener('click', () => {
     if (!confirm('Clear every answer on this page?')) return;
     boxes.forEach((b) => { b.value = ''; });
@@ -136,5 +137,5 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 `;
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
-export const SCRIPT_HASH = 'VjFGuboHen8V0zWoQLGWwKxNzPF2b41yOYQxezXwfwY=';
+export const SCRIPT_HASH = 'ACHqmt5JPaRApqtLkaOl1Su3KUIRIjGb/AtpwYKw5Ug=';
 export const STYLE_HASH = 'CGX6s2FBNSBPY6CiBwexicI91OfSJAbaFUVRgW8CEac=';

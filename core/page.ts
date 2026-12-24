@@ -144,7 +144,7 @@ export function toPage(worksheet: Worksheet, file: string): string {
 <main>
 ${content.replace(/^(?:<h1>.*?<\/h1>)?/s, (title) => `${title}\n<p id="note">Answers cannot be saved in this view. Download this file, then open it in a web browser.</p>\n`)}
 <section id="hand-in" aria-label="Save your work">
-<div id="buttons" hidden><button type="button" id="save">Save my answers</button><button type="button" id="clear">Clear my answers</button></div>
+<div id="buttons" hidden><button type="button" id="save">Save my answers</button><button type="button" id="print">Print or save as PDF</button><button type="button" id="clear">Clear my answers</button></div>
 <p id="status" role="status"></p>
 </section>
 </main>

@@ -195,6 +195,9 @@ test('a long answer shows in full on the screen and on paper, also in a table wi
   await page.emulateMedia({ media: null });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.evaluate(() => addEventListener('beforeprint', () => { document.title = JSON.stringify([...document.querySelectorAll('ins')].map((words) => words.textContent)); }));
+  await page.evaluate(() => { Object.assign(window, { print: () => { document.body.dataset.asked = 'yes'; } }); });
+  await page.getByRole('button', { name: 'Print or save as PDF' }).click();
+  assert.equal(await page.evaluate(() => document.body.dataset.asked), 'yes');
   await page.pdf();
   assert.deepEqual(JSON.parse(await page.title()), written);
   await page.close();
@@ -276,11 +279,11 @@ test('Chrome gives assistive technology the labels, headings, column names and m
   assert.deepEqual(['MathMLMath', 'MathMLFraction', 'MathMLSquareRoot'].map((role) => named(role).length), [3, 3, 1]);
   const stops: (string | null)[] = [];
   await page.locator('h1').click();
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 12; i++) {
     await page.keyboard.press('Tab');
     stops.push(await page.evaluate(() => document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.textContent));
   }
-  assert.deepEqual(stops, [...boxes, 'Table 1', ...cells, 'Save my answers', 'Clear my answers']);
+  assert.deepEqual(stops, [...boxes, 'Table 1', ...cells, 'Save my answers', 'Print or save as PDF', 'Clear my answers']);
   await page.close();
 });
 
