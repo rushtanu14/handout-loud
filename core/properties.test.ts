@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { strFromU8, unzipSync } from 'fflate';
-import { boxesOf } from './boxes.ts';
+import { type Box, boxesOf } from './boxes.ts';
 import { applyFix, blockAt } from './fix.ts';
+import { groupsOf } from './groups.ts';
 import { hear, problems, review, say, sayBox, sayMath, startSpeech } from './listen.ts';
+import { marksOf } from './marks.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
 import { inside, readDocx, type Trace } from './read-docx.ts';
@@ -50,6 +52,7 @@ function sheet(seed: number) {
       () => (blanks++, `${run('_'.repeat(3 + below(50)))}${run(' then ')}`),
       () => (blanks++, `${run('__', '<w:b/>')}${run('___')}${run(' then ')}`),
       () => (blanks++, `${run('\t\t', '<w:u w:val="single"/>')}${run(' then ')}`),
+      () => `${run(pick(['x', '3x', 'x + 1', '(a - b)', 'v_', 'C', '40', 'cm']))}${run(pick(['2', 'n', '-1', '0', 'th', 'x+1']), '<w:vertAlign w:val="superscript"/>')}${run(pick([' + 1 = 5 ', ' or ', '. ', ' - 4y', ')']))}`,
       math,
       () => image(1 + below(2), pick(HOSTILE), 1 + below(5), 0.5 + below(3), random() < 0.5 ? pick(HOSTILE) : ''),
       () => `<w:hyperlink r:id="${pick(['good', 'bad'])}">${run(words())}</w:hyperlink>`,
@@ -68,8 +71,8 @@ function sheet(seed: number) {
     cells.forEach((row, r) => row.forEach((content, c) => { if (!content && !(corner && r + c === 0)) emptyCells++; }));
     return `<w:tbl>${cells.map((row, r) => `<w:tr>${r === 0 && random() < 0.4 ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${row.map((content) => `<w:tc>${content || p('')}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
   };
-  const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : paragraph());
-  const body = some(7, () => block(2));
+  const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : random() < 0.2 ? p(run(`${pick(['Part', 'Part', 'Part', 'Name:', 'Answer', 'Why'])} ${random() < 0.5 ? mark() : ''}`, '<w:b/>')) : paragraph());
+  const body = (random() < 0.5 ? p(run(mark()), style('Heading1')) : '') + some(7, () => block(2));
   const bytes = makeDocx(body, [['good', 'hyperlink', 'https://example.org/?a=1&b="2"', 'External'], ['bad', 'hyperlink', 'javascript:alert(1)', 'External']]);
   const trace = {} as Trace;
   return { bytes, trace, worksheet: readDocx(bytes, DOMParser, trace), marks, blanks, mathBlanks, emptyCells, random, below, pick };
@@ -126,10 +129,12 @@ test(`${RUNS} random worksheets: one box for each blank, open question and empty
   each(({ worksheet, blanks, mathBlanks, emptyCells }) => {
     const answers = Array.from(textBlocks(worksheet.blocks)).filter(({ block }) => block.answer).length;
     const page = toPage(worksheet, 'Test.docx');
-    const boxes = page.slice(page.indexOf('<main>'), page.indexOf('<script>')).match(/<(?:input|textarea)[ >]/g) ?? [];
-    const own = /<label>Name <input/.test(page) ? 1 : 0;
+    const boxes = page.slice(page.indexOf('<main>'), page.indexOf('<section')).match(/<(?:input|textarea)[ >]/g) ?? [];
+    const own = /<label class="with-box">Name <input/.test(page) ? 1 : 0;
     assert.equal(boxes.length, blanks + mathBlanks + emptyCells + answers + own);
-    assert.equal(page.match(/ data-name>/g)?.length, 1);
+    assert.equal(page.match(/ id="name"/g)?.length, 1);
+    const ids = Array.from(page.matchAll(/ id="([^"]*)"/g), ([, id]) => id);
+    assert.equal(new Set(ids).size, ids.length, 'every box is kept under a mark of its own');
   });
 });
 
@@ -171,10 +176,28 @@ test(`${RUNS} random worksheets: a sign nobody hears belongs to one spot, and wi
   });
 });
 
+test(`${RUNS} random worksheets: one press leaves nothing of what it puts right, and all the rest is with the teacher`, () => {
+  const seen = new Map<string, number>();
+  each(({ bytes, worksheet }) => {
+    const boxes = boxesOf(worksheet.blocks);
+    const { sure, yours } = groupsOf(worksheet, boxes);
+    const open = (w: Worksheet) => review(w).blocks.flatMap(({ problems }) => problems.map(({ code }) => code)).filter((code) => code !== 'blank').toSorted();
+    const spots = sure.flatMap((group) => (seen.set(group.kind, (seen.get(group.kind) ?? 0) + group.spots.length), group.spots));
+    assert.equal(spots.filter(({ fix }) => !fix).length, Array.from(boxes.values()).flat().length);
+    const fixes = spots.filter(({ fix }) => fix);
+    assert.deepEqual([...fixes, ...yours].map(({ problem }) => problem!.code).toSorted(), open(worksheet));
+    // Each one lands where it belongs, also when a line has several, and nothing new turns up.
+    assert.deepEqual(open(fixes.reduce((now, { path, fix }) => applyFix(now, path, fix!), worksheet)), yours.map(({ problem }) => problem.code).toSorted());
+    for (const { was, now } of sure) assert.ok(was !== now && now, was);
+    assert.deepEqual(writeDocx(bytes, fixes.map(({ path, fix }) => ({ path, fix: fix! })), DOMParser).left, []);
+  });
+  assert.ok(['boxes', 'math', 'heading'].every((kind) => seen.get(kind)! > 20), JSON.stringify([...seen]));
+});
+
 // Reads the page strictly: anything that looks like a tag has to be one the page is allowed to write.
 const ALLOWED = new Map(Object.entries({
-  h1: '', h2: '', h3: '', p: 'id role', label: '', strong: '', u: '', s: '', sup: '', sub: '', em: '', br: '', a: 'href', img: 'src alt width', span: 'class aria-hidden', mark: 'class', input: 'type autocomplete aria-label data-name', textarea: 'rows autocomplete aria-label data-name', ul: '', ol: 'type', li: 'value class',
-  div: 'class role aria-label tabindex id hidden', table: '', thead: '', tbody: '', tr: '', th: 'scope colspan rowspan', td: 'colspan rowspan', section: 'id aria-label', button: 'type id', main: '',
+  h1: '', h2: '', h3: '', p: 'id role', label: 'for class', strong: '', u: '', s: '', sup: '', sub: '', em: '', br: '', a: 'href', img: 'src alt width', span: 'class aria-hidden', mark: 'class', input: 'type id data-q data-asks autocomplete aria-label', textarea: 'rows id data-q data-asks autocomplete aria-label readonly aria-describedby', ul: '', ol: 'type', li: 'value class',
+  div: 'class role aria-label tabindex id hidden', dialog: 'id aria-labelledby', table: '', thead: '', tbody: '', tr: '', th: 'scope colspan rowspan', td: 'colspan rowspan', section: 'id aria-label hidden', button: 'type id', main: '',
   math: 'xmlns display', mrow: '', mi: 'mathvariant', mn: 'mathvariant', mo: '', mtext: '', mfrac: 'linethickness', msqrt: '', mroot: '', msup: '', msub: '', msubsup: '', munder: '', mover: 'accent', munderover: '', mtable: '', mtr: '', mtd: '',
 }).map(([name, attributes]) => [name, new Set(attributes.split(' '))]));
 test(`${RUNS} random worksheets: hostile text, descriptions, names and links stay text`, () => {
@@ -235,6 +258,34 @@ test(`${RUNS} random worksheets: one fix changes one block and nothing else, and
   });
 });
 
+test(`${RUNS} random worksheets: when one line changes, an answer comes back to its own box or to none`, () => {
+  /** The mark of every box, and where the box stands: in which block or cell, and as which one there. */
+  const placesIn = ({ blocks }: Worksheet) => {
+    const boxes = boxesOf(blocks);
+    const places = new Map<Box, string>();
+    const put = (keys: object[], place: string) => keys.flatMap((key) => boxes.get(key) ?? []).forEach((box, k) => places.set(box, `${place} box ${k}`));
+    const visit = (blocks: Block[], base: Path) => blocks.forEach((b, i) => {
+      if (b.kind !== 'table') return put([...b.parts, b], `${[...base, i]}`);
+      b.rows.forEach((row, r) => row.forEach((cell, c) => { put([cell], `${[...base, i, r, c]}`); visit(cell, [...base, i, r, c]); }));
+    });
+    visit(blocks, []);
+    const marks = marksOf(blocks, boxes);
+    assert.equal(places.size, marks.size);
+    return new Map(Array.from(places, ([box, place]) => [marks.get(box)!.mark, place]));
+  };
+  let back = 0;
+  let boxes = 0;
+  each(({ worksheet, below, pick }) => {
+    const was = placesIn(worksheet);
+    const { path, fix } = anyFix(worksheet, { below, pick });
+    for (const [mark, place] of placesIn(applyFix(worksheet, path, fix))) {
+      boxes++;
+      if (was.has(mark)) back++, assert.equal(place, was.get(mark), JSON.stringify(fix));
+    }
+  });
+  assert.ok(back > boxes / 2, `${back} of ${boxes} come back`);
+});
+
 test(`${RUNS} random equations: every one passes the page's gate unchanged and has words`, () => {
   each(({ worksheet }) => {
     for (const { block } of textBlocks(worksheet.blocks)) for (const q of block.parts) if (q.type === 'math') {
@@ -261,6 +312,8 @@ test(`${RUNS} random worksheets: a copy of the Word file with the fixes in it re
     assert.deepEqual(said(again), said(after(steps)));
 
     const [was, now] = [bytes, copy.bytes].map((file) => unzipSync(file));
+    const { lines, right, parts, same } = copy.proof;
+    assert.deepEqual([right, parts - same], [lines, Object.keys(now).filter((name) => Buffer.compare(now[name], was[name])).length]);
     // What cannot be read in an equation leaves the file only with that equation.
     const missing = worksheet.lost.filter((words) => !again.lost.includes(words));
     assert.ok(again.lost.length + missing.length === worksheet.lost.length && missing.length <= steps.filter(({ fix }) => fix.kind === 'equation').length);

@@ -8,7 +8,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         /* Ink, for the next step only. */
-        primary: "border-transparent bg-foreground text-background hover:bg-press",
+        primary: "border-transparent bg-foreground text-background [--halo:light-dark(#1b1a16,#fff)] [--ring:light-dark(#fff,#1b1a16)] hover:bg-press",
         secondary: "border-foreground hover:bg-muted",
         link: "border-transparent underline underline-offset-4 hover:decoration-2",
       },

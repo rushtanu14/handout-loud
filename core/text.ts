@@ -10,9 +10,9 @@ export type Look = Omit<TextPart, 'type' | 'text'>;
 /** Words next to each other that look the same are one part. */
 export const sameLook = (a: Look, b: Look) => (['bold', 'italic', 'struck', 'script', 'line', 'href', 'colour', 'mark'] as const).every((key) => (a[key] || 0) === (b[key] || 0));
 
-// Three or more underscores, or a lone pair (so __init__ is left alone), or a dotted line.
+// Three or more underscores, or a lone pair (so __init__ is left alone), or a dotted line, which has more dots than any pause.
 // Dashes only after words, because a row of them alone divides the page. "- - - ->" is an arrow.
-const LINE = String.raw`_{3,}|_(?:[ \u00a0]_){2,}(?!_)|(?<![\p{L}\p{N}_])__(?![\p{L}\p{N}_])|…{3,}|[.…]{6,}|(?<=[\p{L}\p{N}:=).,?][ \u00a0]*)[-–—](?:[ \u00a0]?[-–—]){3,}(?![ \u00a0]*[-–—>→▶])`;
+const LINE = String.raw`_{3,}|_(?:[ \u00a0]_){2,}(?!_)|(?<![\p{L}\p{N}_])__(?![\p{L}\p{N}_])|…{3,}|[.…](?:[ \u00a0]?[.…]){5,}|(?<=[\p{L}\p{N}:=).,?][ \u00a0]*)[-–—](?:[ \u00a0]?[-–—]){3,}(?![ \u00a0]*[-–—>→▶])`;
 // A square to write in or tick, drawn or typed as [  ].
 const SQUARE = String.raw`[□▢⬜⬚☐]|\[[ \u00a0]+\]|\([ \u00a0]{2,}\)`;
 const BLANK = new RegExp(`${LINE}|${SQUARE}`, 'gu');
@@ -82,7 +82,7 @@ export function clipAround(text: string, at: number): string {
   return `${from ? '... ' : ''}${clip(words.slice(from).join(' '))}`;
 }
 
-const ENGLISH = /^(?:a|i|an|as|at|be|by|do|go|he|if|in|is|it|me|my|no|of|on|or|so|to|up|us|we|am)$/i;
+export const ENGLISH = /^(?:a|i|an|as|at|be|by|do|go|he|if|in|is|it|me|my|no|of|on|or|so|to|up|us|we|am)$/i;
 const LETTER_RUNS = /\p{L}+/gu;
 const mathy = (word: string) =>
   word !== '|' && /^[\p{L}\d.,+\-−–*×·⋅÷/=<>≤≥≠±^()[\]{}√°π²³|]+$/u.test(word) && (word.match(LETTER_RUNS) ?? []).every((run) => run.length <= 2 || /^(?:sqrt|sin|cos|tan|log)$/.test(run));
@@ -96,9 +96,17 @@ export interface TypedMath {
   to: [part: number, offset: number];
 }
 
+/** Whether every bracket in it has its other half. */
+function closes(text: string): boolean {
+  let open = 0;
+  for (const sign of text) if (sign === '(') open++; else if (sign === ')' && --open < 0) return false;
+  return !open;
+}
+
 /** All math typed as plain text in a line, from left to right. "a) x^2 b) x^3" are two pieces. */
 export function typedMath(parts: Part[]): TypedMath[] {
   const text = flatText(parts);
+  const math = parts.map((p) => (p.type !== 'text' ? '\uFFFC' : p.script ? p.text.replace(/\p{L}/gu, (letter) => '0'.repeat(letter.length)) : p.text)).join(''); // a raised letter makes no word with the letter before it
   const hits = [...Array.from(text.matchAll(/(?:sqrt|√)\s?\(/g), (m) => m.index), ...lostSigns(text).flatMap(({ from, words }) => (words.length ? [] : [from]))];
   for (const [k, p] of parts.entries()) {
     const raised = p.type === 'text' && p.script === 'sup' && !/^\s*(?:st|nd|rd|th|er|re|e|\d*[+−-])?\s*$/.test(p.text);
@@ -106,7 +114,7 @@ export function typedMath(parts: Part[]): TypedMath[] {
   }
   if (!hits.length) return [];
 
-  const words = Array.from(text.matchAll(/[^\s\uFFFC]+/g), (m) => ({ word: m[0], start: m.index, end: m.index + m[0].length }));
+  const words = Array.from(math.matchAll(/[^\s\uFFFC]+/g), (m) => ({ word: m[0], start: m.index, end: m.index + m[0].length }));
   /** The "b)" in front of a part of the question, but not the end of "(a + b)". And the 2 of "Step 2 - x^2". */
   const isLabel = (k: number) => {
     const before = text.slice(0, words[k].start);
@@ -119,7 +127,7 @@ export function typedMath(parts: Part[]): TypedMath[] {
     if (!word || between!.includes('\uFFFC') || isLabel(k)) return false;
     // A sign alone stands between two things: "= 6s^2" after "Surface area" starts with 6, and in "x^2 = 4 - see page 5" the dash is no minus.
     if (/^[-–+=<>≤≥≠±×·⋅*÷/]$/.test(word)) return belongs(2 * k - near, k) || (k > near ? /^\s*(?:\uFFFC|$)/.test(text.slice(words[k].end)) : /\uFFFC\s*$/.test(text.slice(0, words[k].start)));
-    return mathy(word.replace(/[;:?!]+$/, '')) && (!ENGLISH.test(word) || /[=+\-−–*×·⋅÷/<>]$/.test(words[near].word));
+    return mathy(word.replace(/[;:?!]+$/, '')) && (!ENGLISH.test(word.replace(/^\(|\)$/g, '')) || /[=+\-−–*×·⋅÷/<>]$/.test(words[near].word));
   };
   const out: TypedMath[] = [];
   let done = -1; // the last word of the piece before
@@ -131,8 +139,15 @@ export function typedMath(parts: Part[]): TypedMath[] {
     while (first - 1 > done && belongs(first - 1, first) && !/[.,;:?!]$/.test(words[first - 1].word)) first--;
     while (!/[.,;:?!]$/.test(words[last].word) && belongs(last + 1, last)) last++;
     done = last;
-    const { start } = words[first];
-    const end = words[last].end - (/(?<![.,;:?!])[.,;:?!]+$/.exec(words[last].word)?.[0].length ?? 0);
+    let { start } = words[first];
+    let end = words[last].end - (/(?<![.,;:?!])[.,;:?!]+$/.exec(words[last].word)?.[0].length ?? 0);
+    // Quotes and brackets around the math are no part of it, as in "Volume (in cm³)".
+    for (let before = ''; before !== text.slice(start, end); ) {
+      before = text.slice(start, end);
+      const [inside, left, right] = [before.slice(1, -1), before.slice(1), before.slice(0, -1)];
+      if (/^["“”]/.test(before) || (before[0] === '(' && (closes(left) || (before.endsWith(')') && closes(inside))))) start++;
+      if (/["“”]$/.test(before) || (before.endsWith(')') && (closes(right) || (before[0] === '(' && closes(inside))))) end--;
+    }
     const [endPart, endOffset] = placeOf(parts, end - 1);
     out.push({ text: text.slice(start, end), start, end, from: placeOf(parts, start), to: [endPart, endOffset + 1] });
   }

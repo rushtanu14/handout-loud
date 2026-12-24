@@ -8,7 +8,7 @@ export const POLICY = [
   `script-src 'self' 'sha256-${SCRIPT_HASH}'`,
   "style-src 'self' 'unsafe-inline'", // docx-preview and MathLive write their own style elements
   "img-src 'self' data: blob:", // pictures from inside the worksheet
-  "font-src 'self' blob:", // fonts from inside the worksheet
+  "font-src 'self' blob: data:", // fonts from inside the worksheet, and the typeface inside the finished page
   "connect-src 'self'", // the sample worksheet
   "base-uri 'none'",
   "form-action 'none'",

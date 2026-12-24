@@ -53,12 +53,15 @@ function spotsAt(path: Path, thing: Block | [], problems: Problem[], boxes: Boxe
   ];
 }
 
+/** What the voice says for a few plain words. */
+export const sayWords = (text: string) => say({ kind: "paragraph", level: 0, list: null, title: false, parts: [{ type: "text", text }] });
+
 /** Cuts a sound at the letters where a spot starts or ends. `start` is where its part starts. Where the words before that place cannot be told apart, it stays whole. */
 function* cut(sound: Sound, start: number, letters: string, edges: number[]): Generator<Sound> {
   let rest = sound;
   for (const edge of edges.sort((a, b) => a - b)) {
     if (edge <= start + rest.from! || edge >= start + rest.to!) continue;
-    const before = say({ kind: "paragraph", level: 0, list: null, title: false, parts: [{ type: "text", text: letters.slice(start + rest.from!, edge) }] });
+    const before = sayWords(letters.slice(start + rest.from!, edge));
     const lead = rest.text.search(/\S|$/);
     if (!rest.text.startsWith(before, lead)) continue;
     const length = before ? lead + before.length : 0;

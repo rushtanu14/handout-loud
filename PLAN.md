@@ -12,7 +12,7 @@ student can complete.
 1. **A classroom teacher** with a blind or low-vision student this term, a worksheet due tomorrow, ten minutes, a school
    laptop, and no idea what a screen reader sounds like.
 2. **A teacher of students with visual impairments**, who adapts many of these files a week and wants the slow parts done.
-3. **The student**, who opens the finished page with a keyboard and a screen reader, answers, saves and hands it in.
+3. **The student**, who opens the finished page with a keyboard and a screen reader, answers and hands it in.
 
 ## What it does
 
@@ -20,13 +20,15 @@ student can complete.
 - The browser keeps up to 20 worksheets with their fixes. The start page lists them, and each can be forgotten.
 - The page as it looks on one side, the words that are heard on the other, with a play button for each line, one for all
   of it, and a switch between before and after. Only voices that are on the device.
-- Checks that give a reason and a fix in place: silent blanks, pictures with no description, math typed as text, pictures
-  that are really equations, bold text posing as a heading, directions that rely on color, position, how words look or a
-  pen, tables without a row that names the columns, lines a), b), c) that may be choices or parts.
+- Checks that give a reason and a fix in place: silent blanks, signs such as ~ and [ ] that are left out, pictures with no
+  description, math typed as text, pictures that are really equations, bold text posing as a heading, directions that rely
+  on color, position, how words look or a pen, a title where the names of the columns should be, lines a), b), c) that may
+  be choices or parts.
+- One press for what is certain: the answer boxes, typed math whose raised letters are in the file, and headings.
 - Word's own equations are read from the file. Anything unsure is shown, never hidden. The teacher types every
   replacement. The app suggests an equation for typed math, and never makes up a description.
 - One file for the student: real headings, math a screen reader can say, a named box for every answer, and a button that
-  saves the answers. It works offline.
+  gets the answers ready to paste into Classroom or an email. It works offline, and in a preview without downloads.
 - A copy of the Word file with the same fixes in it, for the specialist who works with the file itself. Nothing else in it
   is changed. A line that cannot be fixed safely is left as it was and named.
 
@@ -80,10 +82,14 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   mathml.ts     safeMathml(source): the one gate every equation passes before it is part of a page
   read-docx.ts  readDocx(bytes, DOMParser?) -> Worksheet
   text.ts       finds blanks and typed math in the words of a block
+  signs.ts      which signs of a line are lost on a listener, and what they mean in words
   questions.ts  which lines are open questions, choices or parts, and which question a box belongs to
   boxes.ts      boxesOf(blocks) -> every answer box and its name, the same for the page and the words heard
-  listen.ts     startSpeech(), say(block, { level?, boxes? }) -> words, problems(block), review(worksheet)
+  listen.ts     startSpeech(), hear(block, { level?, boxes? }) -> what is said and what is silent, say(...) -> its words,
+                problems(block), review(worksheet)
   fix.ts        applyFix(worksheet, path, fix) -> a new Worksheet, blockAt(worksheet, path)
+  raised.ts     typed math with raised letters -> an equation, or nothing where it could mean something else
+  groups.ts     groupsOf(worksheet, boxes) -> what one press can fix, and what only the teacher can
   page.ts       toPage(worksheet, fileName) -> one html file for the student
   student.ts    the script and the styles of that file
   write-docx.ts writeDocx(bytes, steps, DOMParser?) -> the same .docx with the fixes in it, and the places it left alone
@@ -94,6 +100,8 @@ web/      React, Tailwind, shadcn/ui on Base UI, Motion, Phosphor icons
 server/   a small Hono server: the built page, strict headers, /health. It stores nothing. The rules in policy.ts are also
           written into the page when it is built.
 video/    the demo film, made from the real app
+proof/    two pages for the real NVDA to read on one of GitHub's Windows machines, and the count of the lines that are the same.
+          It has not run yet.
 public/sample.docx   the sample, written by `node core/sample.ts`
 ```
 
@@ -106,5 +114,6 @@ public/sample.docx   the sample, written by `node core/sample.ts`
 - The whole tool and the student page work with the keyboard alone, and axe finds nothing in either.
 - No request leaves the page after it loads. A test proves it.
 - Fixing a spot changes the words that are heard at once, and undo puts it back.
-- The student page saves its answers into a file that opens again with the answers in it, offline.
+- The student page gives its answers as text, and as a file that opens again with the answers in it, offline. In a
+  corrected worksheet no answer stands under another question.
 - Broken, huge, password-protected, old .doc, .pdf and empty files each get one plain sentence that says what to do.

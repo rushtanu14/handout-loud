@@ -2,9 +2,11 @@
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { boxesOf } from "../../core/boxes.ts";
+import { blockAt } from "../../core/fix.ts";
 import { review, say } from "../../core/listen.ts";
+import { withoutSpace } from "../../core/questions.ts";
 import { clip } from "../../core/text.ts";
-import type { Problem } from "../../core/types.ts";
+import type { Fix, Path, Problem } from "../../core/types.ts";
 import { type Open, setSteps, type Step } from "./desk.ts";
 import { withSteps } from "./engine.ts";
 import { keyOf, listen } from "./heard.ts";
@@ -15,7 +17,7 @@ import { play, stop } from "./voice.ts";
 export type Bench = ReturnType<typeof useBench>;
 
 /** Where a line stands on the screen, whichever way it is shown. */
-const placeOf = (id: string) => document.querySelector<HTMLElement>(`[data-stop="${id}"]`);
+export const placeOf = (id: string) => document.querySelector<HTMLElement>(`[data-stop="${id}"]`);
 
 /** Changes the page around a line, and keeps the line where it is in the window. */
 export function inPlace(id: string, change: () => void) {
@@ -31,15 +33,27 @@ export function room(part: Element) {
   return innerHeight - parseFloat(scrollMarginTop) - parseFloat(scrollMarginBottom);
 }
 
+/** Brings a line into view. */
+export function bringUp(id: string, smooth = false) {
+  const line = placeOf(id);
+  if (!line) return;
+  // In the list, the form of the line has the focus now. In a low window there is no room for both, and then the focus counts.
+  const form = line.closest("li")!.contains(document.activeElement) && document.activeElement;
+  line.scrollIntoView({ block: line.offsetHeight < room(line) ? "nearest" : "start", behavior: smooth && !form && !byKeyboard() ? "smooth" : "instant" });
+  if (form) form.scrollIntoView({ block: "nearest" });
+}
+
 export function useBench(open: Open) {
   const { worksheet, steps, note } = open;
   const sheet = useMemo(() => withSteps(worksheet, steps), [worksheet, steps]);
   const { blocks, file } = useMemo(() => review(sheet), [sheet]);
   const boxes = useMemo(() => boxesOf(sheet.blocks), [sheet]);
   const given = steps.some((step) => step.boxes);
+  /** The questions that no rule found a place to answer for. */
+  const noSpace = useMemo(() => withoutSpace(sheet.blocks), [sheet]);
 
   /** What is read, line by line, everything a blind student would miss in it, and what else there is to know about the file. */
-  const { stops, spots, notes } = useMemo(() => {
+  const { stops, spots, outside, notes } = useMemo(() => {
     const line = (step: Step) => step.path[0] ?? -1;
     const left = new Set(steps.flatMap((step) => (step.problem && !step.fix ? [keyOf(line(step), step.problem)] : [])));
     const open = (i: number, problems: Problem[]) => problems.filter((problem) => problem.code !== "blank" && !left.has(keyOf(i, problem)));
@@ -47,7 +61,7 @@ export function useBench(open: Open) {
     // Headers, footers and notes are on the page and in no line. Hidden and white text is not even on the page.
     const outside = file.filter(({ code }) => code === "outside-page").filter((_, k) => !/text$/.test(sheet.elsewhere[k][0]));
     const notes = file.filter((problem) => !outside.includes(problem));
-    return { stops, notes, spots: [...open(-1, outside).map((problem): Spot => ({ key: keyOf(-1, problem), path: [], problem, said: "" })), ...spotsIn(stops)] };
+    return { stops, outside, notes, spots: [...open(-1, outside).map((problem): Spot => ({ key: keyOf(-1, problem), path: [], problem, said: "" })), ...spotsIn(stops)] };
   }, [sheet, steps]);
 
   /** The line that is read, or that would be read next. */
@@ -72,8 +86,7 @@ export function useBench(open: Open) {
     };
   }, []);
   useEffect(() => {
-    const line = placeOf(at);
-    if (line && !(playing && away.current)) line.scrollIntoView({ block: line.offsetHeight < room(line) ? "nearest" : "start", behavior: byKeyboard() ? "instant" : "smooth" });
+    if (!playing || !away.current) bringUp(at, true);
   }, [at]);
 
   /** Counts the times something started to play, so an older run knows that it is over. */
@@ -91,6 +104,7 @@ export function useBench(open: Open) {
   /** Goes to another line. A voice that is reading goes on from there. */
   function moveTo(i: number) {
     const to = Math.min(Math.max(i, 0), stops.length - 1);
+    setDone(undefined);
     if (playing) return void playFrom(to);
     setAt(stops[to].id);
   }
@@ -129,33 +143,39 @@ export function useBench(open: Open) {
     said.current = "";
   }, [spots]);
 
+  /** What the student has from a fix. */
+  function gain(fix: Fix, path: Path, problem?: Problem): string {
+    if (fix.kind === "decorative") return "A screen reader skips this picture now.";
+    if (fix.kind === "letters") return `The student gets ${fix.are === "choices" ? "one box" : "a box each"} for ${problem!.letters!.range}.`;
+    return `The student now hears: ${clip(say(blockAt(withSteps(sheet, [{ path, fix }]), path)), 25).replace(/([^.])$/, "$1.")}`;
+  }
   /** Does something to the worksheet. What is done with one press is undone with one press. */
   function add(...more: Step[]) {
-    const [{ path, fix, boxes: all }] = more;
-    const line = path[0];
+    const [{ path, fix, problem, boxes: all }] = more;
     stop();
-    said.current = all ? "Every place to answer has its box now." : fix ? `Fixed. The student now hears: ${clip(say(withSteps(sheet, more).blocks[line]), 25).replace(/([^.])$/, "$1.")}` : "Left as it is.";
+    said.current = all ? "Every place to answer has its box now." : fix ? `Fixed. ${gain(fix, path, problem)}` : "Left as it is.";
     inPlace(current.id, () => {
       setSteps([...steps, ...more]);
       setOpenKey(undefined);
       setDone({ line: opened ? (opened.path[0] ?? -1) : current.line, steps: more });
     });
   }
-  /** Takes steps back. A step that a later one on the same line stands on has to stay. */
+  /** Takes steps back, and opens the form of what was done with one of them. A step that a later one on the same line stands on has to stay. */
   function undo(...these: Step[]) {
-    const back = these.filter((step) => !steps.slice(steps.indexOf(step) + 1).some((later) => !these.includes(later) && later.path[0] === step.path[0]));
+    const back = these.filter((step) => !steps.slice(steps.indexOf(step) + 1).some((later) => !these.includes(later) && later.problem && later.path[0] === step.path[0]));
+    const [{ path, problem, boxes: all }] = these;
+    const place = all && [...stops.slice(stops.indexOf(current)), ...stops].flatMap(({ pieces }) => pieces).find(({ box }) => box)?.spot;
     stop();
     said.current = "Undone.";
     inPlace(current.id, () => {
       setSteps(steps.filter((step) => !back.includes(step)));
       setDone(undefined);
-      const [{ path, problem }] = these;
-      setOpenKey(these.length === 1 && problem ? keyOf(path[0] ?? -1, problem) : undefined);
+      setOpenKey(place ? place.key : these.length === 1 && problem ? keyOf(path[0] ?? -1, problem) : undefined);
     });
   }
   /** One answer can go for all the lines that look the same: a worksheet may have twenty questions with a), b), c) under them. */
   const alike = ({ fix, problem }: Step): Step[] =>
     fix?.kind !== "letters" ? [] : spots.flatMap((spot) => (spot.problem?.letters?.guess === problem!.letters!.guess ? [{ path: spot.path, fix, problem: spot.problem }] : []));
 
-  return { open, sheet, blocks, boxes, given, stops, spots, notes, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
+  return { open, sheet, blocks, boxes, given, noSpace, stops, spots, outside, notes, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
 }

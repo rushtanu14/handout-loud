@@ -13,8 +13,8 @@
 @font-face { font-family: Aptos; font-weight: 700; src: local("Aptos Bold"), local("Carlito Bold"), local("Arial Bold"); }
 
 /* Platform concrete, paper, ink, and tactile yellow. Yellow is only in the domes, which mark what a blind student would miss. */
-:root {
-  color-scheme: light dark;
+:root,
+.on-paper {
   --background: #dcdcd8;
   --foreground: #1b1a16;
   --card: #fdfdfb;
@@ -23,7 +23,16 @@
   --destructive: #9b1c10;
   --border: #b4b4ad;
   --press: #3b3932;
-  /* The sheet stays light in the dark, like paper under a lamp, so the colors on it stay true. What lies on it is always ink. */
+}
+/* Paper stays light in the dark, as under a lamp, so the colors on it stay true. What lies on it is always ink. */
+.on-paper {
+  color-scheme: light;
+  background: var(--paper);
+  color: var(--foreground);
+  box-shadow: var(--paper-shadow);
+}
+:root {
+  color-scheme: light dark;
   --paper: #fdfdfb;
   --ink: #1b1a16;
   --paper-shadow: 0 1px 2px #1b1a1626, 0 12px 30px -14px #1b1a164d;
@@ -93,18 +102,7 @@
   }
   @media (min-height: 30rem) {
     #worksheet {
-      --under: 7rem;
-    }
-    #worksheet[data-unkept] {
-      --under: 13rem;
-    }
-  }
-  @media (min-width: 900px) and (min-height: 30rem) {
-    #worksheet {
-      --under: 14rem;
-    }
-    #worksheet[data-unkept] {
-      --under: 16rem;
+      --under: calc(var(--high, 12rem) + 1.5rem); /* web/components/band.tsx measures how high the band is */
     }
   }
   body {
@@ -129,10 +127,10 @@
     background: var(--foreground);
     color: var(--background);
   }
-  /* Ink inside, white outside, so one of the two shows on every surface. */
+  /* Ink inside, white outside, so one of the two shows on every surface. Around a button of ink it is the other way round. */
   :focus-visible {
-    outline: 3px solid #1b1a16;
-    box-shadow: 0 0 0 6px #fff;
+    outline: 3px solid var(--ring, #1b1a16);
+    box-shadow: 0 0 0 6px var(--halo, #fff);
   }
   /* Headings that get the focus from a script are places to read from, not things to press. */
   [tabindex="-1"]:focus-visible {
@@ -156,10 +154,10 @@
     .over-sheet {
       position: fixed;
       right: 1rem;
-      bottom: calc(var(--under) - 2rem);
+      bottom: calc(var(--under) - 0.875rem);
       z-index: 5;
       width: 372px;
-      max-height: calc(100dvh - var(--under));
+      max-height: calc(100dvh - var(--under) - 1rem);
       overflow-y: auto;
       border: 2px solid var(--foreground);
       background: var(--background);
@@ -182,7 +180,7 @@
     margin-inline: 0.25em 0.05em;
     vertical-align: -0.18em;
   }
-  :is(:first-child, :first-child > .spot) > .domes.gap {
+  :is(span:first-child, :first-child > .spot) > .domes.gap {
     margin-inline: 0 0.3em;
   }
   .domes.foot {
@@ -202,9 +200,13 @@
     position: absolute;
     inset: calc((1em - 44px) / 2) -4px; /* room for a finger */
   }
-  .spot[aria-expanded="true"] {
+  .spot > .domes {
+    position: relative;
+    z-index: 1; /* over the room for a finger of the next spot, so a press on these domes opens this one */
+  }
+  .spot[aria-expanded="true"] > .domes {
     outline: 2px solid currentColor;
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
 
   /* On the drawn page everything lies at the place that web/lib/places.ts found for it. */
@@ -225,22 +227,20 @@
   }
   .strip.foot {
     --foot: 9px;
-    mix-blend-mode: multiply; /* so the feet of the letters stay readable */
+    mix-blend-mode: darken; /* so the feet of the letters stay readable */
   }
   .strip.whole {
-    display: grid;
-    align-items: center;
-    justify-content: center;
     container-type: size;
   }
   .strip.whole .word {
+    position: absolute;
+    inset: calc(50% - 100% / var(--rows)) 0; /* two whole rows, so no dome is cut */
     display: grid;
-    align-content: center;
-    height: calc(200% / var(--rows)); /* two whole rows, so no dome is cut */
-    padding: 0 0.6em 0.15em;
+    place-content: center;
+    padding-bottom: 0.15em;
     background: #fdc90a;
     color: var(--ink);
-    font-size: min(1.75rem, 40cqh);
+    font-size: min(1.75rem, 150cqh / var(--rows));
     font-weight: 600;
   }
   @container (max-width: 8rem) {
@@ -254,8 +254,9 @@
     background: none;
     box-shadow: 0 0 0 4px #fdc90a;
   }
-  .strip.whole[aria-expanded="true"] .word {
-    display: none;
+  .strip.whole[aria-expanded="true"] .word,
+  .line:has(.whole[aria-expanded="true"])::before {
+    display: none; /* the frame marks the line well enough */
   }
   .strip[aria-expanded="true"]:not(.whole) {
     outline: 2px solid var(--ink);

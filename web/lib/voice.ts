@@ -26,8 +26,6 @@ const watch = (watcher: () => void) => {
 };
 
 export const useVoiceState = () => useSyncExternalStore(watch, () => state);
-/** The id of the line being read, if any. */
-export const useReadingId = () => useSyncExternalStore(watch, () => reading?.id);
 /** The character the voice has reached in this line, or -1 when it is not being read. */
 export const useReadingAt = (id: string) => useSyncExternalStore(watch, () => (reading?.id === id ? reading.at : -1));
 

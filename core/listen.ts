@@ -4,7 +4,7 @@
 import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
 import { CHOOSE } from './omml.ts';
-import { columnOf, isFrame, isGrid, label, listsOf, namedBy, numberBlanks, unclearLetters } from './questions.ts';
+import { ADVICE, ANSWER, columnOf, FORM_WORDS, isFrame, isGrid, label, listsOf, namedBy, namesColumns, numberBlanks, unclearLetters } from './questions.ts';
 import { inWords } from './signs.ts';
 import { canShow, clip, clipAround, flatText, lostIn, placeOf, startOf, textBlocks, type TypedMath, typedMath, wordsAround } from './text.ts';
 import type { Block, Part, Path, Picture, Problem, ProblemCode, Sound, TableBlock, TextBlock, Worksheet } from './types.ts';
@@ -13,7 +13,7 @@ const DEFAULT = 1; // NVDA punctuation level "some" (its default)
 export const MOST = 2;
 
 // sign: [spoken name, level at which it is spoken]. The signs that school worksheets use (facts checked in NVDA source/locale/en/symbols.dic).
-const SYMBOL: Record<string, [name: string, level: number]> = {
+export const SYMBOL: Record<string, [name: string, level: number]> = {
   '=': ['equals', 1], '+': ['plus', 1], '−': ['minus', 1], '×': ['times', 1], '⋅': ['times', 1], '÷': ['divide by', 1], '*': ['star', 1], '/': ['slash', 1], '%': ['percent', 1], '#': ['number', 1], '&': ['and', 1], '@': ['at', 1], '°': ['degrees', 1], '<': ['less', 1], '>': ['greater', 1], '□': ['white square', 1], '•': ['bullet', 1], '✓': ['check', 1],
   '±': ['plus or minus', 1], '≈': ['almost equal to', 1], '≅': ['approximately equal to', 1], '∼': ['similar to', 1], '∞': ['infinity', 1], '△': ['triangle', 1], '∠': ['angle', 1], '⊥': ['perpendicular to', 1], '∥': ['parallel to', 1], '∪': ['union', 1], '∩': ['intersection', 1], '∈': ['element of', 1], '⊂': ['subset of', 1], '⊆': ['subset of or equal to', 1], '∅': ['empty set', 1], '¬': ['not', 1], '∧': ['and', 1], '∨': ['or', 1], '′': ['prime', 1], '″': ['double prime', 1],
   '←': ['left arrow', 1], '→': ['right arrow', 1], '↑': ['up arrow', 1], '↓': ['down arrow', 1], '¼': ['one quarter', 1], '½': ['one half', 0], '¾': ['three quarters', 1], '⅓': ['one third', 1], '⅔': ['two thirds', 1], '⅛': ['one eighth', 1],
@@ -23,7 +23,7 @@ const SYMBOL: Record<string, [name: string, level: number]> = {
 const SMALL = /[⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉₊₋]/u; // raised and lowered digits that are signs of their own
 // Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
 const PASSED_ON = new Set(['-', '(', ')']);
-const SIGNS = /((?<![\p{L}\p{N}_])[-−](?=[$£€]?\.?\d))|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N}))|./gsu; // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu".
+const SIGNS = /((?<![\p{L}\p{N}_])[-−](?=[$£€]?\.?\d))|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|./gsu; // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
 
 /** What is said for one letter or sign, or for a row of the same one. Nothing when the voice leaves it out. */
 function saySign(match: string, repeated: string | undefined, level: number): string | undefined {
@@ -67,14 +67,14 @@ function wordsFor(mathml: string): string {
 }
 
 const LINE_BREAK = '\uE000'; // a private character no worksheet uses
-/** The pieces of one line with one space between two words and none before a comma, also where one piece ends and the next begins. */
+/** The pieces of one line with one space between two words and none before a comma or a closing bracket, also where one piece ends and the next begins. "3.5 plus .5" keeps its space. */
 function tidy(sounds: Sound[]): Sound[] {
   let [begun, gap] = [false, false];
   return sounds.flatMap((sound) => {
     const text = sound.text.replace(/(\s*)(\S*)/g, (_, space: string, word: string) => {
       gap ||= space !== '';
       if (!word) return '';
-      const before = begun && gap && !/^[.,;:?!\uE000]/.test(word) ? ' ' : '';
+      const before = begun && gap && !/^(?:[,;:?!)\uE000]|\.(?!\d))/.test(word) ? ' ' : '';
       [begun, gap] = [true, false];
       return before + word;
     }).replaceAll(LINE_BREAK, '\n');
@@ -105,7 +105,11 @@ export function hear(block: Block, { level = DEFAULT, boxes }: Hearing = {}): So
   const partOf = (i: Part, part: number): Sound[] => {
     const whole = (text: string): Sound => ({ text, part, ...(!text.trim() && { silent: true }) });
     if (i.type === 'math') return [whole(` ${sayMath(boxes ? numberBlanks(i.mathml) : i.mathml).replace(/ (?=(?:Case|Line) \d+: )/g, LINE_BREAK)} `), ...boxesAt(i, { part })];
-    if (i.type === 'blank') return boxes ? boxesAt(i, { part }) : [whole(sayText(i.raw, level).replace(/[▢⬜⬚☐]/gu, ' '))];
+    if (i.type === 'blank') {
+      if (boxes) return boxesAt(i, { part });
+      const text = sayText(` ${i.raw}`, level).replace(/[▢⬜⬚☐]/gu, ' ');
+      return [whole(/[\p{L}\p{N}]/u.test(text) ? text : ' ')]; // a row of dots or dashes is only a pause
+    }
     if (i.type === 'text') {
       const start = startOf(block.parts, part);
       const isLost = (at: number) => lost.some(({ from, to }) => start + at >= from && start + at < to);
@@ -136,13 +140,13 @@ const hearTable = (table: TableBlock, hearing: Hearing) => tidy(tableLines(table
 
 /** One line for the size of the table, then one for each row: what is said before each cell, and which cell it is. */
 export function tableLines(table: TableBlock, { level = DEFAULT, boxes }: Hearing = {}): { before: string; cell?: Cell }[][] {
-  const { rows, spans, header } = table;
+  const { rows, spans } = table;
   if (boxes && isFrame(table)) return [[{ before: '', cell: [0, 0] }]];
-  // Recent Word lets NVDA use the top row as headers without a mark. A web page does not.
+  // Recent Word lets NVDA use the top row as headers without a mark. A web page has to say so.
   const top = (boxes && table.names) || 0;
   // A column is named by its words only. A table or an answer box in there would say itself again in every row.
   const names = rows[top].map((cell) => cell.map((b) => (b.kind === 'table' ? '' : say(b, { level, boxes: boxes && new Map() }))).join(' '));
-  const named = !boxes || (header && !isGrid(table));
+  const named = !boxes || namesColumns(table);
   const name = (r: number, c: number) => names[(named ? namedBy(table, r, c, top) : undefined) ?? -1] || undefined;
   return [
     [{ before: `table with ${rows.length} rows and ${Math.max(...rows.map((row, r) => columnOf(table, r, row.length)))} columns` }],
@@ -225,8 +229,8 @@ function looksLikeEquation({ alt, name, ole, inches: [wide, high] = [0, 0] }: Pi
 }
 
 interface Around {
-  /** The heading above, for the level to suggest. 0 when the worksheet has no title yet and this could be it. */
-  above?: number;
+  /** The level to suggest for a line that only looks like a heading. */
+  level?: number;
   /** Where the block sits; problems inside table cells carry their own. */
   path?: Path;
   /** Colours the teacher gave to words anywhere in the worksheet. */
@@ -236,16 +240,18 @@ interface Around {
 }
 
 /** What goes wrong in one block. */
-export function problems(block: Block, { above = 1, path = [], hues = [], looks }: Around = {}): Problem[] {
+export function problems(block: Block, { level = 2, path = [], hues = [], looks }: Around = {}): Problem[] {
   const out: Problem[] = [];
   const flag = (code: ProblemCode, why: string, more?: Partial<Problem>) => out.push({ code, why, ...(path.length > 1 && { at: path }), ...more });
   if (block.box) flag('text-box', 'A floating box starts here, so the student may hear it at the wrong moment, after the paragraph it is attached to.');
   if (block.kind === 'table') {
-    const values = (block.names ?? 0) + 1;
-    if (!block.header && block.rows.length > values && !isGrid(block)) flag('table-no-header', `Word names the columns by itself, but on a web page the student hears only "${clip(say(block, { boxes: new Map() }).split('\n')[values + 1])}".`);
-    if (block.merged) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
+    // Word takes the names of the columns from the first row, also when a title stands there.
+    const { names = 0, spans = [] } = block;
+    const title = names && !block.header && block.rows.length > names + 1 && !isGrid(block) && block.rows[0][0].map((b) => say(b)).join(' ');
+    if (title) flag('table-no-header', `The student hears the title "${clip(title)}" as the name of every column, because it stands in the first row.`);
+    if (spans.slice(names).some((row) => row.some(([wide, high]) => wide > 1 || high !== 1))) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
     const lists = listsOf(block);
-    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { above, path: [...path, r, c, k], hues, looks }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
+    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
     return out;
   }
   const { parts } = block;
@@ -261,8 +267,8 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
   const line = text.replaceAll('\uFFFC', '').trim();
   const allBold = !!line && parts.every((i) => i.type === 'image' || (i.type === 'text' && (i.bold || !i.text.trim()))); // a logo may share the line with the title
   const inTable = path.length > 1; // a bold cell is a column name, not a heading
-  if (block.kind === 'paragraph' && !inTable && ((allBold && line.length <= 80 && !/[.,;?!]$/.test(line)) || block.title))
-    flag('fake-heading', 'The student hears this as ordinary text and cannot jump to it, because it only looks like a heading.', { suggest: block.title || !above ? 1 : Math.min(Math.max(2, above), 6) });
+  if (block.kind === 'paragraph' && !inTable && ((allBold && line.length <= 80 && !/[.,;?!]$/.test(line) && ![ANSWER, FORM_WORDS, ADVICE].some((other) => other.test(line))) || block.title))
+    flag('fake-heading', 'The student hears this as ordinary text and cannot jump to it, because it only looks like a heading.', { suggest: block.title ? 1 : level });
   for (const [part, i] of parts.entries()) {
     if (i.type === 'image' && !i.decorative && !i.checked) {
       const own = ownWords(i.alt);
@@ -341,17 +347,22 @@ function lettersProblem(blocks: Block[], i: number, at?: Path): Problem[] {
   return [{ code: 'choices-or-parts', why, letters, ...(at && { at }) }];
 }
 
+/** "Part" for "Part B" and "Part B: Graphs". */
+const partOf = (block: Block) => (block.kind === 'table' ? undefined : /^\s*(\p{L}+) (?:\d+|[A-Z])\s*(?:[:.–-]|$)/u.exec(flatText(block.parts))?.[1]);
+
 /** Every block with its problems, plus anything in the file that the student page leaves out. */
 export function review(worksheet: Worksheet): { blocks: { block: Block; path: Path; problems: Problem[] }[]; file: Problem[] } {
   const parts = Array.from(textBlocks(worksheet.blocks), ({ block }) => block.parts).flat();
   const hues = [...new Set(parts.flatMap((i) => (i.type === 'text' ? [i.colour, i.mark] : [])))].filter((hue) => hue !== undefined);
   const looks = new Set((['line', 'bold', 'italic', 'struck'] as const).filter((look) => parts.some((i) => i.type === 'text' && i[look] && i.text.trim())));
-  // With no title, the first line that looks like a heading is most likely the title.
+  // With no title, the first line that looks like a heading is most likely the title. "Part B" goes on the level of "Part A".
   let above = worksheet.blocks.some((b) => b.kind === 'heading' && b.level <= 1) ? 1 : 0;
+  const levels = new Map(worksheet.blocks.flatMap((b) => (b.kind === 'heading' && partOf(b) ? [[partOf(b), b.level]] : [])));
   const blocks = worksheet.blocks.map((block, i) => {
     if (block.kind === 'heading') above = block.level;
+    const level = Math.min(levels.get(partOf(block)) ?? (above ? Math.max(2, above) : 1), 6);
     // Floating boxes in a row are one question to the teacher, not one for each line in them.
-    const found = problems(block, { above, path: [i], hues, looks }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
+    const found = problems(block, { level, path: [i], hues, looks }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
     return { block, path: [i], problems: [...found, ...lettersProblem(worksheet.blocks, i)] };
   });

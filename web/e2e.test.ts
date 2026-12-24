@@ -1,115 +1,16 @@
-/*
- * Drives the installed Chrome over the built page on the real server. Headless Chrome has no voices of its own, so a
- * stand-in that reports each word takes their place: what is checked is what would be said, not how it sounds.
- */
+// Drives the built page in the installed Chrome: from the start page to the two files, and everything about keeping and forgetting. The sheet itself is in sheet.test.ts.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { after, before, describe, test } from "node:test";
 import { DOMParser } from "@xmldom/xmldom";
 import { strFromU8, unzipSync } from "fflate";
-import { type Browser, type BrowserContextOptions, chromium, type Locator, type Page } from "playwright-core";
-import { build } from "vite";
+import type { Page } from "playwright-core";
 import { readDocx } from "../core/read-docx.ts";
 import { image, makeDocx, p, run as words } from "../core/sample.ts";
+import { base, button, close, finish, hasFocus, left, openFile, openNext, openSample, PICTURE, passesAxe, sheet, skip, start, tabTo, visit } from "./testing.ts";
 
-declare global {
-  interface Window {
-    spoken: string[];
-  }
-}
-
-let browser: Browser | undefined;
-let skip: string | false = false;
-try {
-  browser = await chromium.launch({ channel: "chrome" });
-} catch (problem) {
-  if (!/is not found|doesn't exist/.test(String(problem))) throw problem;
-  skip = "Google Chrome is not installed, so nothing was checked in a browser.";
-}
-
-const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
-const root = new URL("..", import.meta.url).pathname;
-let base = "";
-
-function standInVoice() {
-  let run = 0;
-  window.spoken = [];
-  const synth = Object.assign(new EventTarget(), {
-    getVoices: () => [{ name: "Stand-in", lang: "en-US", localService: true, default: true }],
-    cancel: () => void run++,
-    speak(line: SpeechSynthesisUtterance) {
-      const mine = ++run;
-      window.spoken.push(line.text);
-      const words = [...line.text.matchAll(/\S+/g)];
-      const step = (i: number) => {
-        if (mine !== run) return;
-        if (i === words.length) return line.onend?.({} as SpeechSynthesisEvent);
-        line.onboundary?.({ name: "word", charIndex: words[i].index } as SpeechSynthesisEvent);
-        setTimeout(step, 5, i + 1);
-      };
-      setTimeout(step, 5, 0);
-    },
-  });
-  Object.defineProperty(window, "speechSynthesis", { value: synth });
-  Object.defineProperty(window, "SpeechSynthesisUtterance", {
-    value: class {
-      text: string;
-      constructor(text: string) {
-        this.text = text;
-      }
-    },
-  });
-}
-
-/** Opens a fresh browser profile. Any request to another site, blocked or not, and any error on the page fails the test. */
-async function visit(options: BrowserContextOptions, run: (page: Page) => Promise<void>, prepare: () => void = standInVoice) {
-  const context = await browser!.newContext({ viewport: { width: 1280, height: 800 }, ...options });
-  context.setDefaultTimeout(10_000);
-  const trouble: string[] = [];
-  context.on("request", (request) => {
-    if (!/^(data|blob|about):/.test(request.url()) && !request.url().startsWith(base)) trouble.push(`Asked for ${request.url()}`);
-  });
-  context.on("console", (message) => {
-    if (message.type() === "error") trouble.push(message.text());
-  });
-  context.on("weberror", (error) => trouble.push(String(error.error())));
-  await context.addInitScript(prepare);
-  await run(await context.newPage());
-  await context.close();
-  assert.deepEqual(trouble, []);
-}
-
-const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
-const hasFocus = (target: Locator) => target.and(target.page().locator(":focus-within")).waitFor();
-
-/** Presses Tab until the wanted control has the focus, the way someone without a mouse gets there. */
-async function tabTo(target: Locator, key = "Tab") {
-  for (let i = 0; i < 90; i++) {
-    await target.page().keyboard.press(key);
-    if (await target.evaluate((element) => element === document.activeElement)) return;
-  }
-  assert.fail(`${key} never reached ${target}`);
-}
-
-async function openSample(page: Page) {
-  await page.goto(base);
-  await button(page, "Try the sample").click();
-  await page.locator("ol > li").first().waitFor();
-}
-
-const PICTURE = p(image(1, "Picture 1", 4, 3));
-const sheet = (...lines: string[]) => Buffer.from(makeDocx(lines.map((line) => (line === PICTURE ? line : p(words(line)))).join("")));
 const AREAS = sheet("Areas", ...[1, 2, 3].flatMap((n) => [`${n}. Find the area of square ${n}.`, "a) 12 cm", "b) 14 cm"]), "4. Open the valve.", PICTURE);
-const docx = (name: string, buffer: Buffer) => ({ name, buffer, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
-
-async function openFile(page: Page, name: string, file: Buffer) {
-  await page.goto(base);
-  await page.locator("input[type=file]").setInputFiles(docx(name, file));
-  await page.getByRole("heading", { name }).waitFor();
-}
+const goOn = (page: Page) => button(page, "Back to the worksheet").click();
 
 async function describePicture(page: Page, text: string) {
   await button(page, "Picture with no description").first().click();
@@ -118,6 +19,7 @@ async function describePicture(page: Page, text: string) {
 }
 
 async function openStudentPage(page: Page, press = () => button(page, "See it as the student").click()) {
+  if (!(await button(page, "See it as the student").count())) await finish(page);
   const [student] = await Promise.all([page.context().waitForEvent("page"), press()]);
   await student.waitForLoadState();
   return student;
@@ -149,20 +51,8 @@ async function saved(page: Page) {
 }
 
 describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
-  let server: ReturnType<typeof spawn>;
-
-  before(async () => {
-    await build({ root, logLevel: "error" });
-    server = spawn(process.execPath, ["server/main.ts"], { cwd: root, env: { ...process.env, PORT: "0" }, stdio: ["ignore", "pipe", "inherit"] });
-    const [line] = await once(server.stdout!, "data");
-    base = /http:\S+/.exec(String(line))![0];
-  });
-
-  after(async () => {
-    await browser?.close();
-    server.kill("SIGTERM");
-    assert.deepEqual(await once(server, "exit"), [0, null]); // it closed by itself, it was not cut off
-  });
+  before(start);
+  after(close);
 
   test("from the sample to a finished student page, with the keyboard alone", () =>
     visit({}, async (page) => {
@@ -185,13 +75,16 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await tabTo(button(page, "Try the sample"));
       await keyboard.press("Enter");
       await hasFocus(page.getByRole("heading", { name: "Sample worksheet.docx" }));
-      await tabTo(button(page, /spots? to fix/));
+      await tabTo(button(page, "Fix the first one"));
       await keyboard.press("Enter");
 
       const next = async () => {
-        await hasFocus(button(page, "Next spot")); // on the line that was just fixed, which stays in view
+        await hasFocus(button(page, "Next spot"));
         await keyboard.press("Enter");
       };
+      await hasFocus(button(page, "Put in all 8 boxes"));
+      await keyboard.press("Enter");
+      await next();
       await hasFocus(page.locator("math-field")); // it already holds the math from the file
       const { nodes } = await (await page.context().newCDPSession(page)).send("Accessibility.getFullAXTree");
       const names = nodes.flatMap(({ name, description }) => [name?.value, description?.value]);
@@ -228,32 +121,35 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await empty.waitFor({ state: "detached" });
       assert.equal(await formula.getAttribute("aria-label"), "The equation: v equals d over t"); // what is there now, not what it started with
       await keyboard.press("Enter");
-      await next();
-      await hasFocus(button(page, "Use these column names"));
+      await hasFocus(button(page, "Finish"));
+      await page.locator("p[role=status]", { hasText: /^Fixed\. The student now hears: .+ That was the last one\.$/ }).waitFor();
+      await tabTo(button(page, "Undo the last change to line 13"));
+      await keyboard.press("Enter");
+      await hasFocus(page.locator("math-field"));
+      await left(page, 1).waitFor();
+      await keyboard.type("v=d/t");
       await keyboard.press("Enter");
       await hasFocus(button(page, "Finish"));
-      await page.locator("p[role=status]", { hasText: /^Fixed\. The student now hears: .+ That was the last spot\.$/ }).waitFor();
       await keyboard.press("Enter");
       const ready = page.getByRole("heading", { name: "The student page is ready" });
       await hasFocus(ready);
-
-      await tabTo(button(page, /^Undo the last change/).last(), "Shift+Tab");
+      await tabTo(button(page, "Back to the worksheet"), "Shift+Tab");
       await keyboard.press("Enter");
-      await hasFocus(button(page, "Use these column names"));
-      await button(page, "1 spot to fix").waitFor();
-      await keyboard.press("Enter");
-      await hasFocus(button(page, "Finish"));
+      await hasFocus(button(page, "Finish")); // where the teacher came from
 
       await page.reload();
-      await ready.waitFor();
+      await left(page, 0).waitFor();
       await page.goto(base); // as if the teacher came back tomorrow
       await tabTo(page.getByRole("link", { name: "Go back to Sample worksheet.docx" }));
       await keyboard.press("Enter");
-      await ready.waitFor();
-      await tabTo(button(page, "Get the student page").first());
+      await left(page, 0).waitFor();
+      await tabTo(button(page, "Finish"));
+      await keyboard.press("Enter");
+      await hasFocus(ready);
+      await tabTo(button(page, "Get the student page"));
       const file = await saved(page);
       assert.match(file.name, /^Sample worksheet \d\d-\d\d-\d\d\.html$/); // two downloads never look like the same file
-      await page.getByText(`Saved as ${file.name}.`).last().waitFor();
+      await page.getByText(`Saved as ${file.name}.`).waitFor();
       for (const part of [/<th[ >]/, /alt="Distance in meters against time in seconds\."/, /the steep line in Figure 1/, /<mfrac>/, /aria-label="Question 1, blank 2 of 2/]) assert.match(file.html, part);
       assert.doesNotMatch(file.html, /_{3}|<(script|link|img)[^>]+(src|href)="http/);
 
@@ -264,9 +160,9 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       const stored = () => page.evaluate(() => JSON.stringify(localStorage));
       await student.keyboard.type("two");
       assert.match(await stored(), /two/);
-      await tabTo(button(student, "Save my answers"));
+      await tabTo(button(student, "Save as a file"));
       assert.match((await saved(student)).html, /two/);
-      assert.doesNotMatch(await stored(), /two/); // the file has it now
+      assert.match(await stored(), /two/); // nobody knows whether the file arrived
       await tabTo(student.locator("main input, main textarea").first(), "Shift+Tab");
       await student.keyboard.type("three");
       await student.close();
@@ -287,39 +183,34 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`axe finds nothing wrong in ${colorScheme}`, () =>
       visit({ colorScheme, reducedMotion: "reduce" }, async (page) => {
-        const check = async (at: Page, name: string) => {
-          await at.evaluate(axe);
-          const wrong = await at.evaluate(async () => {
-            const { violations } = await (window as unknown as { axe: typeof import("axe-core") }).axe.run();
-            return violations.flatMap(({ id, nodes }) => nodes.map(({ html }) => `${id}: ${html.slice(0, 160)}`));
-          });
-          assert.deepEqual(wrong, [], name);
-        };
         await page.goto(base);
         await page.getByRole("heading", { name: "What it does not do" }).scrollIntoViewIfNeeded();
         await page.locator("iframe").waitFor();
-        await check(page, "landing");
+        await passesAxe(page, "landing");
         await openSample(page);
-        await check(page, "worksheet");
-        for (const spot of ["Math typed as plain text", "Only looks like a heading", "Picture with no description", "Needs color to follow", "Maybe a picture of an equation", "Table with no column names"]) {
+        await passesAxe(page, "worksheet");
+        for (const spot of ["Math typed as plain text", "Only looks like a heading", "Picture with no description", "Needs color to follow", "Maybe a picture of an equation"]) {
           await button(page, spot).click();
-          await page.locator("ol form [data-leave]").waitFor();
-          await check(page, spot);
-          if (spot.startsWith("Picture")) assert.equal(await page.locator("ol form img").evaluate((picture) => getComputedStyle(picture).backgroundColor), "rgb(255, 255, 255)"); // black lines on a see-through background
+          await page.locator("form [data-leave]").waitFor();
+          await passesAxe(page, spot);
+          if (spot.startsWith("Picture")) assert.equal(await page.locator("form img").evaluate((picture) => getComputedStyle(picture).backgroundColor), "rgb(255, 255, 255)"); // black lines on a see-through background
         }
-        await button(page, "After").click();
-        await check(page, "after fixing");
-        await check(await openStudentPage(page), "student page");
+        await button(page, "Blank, not heard").first().click();
+        await passesAxe(page, "a blank");
+        await button(page, "Put in all 8 boxes").click();
+        await passesAxe(page, "after fixing");
+        await passesAxe(await openStudentPage(page), "student page");
+        await passesAxe(page, "the end");
         await openFile(page, "Rivers.docx", sheet("Use the red line."));
         await page.goto(base);
         await button(page, "Forget Rivers.docx").click();
-        await check(page, "kept worksheets");
+        await passesAxe(page, "kept worksheets");
         await openFile(page, "Areas.docx", AREAS);
         await button(page, "Choices or parts?").first().click();
-        await check(page, "choices or parts");
+        await passesAxe(page, "choices or parts");
         await button(page, "Choices, one box").click();
         await button(page, "Same for the 2 others like it").waitFor();
-        await check(page, "the same answer for others");
+        await passesAxe(page, "the same answer for others");
       }));
   }
 
@@ -345,15 +236,16 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
         await check(page, "landing");
         await openSample(page);
         await check(page, "worksheet");
-        for (const spot of ["Math typed as plain text", "Picture with no description", "Table with no column names"]) {
+        for (const spot of ["Math typed as plain text", "Picture with no description"]) {
           await button(page, spot).click();
-          await page.locator("ol form [data-leave]").waitFor();
+          await page.locator("form [data-leave]").waitFor();
           await check(page, spot);
         }
         await check(await openStudentPage(page), "student page");
         await openFile(page, `${"Homework_week_12_".repeat(6)}.docx`, sheet("Use the red line."));
-        await button(page, "Get the student page").last().click();
-        await page.getByText("Saved as Homework").last().waitFor();
+        await finish(page);
+        await button(page, "Get the student page").click();
+        await page.getByText("Saved as Homework").waitFor();
         await check(page, "saved");
         await page.goto(base);
         await button(page, "Forget Sample worksheet.docx").click();
@@ -376,21 +268,23 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await openFile(page, "History.docx", sheet("Study the map.", PICTURE, "1. Name a river."));
       const history = await openStudentPage(page);
       await history.getByRole("textbox").last().fill("The Danube");
+      await goOn(page);
       await button(page, "Picture with no description").click();
       await page.getByLabel("What does the picture show?").fill("A map of Eur");
       await everything(page);
       await openSample(page);
       await (await openStudentPage(page)).getByRole("textbox").first().fill("Maria Lopez");
-      await button(page, "Table with no column names").click();
+      await goOn(page);
+      await button(page, "Math typed as plain text").click();
       await button(page, "Leave it as it is").click();
       await everything(page);
 
       await page.goto(base);
       await goBack(page, "Biology.docx").click();
-      await page.getByRole("heading", { name: "The student page is ready" }).waitFor();
+      await left(page, 1).waitFor(); // the picture is described, and the answer has no box yet
       await page.goto(base);
       await goBack(page, "History.docx").click();
-      await button(page, "1 spot to fix").click();
+      await button(page, "Picture with no description").click();
       assert.equal(await page.getByLabel("What does the picture show?").inputValue(), "A map of Eur"); // typed, and not used yet
       await page.getByRole("link", { name: "Handout Loud, start page" }).click();
       await page.getByText(/^1 spot done, last open .+ [AP]M$/).first().waitFor();
@@ -405,7 +299,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await page.goForward();
 
       const [tab] = await Promise.all([page.context().waitForEvent("page"), goBack(page, "Biology.docx").click({ modifiers: ["ControlOrMeta"] })]);
-      await tab.getByRole("heading", { name: "The student page is ready" }).waitFor();
+      await tab.getByRole("heading", { name: "Biology.docx" }).waitFor();
       await tab.reload();
       await tab.getByRole("heading", { name: "Biology.docx" }).waitFor();
       await tab.close();
@@ -426,7 +320,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       assert.match(await everything(page), /History.*A map of Eur.*Danube/);
 
       await button(page, "Try the sample from the start").click(); // it has one place, so trying it often never pushes out real work
-      await button(page, "7 spots to fix").waitFor();
+      await left(page, 14).waitFor();
       assert.doesNotMatch(await everything(page), /Maria Lopez/); // the next person finds nothing of the one before
       await page.goto(base);
       assert.deepEqual(await keptNames(page), ["Sample worksheet.docx", "History.docx"]);
@@ -481,16 +375,16 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       };
       await first(); // a file that nothing is known about still comes back
       await goBack(page, "Rivers.docx").click();
-      await button(page, "2 spots to fix").waitFor();
+      await left(page, 2).waitFor();
 
       const lines = readDocx(file, DOMParser).blocks.map((block) => JSON.stringify(block, (key, value) => (key === "src" ? undefined : value)).length);
       await first({ id: `${Date.UTC(2026, 11, 1, 12)} 0.5`, lines: lines.join(" "), steps });
       await page.getByText("1 spot done, last open Dec 1, 2026").waitFor();
       await goBack(page, "Rivers.docx").click();
-      await button(page, "1 spot to fix").waitFor();
-      assert.match(await page.locator("ol > li").last().innerText(), /A river with two bends/);
+      await left(page, 1).waitFor();
+      assert.match((await page.locator("ol > li").last().textContent())!, /A river with two bends/);
       await page.reload();
-      await button(page, "1 spot to fix").waitFor();
+      await left(page, 1).waitFor();
     }));
 
   test("twenty worksheets are kept, and the page says which one goes next", () =>
@@ -502,7 +396,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
         assert.equal(await page.getByText(words).evaluate((line) => line.scrollWidth - line.clientWidth), 0);
       };
       await openFile(page, long, sheet("Use the red line."));
-      await button(page, "1 spot to fix").waitFor();
+      await left(page, 1).waitFor();
       await page.goto(base);
       assert.equal(await page.getByText("This browser keeps 20 worksheets").count(), 0);
       await page.evaluate(async () => {
@@ -532,7 +426,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await button(other, `Forget New ${long}`).click();
       await button(other, "Yes, forget it").click();
       await hasFocus(other.getByText("is forgotten."));
-      await button(page, "1 spot to fix").click();
+      await openNext(page);
       await button(page, "Leave it as it is").click();
       await page.getByRole("alert").waitFor();
       await page.getByRole("link", { name: "Handout Loud, start page" }).click();
@@ -559,17 +453,17 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await describePicture(second, "A map of Europe.");
       await Promise.all([first, second].map(everything));
       await first.reload();
-      await button(first, "1 spot to fix").waitFor();
+      await left(first, 1).waitFor();
       await second.reload();
-      await second.getByRole("heading", { name: "The student page is ready" }).waitFor();
+      await left(second, 0).waitFor();
 
       await second.getByRole("link", { name: "Handout Loud, start page" }).click();
       await goBack(second, "Biology.docx").click();
-      await button(second, "1 spot to fix").click();
+      await openNext(second);
       await second.getByLabel(/^Say it without colou?r/).fill("Use the steep line.");
       await second.keyboard.press("Enter");
-      await second.getByRole("heading", { name: "The student page is ready" }).waitFor();
-      await button(first, "1 spot to fix").click();
+      await left(second, 0).waitFor();
+      await openNext(first);
       await button(first, "Leave it as it is").click();
       const lost = first.getByRole("alert").filter({ hasText: "Another tab opened or forgot this worksheet. Your work here is no longer kept" });
       await lost.waitFor();
@@ -585,11 +479,13 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await hasFocus(first.getByText("Biology.docx is forgotten."));
       assert.deepEqual(await keptNames(first), ["Biology.docx", "History.docx"]);
       await second.reload();
-      await second.getByText("Use the steep line.").last().waitFor();
+      const steep = (page: Page) => page.locator("ol > li", { hasText: "Use the steep line." });
+      await steep(second).waitFor();
 
       // Forgotten in one tab is forgotten, also when another tab has the same worksheet open since.
       await goBack(first, "Biology.docx").click();
-      await first.getByText("Use the steep line.").last().waitFor();
+      await steep(first).waitFor();
+      await finish(second);
       await button(second, "Forget this worksheet").click();
       await button(second, "Yes, forget it").click();
       await second.getByRole("heading", { name: "Hear your Word worksheet" }).waitFor();
@@ -623,11 +519,11 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
 
       // Back in the moment of a change that is not kept, because another tab has that worksheet since. It is only on this screen, so it stays there.
       await page.evaluate(() => history.go(2));
-      await button(page, "1 spot to fix").click();
+      await openNext(page);
       const other = await page.context().newPage();
       await other.goto(base);
       await goBack(other, "Biology.docx").click();
-      await button(other, "1 spot to fix").waitFor();
+      await left(other, 1).waitFor();
       await everything(other);
       await button(page, "Leave it as it is").evaluate((leave: HTMLElement) => {
         leave.click();
@@ -646,9 +542,10 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await button(page, "Next spot").click();
       await page.getByLabel("Say it without pointing at the page").fill("Look at Figure 1.");
       await page.keyboard.press("Enter");
+      await page.locator('[data-stop="2"]').click({ position: { x: 5, y: 5 } }); // the picture, which is described
       await button(page, "Undo the last change to line 2").click();
-      await button(page, "2 spots to fix").waitFor();
-      await page.getByText("Look at Figure 1.").last().waitFor();
+      await left(page, 2).waitFor();
+      await page.locator("ol > li", { hasText: "Look at Figure 1." }).waitFor();
       const field = page.getByLabel("What does the picture show?");
       assert.equal(await field.inputValue(), "A river with two bends."); // to change, not to type again
       await field.fill("A river with three bends.");
@@ -657,18 +554,18 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
 
       await openFile(page, "Rivers.docx", sheet(...file.with(2, "Look at the map on the left."))); // corrected in Word
       await page.getByText("1 of the 2 things you did are put back. The other lines, or the lines around them, have changed. The earlier file is still on the start page, as you left it.").last().waitFor();
-      await button(page, "2 spots to fix").waitFor();
+      await left(page, 2).waitFor();
       await openFile(page, "Lakes.docx", sheet(...file));
-      await button(page, "3 spots to fix").waitFor();
+      await left(page, 3).waitFor();
       await page.reload();
-      await button(page, "3 spots to fix").waitFor();
+      await left(page, 3).waitFor();
 
       await openFile(page, "Rivers.docx", sheet("Use the blue line.", "Name a river.")); // another worksheet with the same name
       await page.getByText("The earlier file is still on the start page, as you left it.").last().waitFor();
-      await button(page, "1 spot to fix").waitFor();
+      await left(page, 2).waitFor();
       await openFile(page, "Rivers.docx", sheet(...file));
       await page.getByText("Everything you did is put back.").last().waitFor();
-      await button(page, "1 spot to fix").waitFor();
+      await left(page, 1).waitFor();
       await page.goto(base);
       await goBack(page, "Lakes.docx").waitFor();
       assert.deepEqual(await keptNames(page), ["Rivers.docx", "Rivers.docx", "Lakes.docx", "Rivers.docx"]);
@@ -680,34 +577,34 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await openFile(page, "Two.docx", Buffer.from(makeDocx(two)));
       await button(page, "Picture with no description").first().click();
       await button(page, "Leave it as it is").click();
+      await openNext(page);
       const field = page.getByLabel("What does the picture show?");
       await hasFocus(field);
       await field.fill("Two lines from zero.");
-      await button(page, "1 spot to fix").click();
+      await page.keyboard.press("Escape");
+      await hasFocus(button(page, "Picture with no description"));
+      await openNext(page);
       assert.equal(await field.inputValue(), "Two lines from zero.");
 
       await page.getByRole("link", { name: "Handout Loud, start page" }).click();
       await page.getByRole("link", { name: "Go back to Two.docx" }).click();
-      await button(page, "1 spot to fix").click();
+      await openNext(page);
       assert.equal(await field.inputValue(), "Two lines from zero.");
       await page.reload();
-      await button(page, "1 spot to fix").click();
+      await openNext(page);
       assert.equal(await field.inputValue(), "Two lines from zero.");
 
-      let files = 0;
-      page.on("download", () => files++);
-      await button(page, "Get the student page").first().click();
-      await page.getByText("What you typed here is not used yet.").last().waitFor();
-      await field.fill("Two lines, both from zero."); // typed after the warning, so it takes a new one
-      await button(page, "Get the student page").first().click();
-      await page.getByText("What you typed here is not used yet.").last().waitFor();
-      assert.equal(files, 0);
+      await finish(page); // the end says so, and leads back to the words
+      await page.getByRole("listitem").filter({ hasText: "What you typed there is not used yet." }).getByRole("button", { name: "Line 1" }).click();
+      assert.equal(await field.inputValue(), "Two lines from zero.");
       await button(page, "Use this description").click();
-      await Promise.all([page.waitForEvent("download"), button(page, "Get the student page").first().click()]);
+      await finish(page);
+      await page.getByRole("heading", { name: "Ready, except for 2 things" }).waitFor(); // the picture that was left as it is, and no box to answer in
+      assert.equal(await page.getByText("What you typed there is not used yet.").count(), 0);
 
       await openFile(page, "Two.docx", Buffer.from(makeDocx(PICTURE + two))); // a picture added above
       await page.getByText("Everything you did is put back.").last().waitFor();
-      await button(page, "1 spot to fix").waitFor();
+      await left(page, 1).waitFor();
     }));
 
   test("the Word file has the fixes in it, and names the line it had to leave alone", () =>
@@ -720,41 +617,47 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
         await page.getByLabel("Say it without pointing at the page").fill(text);
         await button(page, "Use these words").click();
       };
+      await finish(page);
       await word.click();
-      await page.getByText("No Word file was saved, because it would be the same as yours.").last().waitFor();
+      await page.getByText("No Word file was saved, because it would be the same as yours.").waitFor();
+      await goOn(page);
 
       await button(page, "Only looks like a heading").click();
       await button(page, "Make it a level 1 heading").click();
       await describePicture(page, "A river with two bends.");
       await button(page, "Points to a place on the page").first().click();
-      await reword("Use Figure 1: ____.");
+      await reword("Use Figure 1:"); // the blank after these words stays
+      await button(page, "Next spot").click();
+      await button(page, "Put in all 2 boxes").click();
       await button(page, "Next spot").click();
       await hasFocus(page.locator("math-field"));
       await button(page, "Use this equation").click();
       await button(page, "Next spot").click();
       await reword("Look at Figure 1.");
-      await button(page, "Finish").click();
+      await finish(page);
 
       const [download] = await Promise.all([page.waitForEvent("download"), word.click()]);
       assert.equal(download.suggestedFilename(), "Rivers fixed.docx");
-      const left = page.getByText("Saved as Rivers fixed.docx. Look in your downloads. The fix in this line could not be put into it safely: Line 5.");
-      await left.getByRole("link", { name: "Line 5" }).waitFor();
-      const seen = await left.evaluate((part) => {
+      const became = page.getByText("Saved as Rivers fixed.docx. Look in your downloads. The fix in this line could not be put into it safely: Line 5.");
+      await became.getByRole("button", { name: "Line 5" }).waitFor();
+      const seen = await became.evaluate((part) => {
         const { left, bottom } = part.getBoundingClientRect();
         return part.contains(document.elementFromPoint(left + 5, bottom - 5));
       });
       assert.ok(seen, "what became of the file is in view");
       const file = readFileSync(await download.path());
       const xml = strFromU8(unzipSync(file)["word/document.xml"]);
-      for (const part of ['<w:pStyle w:val="Heading1"/>', 'descr="A river with two bends."', "Use Figure 1: ____.", "<m:sSup>", field]) assert.ok(xml.includes(part), part);
+      for (const part of ['<w:pStyle w:val="Heading1"/>', 'descr="A river with two bends."', "<m:sSup>", field]) assert.ok(xml.includes(part), part);
+      assert.match(xml.replace(/<[^>]+>/g, ""), /Use Figure 1: ____\./);
 
       await openFile(page, "Rivers fixed.docx", file);
-      await button(page, "1 spot to fix").waitFor(); // the one that was left alone
+      await left(page, 3).waitFor(); // the one that was left alone, and the two boxes, which are only on the student page
       await page.getByText("x squared equals 9").first().waitFor();
 
       await openFile(page, "Rivers.docm", Buffer.from(makeDocx(p(words("Look at the graph on the right."))))); // dropped on the page, a file with macros opens too
       await button(page, "Points to a place on the page").click();
       await reword("Look at Figure 1.");
+      await finish(page);
       const [macros] = await Promise.all([page.waitForEvent("download"), word.click()]);
       assert.equal(macros.suggestedFilename(), "Rivers fixed.docm");
     }));
@@ -762,9 +665,10 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
   test("one answer about a) and b) can go for every question like it, and undo takes it back", () =>
     visit({}, async (page) => {
       const { keyboard } = page;
-      const boxes = () => page.locator("ol > li select").evaluateAll((menus) => menus.map((menu) => (menu as HTMLSelectElement).value).join(""));
+      const says = (text: string) => page.locator("p[role=status]", { hasText: text }).waitFor();
       await openFile(page, "Areas.docx", AREAS);
-      await tabTo(button(page, "4 spots to fix"));
+      await left(page, 7).waitFor(); // three questions with a) and b), a box for each of them, and the picture
+      await tabTo(button(page, "Fix the first one"));
       await keyboard.press("Enter");
       await page.getByText("Are a) and b) choices, or parts to answer one by one?").waitFor();
       const guess = button(page, "Choices, one box");
@@ -772,57 +676,61 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await tabTo(button(page, "Parts, a box for each"));
       await keyboard.press("Enter");
       await hasFocus(button(page, "Next spot"));
-      assert.equal(await boxes(), "001100100100"); // the title, three questions with two lines each, the step and the picture
-      await tabTo(button(page, "Undo the last change to line 2"), "Shift+Tab");
+      await says("Fixed. The student gets a box each for a) and b). 7 left."); // one question less, and one box more
+      await tabTo(button(page, "Undo the last change to line 2"));
       await keyboard.press("Enter");
       await hasFocus(guess);
       await keyboard.press("Enter");
       await hasFocus(button(page, "Next spot"));
-      assert.equal(await boxes(), "000100100100");
+      await says("Fixed. The student gets one box for a) and b). 6 left.");
 
       await tabTo(button(page, "Same for the 2 others like it"));
       await keyboard.press("Enter");
-      await page.locator("p[role=status]", { hasText: "Fixed, and so are the 2 others like it. 1 left to fix." }).waitFor();
+      await says("4 left.");
       await hasFocus(button(page, "Next spot"));
-      await tabTo(button(page, "Undo the 2 others"), "Shift+Tab");
+      await tabTo(button(page, "Undo"));
       await keyboard.press("Enter");
-      await button(page, "3 spots to fix").waitFor();
+      await left(page, 6).waitFor();
       await button(page, "Same for the 2 others like it").click();
-      await button(page, "1 spot to fix").waitFor();
-      await button(page, "Undo the last change to line 5").click(); // one of the others, by itself
+      await left(page, 4).waitFor();
+      await page.locator('[data-stop="5"]').click(); // one of the others, by itself
+      await button(page, "Undo the last change to line 5").click();
       await hasFocus(guess);
-      await button(page, "2 spots to fix").waitFor();
+      await left(page, 5).waitFor();
     }));
 
   test("the end says what is still missing, and a picture can get a box right after it", () =>
     visit({}, async (page) => {
       const end = (text: string) => page.getByRole("heading", { name: text, exact: true });
       await openFile(page, "Areas.docx", AREAS);
-      await end("4 spots are not fixed yet").waitFor();
       await button(page, "Choices or parts?").first().click();
       await button(page, "Choices, one box").click();
       await button(page, "Same for the 2 others like it").click();
-      await button(page, "Next spot").click();
+      await button(page, "Picture with no description").click();
       await button(page, "Leave it as it is").click();
+      await finish(page);
       await hasFocus(end("Ready, except for 3 things"));
-      assert.deepEqual(await page.locator("#finish + ul > li").allTextContents(), [
+      assert.deepEqual(await page.locator("#hand-out + ul > li").allTextContents(), [
         'Line 11, "4. Open the valve.": The student has no box to answer in.',
         'Line 12, "graphic": The student hears that there is a picture, but not what it shows.',
         'Line 12, "graphic": The student has no box to answer in.',
       ]);
+      await button(page, "Line 12").last().click();
       await page.getByLabel("Answer box for line 12").selectOption("Small box");
+      await finish(page);
       await end("Ready, except for 2 things").waitFor();
       const student = await openStudentPage(page);
       assert.equal(await student.locator("img").evaluate((picture) => picture.parentElement!.nextElementSibling!.getAttribute("aria-label")), "Answer to picture 1");
       await button(page, "This line needs no box").click();
       await hasFocus(end("Ready, except for 1 thing"));
       await page.reload();
-      await end("Ready, except for 1 thing").waitFor();
+      await finish(page);
+      await button(page, "Line 12").click();
       await button(page, "Undo the last change to line 12").click();
       await button(page, "It is only decoration").click();
-      await button(page, "Finish").click();
+      await finish(page);
       await hasFocus(end("The student page is ready"));
-      assert.equal(await page.locator("#finish + ul").count(), 0);
+      assert.equal(await page.locator("#hand-out + ul").count(), 0);
     }));
 
   test("a photo on the student page no longer says where it was taken", () =>
@@ -887,7 +795,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
         assert.ok(await title.isVisible());
         await start.click();
         await goBack(page, "Sample worksheet.docx").click();
-        await button(page, "6 spots to fix").waitFor();
+        await page.getByRole("heading", { name: "13 spots a blind student would miss" }).waitFor();
       },
       () => {
         Object.defineProperty(window, "speechSynthesis", { value: undefined });

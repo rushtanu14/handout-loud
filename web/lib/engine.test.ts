@@ -56,6 +56,13 @@ test("a file never takes the place of one whose work would be lost by that", () 
   assert.equal(open(CELLS.with(3, "Look at the graph below."), { ...before, id: "" })!.note, "You had a file with this name open before. 1 of the 2 things you did are put back. The other lines, or the lines around them, have changed.");
 });
 
+test("the yes to the answer boxes belongs to no line, and comes back as long as there are lines that did", () => {
+  const { steps, ...before } = kept("cells", CELLS, [0]);
+  const agreed = { ...before, steps: [{ path: [], fix: null, boxes: true } satisfies Step, ...steps] };
+  assert.deepEqual(open(["New first line.", ...CELLS], agreed)!.steps.map(({ path, boxes }) => [path, boxes]), [[[], true], [[1], undefined]]);
+  assert.deepEqual(open(RIVERS, agreed)!.steps, []);
+});
+
 test("the Word file that was saved here is known again under the old name", () => {
   const before = kept("cells", CELLS, [3]);
   const fixes: Step[] = [{ path: [0], fix: { kind: "reword", part: 0, text: "Use the steep line." } }, { path: [1], fix: { kind: "describe", part: 0, text: "A cell." } }];

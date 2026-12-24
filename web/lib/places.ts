@@ -96,7 +96,7 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
   }
 
   /** `given`: the box for this answer is there now, so it is drawn as a box and not as domes. */
-  function stripFor({ path, problem, part, nth, letters, said }: Spot, given: boolean): Strip {
+  function stripFor({ path, problem, part, nth, letters, said }: Spot, given = false): Strip {
     const beside = (rect: Rect): Strip => ({ look: given ? "box" : "beside", rects: [rect] });
     const over = (rows: DOMRect[]): Strip => {
       if (!given && said) return { look: "foot", rects: rows.map(({ left, top, width, height }) => at(left, top, width, height + 5)) };
@@ -123,7 +123,7 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
     if (problem) return beside(margin(path.join(), line.elements[0]));
     // Room for an answer, which comes after the last word.
     const last = line.elements.at(-1)!;
-    const { right, bottom } = rowsOf(last).at(-1) ?? last.getBoundingClientRect();
+    const { right, bottom } = piecesOf(last).findLast(({ width }) => width) ?? last.getBoundingClientRect();
     const left = Math.min(right + 6, zero.right - 12);
     return beside(given ? at(left, bottom - STRIP - 1 - ROOM, Math.min(Math.max(zero.right - 20 - left, SHORT), 4 * SHORT), STRIP + 2 * ROOM) : at(left, bottom - STRIP - 1, SHORT, STRIP));
   }

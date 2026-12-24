@@ -1,6 +1,6 @@
 // Draws the Word copy as a page and remembers where every line, letter, picture and cell of it came to stand.
 import { renderAsync } from "docx-preview";
-import { strToU8, zipSync } from "fflate";
+import { strToU8, unzipSync, zipSync } from "fflate";
 import { attr, flat, kid, kids, tag as nameOf } from "../../core/omml.ts";
 import { MATH_BLANK } from "../../core/questions.ts";
 import { readDocx, type Trace } from "../../core/read-docx.ts";
@@ -45,7 +45,7 @@ const LOOK = `
   .docx .floating td { padding: 1px 7px; border: 1px solid #77766f; }
   .docx .picture { display: inline-block; overflow: hidden; }
   .docx .picture > img { display: block; }
-  .docx .unshown { display: inline-block; padding: 14px 18px; border: 1px solid #77766f; }`;
+  .docx .unshown { padding: 14px 18px; border: 1px solid #77766f; }`;
 
 /*
  * How a line is found again: in the copy that gets drawn, a number is written in front of every piece of text, between two
@@ -54,7 +54,26 @@ const LOOK = `
  */
 const NUMBER = /\uE0F0(\d+)\uE0F1/;
 
-export async function draw(bytes: Open["bytes"], steps: Step[], sheet: Worksheet): Promise<Drawing> {
+/**
+ * The file that was drawn last, with a number in the place of every photo, and the address of each photo by its number as
+ * docx-preview gives it back. No fix changes a photo, and packing ten of them again after every fix would take a second.
+ */
+let light: { of: Open["bytes"]; bytes: Open["bytes"]; photos: Map<string, string> } | undefined;
+
+function lighten(of: Open["bytes"]) {
+  if (light?.of === of) return light;
+  light?.photos.forEach((address) => URL.revokeObjectURL(address));
+  const zip = unzipSync(of);
+  const photos = new Map<string, string>();
+  for (const [n, name] of Object.keys(zip).filter((name) => /\.(?:png|jpe?g|gif|bmp|webp)$/i.test(name)).entries()) {
+    photos.set(btoa(`${n}`), URL.createObjectURL(new Blob([zip[name]])));
+    zip[name] = strToU8(`${n}`);
+  }
+  return (light = { of, bytes: zipSync(zip, { level: 0 }), photos });
+}
+
+export async function draw(file: Open["bytes"], steps: Step[], sheet: Worksheet): Promise<Drawing> {
+  const { bytes, photos } = lighten(file);
   const trace = {} as Trace;
   const { blocks } = readDocx(writeDocx(bytes, steps).bytes, DOMParser, trace);
   const lines: Drawing["lines"] = new Map();
@@ -87,9 +106,12 @@ export async function draw(bytes: Open["bytes"], steps: Step[], sheet: Worksheet
       if (part.type !== "math" && part.type !== "image") continue;
       let { from } = trace.parts.get(part)!;
       const place = number((node) => {
-        const drawn = part.type === "image" && (node.nextSibling as Element)?.querySelector?.(".picture, svg");
-        const thing = drawn || (write(part) as Element);
+        const next = node.nextSibling as Element | null;
+        const drawn = part.type === "image" ? next?.querySelector?.(".picture, svg") : undefined;
+        const shown = part.type === "image" && part.src; // some old kinds of pictures only Word can show
+        const thing = drawn && shown ? drawn : (write(part) as Element);
         if (!drawn) node.after(thing);
+        else if (!shown) next!.replaceWith(thing);
         line.things.set(k, thing);
       });
       if (part.type === "math") {
@@ -143,7 +165,7 @@ export async function draw(bytes: Open["bytes"], steps: Step[], sheet: Worksheet
   const [styles, look, body] = [document.createElement("div"), document.createElement("style"), document.createElement("div")];
   look.textContent = LOOK;
   page.attachShadow({ mode: "open" }).append(styles, look, body);
-  await renderAsync(zipSync(trace.zip, { level: 0 }), body, styles, { ignoreHeight: true, ignoreFonts: true, renderAltChunks: false, ignoreLastRenderedPageBreak: false });
+  await renderAsync(zipSync(trace.zip, { level: 0 }), body, styles, { ignoreHeight: true, ignoreFonts: true, renderAltChunks: false, ignoreLastRenderedPageBreak: false, useBase64URL: true });
 
   let wide = 0;
   for (const section of body.querySelectorAll<HTMLElement>("section.docx")) {
@@ -164,6 +186,11 @@ export async function draw(bytes: Open["bytes"], steps: Step[], sheet: Worksheet
   }
   for (const [node, n] of numbered) found[n](node);
   writeOut({ lines, cells }, sheet.blocks, blocks, [], body.querySelector("article") ?? body);
+  for (const picture of body.querySelectorAll("img, image")) {
+    const from = picture.localName === "img" ? "src" : "href";
+    const photo = photos.get(picture.getAttribute(from)?.split(",")[1] ?? "");
+    if (photo) picture.setAttribute(from, photo);
+  }
 
   // Headers and footers come back on every page, and are drawn once.
   const outside = new Map([...body.querySelectorAll("section > header, section > footer, section > ol")].reverse().map((element) => [element.textContent.replace(/\s/g, ""), element]));
@@ -209,7 +236,7 @@ function write(part: Part): Node {
     if (part.inches) element.style.cssText = `width:${part.inches[0]}in;aspect-ratio:${part.inches.join(" / ")}`;
   } else {
     element.textContent = "A picture that only Word can show";
-    element.className = "unshown";
+    element.className = "picture unshown";
   }
   return element;
 }

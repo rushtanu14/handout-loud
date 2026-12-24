@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import type { Bench } from "@/lib/bench";
 import { keep, setSteps } from "@/lib/desk";
+import { sayWords } from "@/lib/heard";
 import type { Spot } from "@/lib/line";
 import { stop } from "@/lib/voice";
 
@@ -18,34 +19,33 @@ interface Props {
   onFinish: () => void;
 }
 
-const others = (count: number) => (count === 1 ? "the other one" : `the ${count} others`);
-
 export function LineWork({ bench, line, onFinish }: Props) {
-  const { open, sheet, given, spots, opened, done, add, undo, openNext } = bench;
+  const { open, sheet, given, noSpace, spots, opened, done, add, undo, openNext } = bench;
   if (opened && (opened.path[0] ?? -1) === line) return <OpenSpot key={opened.key} bench={bench} spot={opened} />;
   const now = done?.line === line ? done.steps : [];
   const last = now[0] ?? open.steps.findLast(({ path, problem }) => path[0] === line && problem);
-  const same = now.length === 1 ? bench.alike(last!) : [];
+  const same = last && now.length < 2 ? bench.alike(last) : [];
   const block = sheet.blocks[line];
-  if (!last && !(given && mayAsk(block))) return null;
+  const askable = (given || noSpace.includes(line)) && mayAsk(block);
+  if (!last && !askable) return null;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-lg">
       {last && (
         <>
-          <p>{last.boxes ? "Every place to answer has its box now." : !last.fix ? "Left as it is." : now.length > 1 ? `Fixed, and so ${now.length === 1 ? "is" : "are"} ${others(now.length)} like it.` : "Fixed."}</p>
+          <p>{last.boxes ? "Every place to answer has its box now." : !last.fix ? "Left as it is." : now.length > 1 ? `${now.length} lines are fixed.` : last.path[0] === line ? "Fixed." : `Line ${last.path[0] + 1} is fixed too.`}</p>
           {now.length > 0 && (
-            <Button key={now.length} autoFocus variant="primary" onClick={spots.length ? openNext : onFinish}>
+            <Button key={now.map(({ path }) => path).join(" ")} autoFocus variant="primary" onClick={spots.length ? openNext : onFinish}>
               {spots.length ? "Next spot" : "Finish"}
             </Button>
           )}
-          {same.length > 0 && <Button onClick={() => add(...same)}>Same for {others(same.length)} like it</Button>}
-          <Button variant="link" aria-label={now.length > 1 ? undefined : `Undo the last change to line ${line + 1}`} onClick={() => undo(...(now.length ? now : [last]))}>
+          {same.length > 0 && <Button onClick={() => add(...same)}>Same for {same.length === 1 ? "the other one" : `the ${same.length} others`} like it</Button>}
+          <Button variant="link" aria-label={now.length > 1 || last.boxes ? undefined : `Undo the last change to line ${last.path[0] + 1}`} onClick={() => undo(...(now.length ? now : [last]))}>
             <ArrowUUpLeftIcon aria-hidden />
             Undo
           </Button>
         </>
       )}
-      {given && mayAsk(block) && <AnswerBox bench={bench} line={line} block={block} />}
+      {askable && <AnswerBox bench={bench} line={line} block={block} />}
     </div>
   );
 }
@@ -104,7 +104,7 @@ function OpenSpot({ bench, spot }: { bench: Bench; spot: Spot }) {
           }}
         >
           <p id="box-why">
-            {said ? `The student hears "${said.trim()}" and has nowhere to type.` : spot.part === undefined ? "There is nowhere to type the answer." : "The student hears nothing here, so nobody knows that there is something to fill in."} Its box will be heard as "{box!.name}".
+            {said ? `The student hears "${said.trim()}" and has nowhere to type.` : spot.part === undefined ? "There is nowhere to type the answer." : "The student hears nothing here, so nobody knows that there is something to fill in."} Its box will be heard as "{sayWords(box!.name)}".
           </p>
           <Button type="submit" variant="primary" autoFocus aria-describedby="box-why">
             {count === 1 ? "Put in the box" : `Put in all ${count} boxes`}

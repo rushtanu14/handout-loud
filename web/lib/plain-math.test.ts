@@ -1,0 +1,25 @@
+// The two ways from typed math to an equation, with one press and through the teacher's own form, have to give the same words.
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { sayMath, startSpeech } from "../../core/listen.ts";
+import { safeMathml } from "../../core/mathml.ts";
+import { raisedMath } from "../../core/raised.ts";
+import { typedMath } from "../../core/text.ts";
+import type { Part } from "../../core/types.ts";
+import { fromPlain, toMathml, typedPlain } from "./plain-math.ts";
+
+before(() => startSpeech());
+const heard = (plain: string) => sayMath(toMathml(fromPlain(plain)));
+
+test("an equation made without asking is the one the teacher's own form starts with", () => {
+  // "x{2}" has a raised 2 and "v[0]" a lowered 0.
+  for (const line of ["x{2} - 5x + 6 = 0", "3{x + 1} = 27", "2{3} · 2{4} = 2{7}", "v{2} = v[0]{2} + 2ad", "2(x + 3){2} - 1", "AB{2} + BC{2} = AC{2}", "12 in{2}", "10{-3} m", "f(x) = x{2} + 1", "x{2} ≤ 4", "((x + 1){2} - 3){2} = 0"]) {
+    const parts = line.split(/([{[][^}\]]*[}\]])/).filter(Boolean).map((text): Part => (/^[{[]/.test(text) ? { type: "text", text: text.slice(1, -1), script: text[0] === "{" ? "sup" : "sub" } : { type: "text", text }));
+    const [typed] = typedMath(parts);
+    assert.equal(sayMath(safeMathml(raisedMath(parts, typed)!)), heard(typedPlain(parts, typed.text)), line);
+  }
+});
+
+test("units and the x that means times are read as such", () => {
+  assert.deepEqual(["12 in^2", "3 x 10^8", "3x + 2"].map(heard), ["12 in squared", "3 times 10 to the eighth power", "3 x plus 2"]);
+});

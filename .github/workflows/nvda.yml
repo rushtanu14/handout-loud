@@ -1,0 +1,25 @@
+# Lets the real NVDA read two pages of this project on a Windows machine. Started by hand, on the project's page: Actions, "NVDA reads along", "Run workflow".
+# The finished run offers nvda.json. Put it into proof/, then "node proof/compare.ts" says how many lines are the same.
+name: NVDA reads along
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      # Only this machine needs them, so they are not in package.json.
+      - run: npm install --no-save @guidepup/guidepup @guidepup/setup
+      - run: npx @guidepup/setup install
+      - run: node proof/nvda.mjs
+      - uses: actions/upload-artifact@v5
+        with:
+          name: nvda
+          path: proof/nvda.json
+          if-no-files-found: error

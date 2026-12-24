@@ -31,8 +31,8 @@ While you change the code, use `npm run dev`. It refreshes the page when you sav
 
 | Command | What it checks |
 | --- | --- |
-| `npm test` | The engine, the server's headers, the voice, the words on the page, and which fixes come back with a file. |
-| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, saves a Word file with the fixes in it and opens that again, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. About 15 seconds. Without Chrome it says so and checks nothing. |
+| `npm test` | The engine, the server's headers, the voice, the words on the page, and which fixes come back with a file. It skips one test until NVDA has read the pages in [proof](proof). |
+| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, saves a Word file with the fixes in it and opens that again, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. It also fills in the student page inside a sealed frame, and hands it out again after a correction to see every answer at its own question. About a minute. Without Chrome it says so and checks nothing. |
 | `npm run typecheck` | The types. |
 
 ## Put it online
@@ -54,14 +54,14 @@ The server sends the built page with strict headers and answers `/health`. It ke
 ## How the preview works
 
 1. The browser opens the Word file and reads its text, lists, tables, pictures and equations. Word's own equations are turned into MathML. What Word hides, and words typed in white, stay off the student page, because they may be the answers. The teacher sees a list of those, and of every part that could not be read.
-2. Each line becomes words close to the ones NVDA passes to the voice at its default settings. Equations are put into words by speech-rule-engine.
+2. Each line becomes words close to the ones NVDA passes to the voice at its default settings. What stands in the file and is not said, such as a blank or the sign ~, is marked. Equations are put into words by speech-rule-engine.
 3. The browser reads the words with a voice that is stored on the device. Online voices are never used, because they would send the worksheet to someone else's server.
 4. Each fix changes the worksheet in memory, and the finished page is written from that. Your own Word file is never changed.
 5. The copy of the Word file gets the same fixes right where the old words stand, so everything else in it stays as it was. Before it is saved it is read again, and it has to say what the fixed worksheet says. A line where that cannot be done safely, such as words that Word fills in by itself, is left as it was and named on the page.
 
 The browser keeps every worksheet you open, with its fixes, until you forget it. The start page lists them, the last one first. There is room for 20. When it is full, the start page says which one the next file will push out. A file takes the place of an earlier one with the same name only when most lines are the same and nothing you did to that one gets lost. Otherwise both stay. "Forget" removes a worksheet, its fixes and what you typed into "See it as the student".
 
-The student page keeps typed answers in the student's browser only until they are saved into the file to hand in. Answers that were never saved stay there, so on a shared computer the page asks the student to press "Clear my answers". Pictures go out without the details a camera stores, such as the place where a photo was taken.
+The student hands the answers in as text to paste into Classroom or an email. That also works in a preview that blocks downloads and storage. The student page keeps what is typed in the student's browser and forgets nothing by itself, so on a shared computer it asks the student to press "Clear my answers". When the teacher hands out a corrected worksheet, an answer comes back only where the words of its question are the same. The others stand at the end of the page. Pictures go out without the details a camera stores, such as the place where a photo was taken.
 
 ### The answer boxes
 
@@ -69,7 +69,18 @@ The student page gets a box for each blank, each empty table cell and each open 
 
 - **Names.** No two boxes have the same name, and the preview says the same ones as the page. A name starts with what a teacher would say out loud: "Question 1, blank 1 of 2, after x equals", "Answer to 4. Why did the war begin?" or "Distance (m) where Time (s) is 1, table 1, row 3".
 - **Choices or parts.** Lines a), b) and c) under a question, or in the cells next to it and under it, share one box if they are choices, and get a box each if they are parts. Where the words do not show which, the teacher is asked. One answer can go for all the questions like it.
+- **Tables.** Word names the columns of a table by its first row. The student page says the same names where that row must hold them, and leaves a word bank or two columns to match alone.
 - **Ready.** "The student page is ready" only appears when nothing is left. Until then the end of the page lists everything the student would miss: spots that are not fixed, parts of the file that are not on the page, and questions and pictures without a box.
+
+### What one press can fix
+
+One press is only for what is certain. A blind student cannot see that the paper said something else.
+
+- **Answer boxes** for each blank, each empty table cell and each open question that is found.
+- **Equations** where the raised letters of typed math are really in the file, as in "x² - 5x + 6 = 0". Math with a typed ^ or /, or with a root, stays with the teacher, because "3^x+1" can be read in two ways.
+- **Headings** for a short bold line that can be nothing else, such as "Part B". Never for a name line, an answer line, a question, an order such as "Read the text", a list of bold words, or a line that ends in a colon.
+
+Everything else needs the teacher: pictures, colors, places on the page, jobs for a pen, joined cells, and lines that may be choices or parts. So do signs that a screen reader leaves out, such as ~ and [ ]. The line is offered with the sign in words, and where a sign has two meanings the teacher picks one.
 
 ### How close is it?
 
@@ -87,16 +98,24 @@ git clone https://github.com/jgm/texmath ../texmath
 node core/compare.ts ../MathCAT ../texmath
 ```
 
+**Asking NVDA itself.** That needs Windows, and GitHub lends a Windows machine to public projects. The folder [proof](proof) has everything for it, but it has never run, so there is no result yet. Once the project is public:
+
+1. On its GitHub page, open **Actions**, choose **NVDA reads along** and press **Run workflow**.
+2. NVDA reads two pages in Chrome: one with school lines, signs and equations, and the finished sample. The run then offers a file, `nvda.json`. Put it into `proof`.
+3. `node proof/compare.ts` prints how many lines are the same, word for word, and shows the others side by side.
+
+Whoever repairs a line after that should give both numbers, the one of the first run and the new one. Tables and lines with faults are left out, because a browser reads those in its own way and the preview is about Word.
+
 Other screen readers, settings and voices will say some things differently. Before a page matters, listen to it with the screen reader the student uses.
 
 ## What it does not do
 
 - It does not read PDFs, scans, photos, chemistry, charts, SmartArt or languages other than English.
-- It does not describe pictures for you. It asks, and you type. Where math is typed as plain text it suggests an equation, and you check it.
+- It does not describe pictures for you. It asks, and you type. Where math is typed with ^, / or a root it suggests an equation, and you check it.
 - It finds the questions by rules of thumb and misses some. In the After view you can give a line or a picture an answer box yourself. Inside a table you cannot, so add an empty cell in Word.
 - It flags many directions that only work by eye, such as "the red line", "the graph on the right" or "the underlined word", and ones that need a pen, such as "circle the verb". It misses others.
 - It does not change your own Word file. The copy it saves has no answer boxes: those are only on the student page. Test copies were read back with python-docx, macOS's own reader and docx-preview, and checked against the published rules of the format. None has been opened in Word itself yet, so look yours over there before you pass it on.
-- It is tested in Chrome on a Mac. One walk from the sample to a saved student page was also done in Safari's engine. It has not been tested in Firefox, on a real phone, or with files from Google Docs.
+- It is tested in Chrome on a Mac. In Safari's engine there was one walk from the sample to a saved student page, and eight student pages were filled in. It has not been tested in Firefox, on a real phone, or with files from Google Docs.
 
 ## The film
 
@@ -120,6 +139,7 @@ npm run film
 | `web` | The page. |
 | `server` | A small server for the built page. |
 | `video` | The demo film. |
+| `proof` | Two pages for the real NVDA to read, and the count of the lines that are the same. It has not run yet. |
 | `public/sample.docx` | The sample worksheet, made by `node core/sample.ts`. |
 
 ## Credits

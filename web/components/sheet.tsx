@@ -1,23 +1,22 @@
 // The teacher's own Word page, drawn again after every fix, with domes wherever a blind student would miss something. Every strip of domes is a button.
 import { cn } from "cn";
-import { type CSSProperties, type MouseEvent, useEffect, useRef, useState } from "react";
-import { type Bench, inPlace } from "@/lib/bench";
-import { nameOf, type Spot, type Stop } from "@/lib/line";
+import { type CSSProperties, memo, type MouseEvent, useEffect, useRef, useState } from "react";
+import { type Bench, bringUp, inPlace } from "@/lib/bench";
+import { nameOf, type Spot, spotsIn, type Stop } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
 import { measure, type Rect, type Strip, WIDE } from "@/lib/places";
 
 const FINGER = 13; // a finger needs 44 pixels, and a strip is 18 high
 
-/** A drawing on the screen, with what belongs to it. After a fix the old one stays until all of the new one is ready. */
+/** What is on the screen now. After a fix the old page stays until all of the new one is ready. */
 interface Shown {
   high: number;
   stops: Stop[];
-  outside: Spot[];
   places: Map<Stop, Rect>;
   strips: Map<Spot, Strip>;
   /** The strips that the last fix took away. They sink into the page. */
   gone: Strip[];
-  motion: "rise" | "sink" | "none";
+  motion?: "rise" | "sink";
 }
 
 export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
@@ -32,34 +31,34 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
       const drawing = await draw(open.bytes, open.steps, sheet);
       if (!newest) return;
       const { page, wide } = drawing;
-      const scale = WIDE / wide;
-      Object.assign(page.style, { position: "absolute", top: "0", left: "0", width: `${wide}px`, transform: `scale(${scale})`, transformOrigin: "0 0", visibility: "hidden" });
+      Object.assign(page.style, { position: "absolute", top: "0", left: "0", width: `${wide}px`, transform: `scale(${WIDE / wide})`, transformOrigin: "0 0", visibility: "hidden" });
       host.current!.append(page);
       page.getBoundingClientRect(); // from here on the browser knows which typefaces the page needs
       await Promise.allSettled([document.fonts.ready, ...Array.from(page.shadowRoot!.querySelectorAll("img"), (picture) => picture.decode())]);
-      if (!newest) return discard(page);
+      if (!newest) return page.remove();
+
       const { stripFor, stopAt } = measure(drawing, host.current!);
-      const outside = spots.filter(({ path }) => !path.length);
-      const strips = new Map([...outside.map((spot) => [spot, false] as const), ...stops.flatMap(({ pieces }) => pieces.flatMap(({ spot, box }) => (spot ? [[spot, !!box] as const] : [])))].map(([spot, given]) => [spot, stripFor(spot, given)]));
-      const next = { high: page.offsetHeight * scale, stops, outside, places: new Map(stops.map((stop) => [stop, stopAt(stop)])), strips };
-      const keys = new Set(spots.map(({ key }) => key));
+      const places = new Map(stops.map((stop) => [stop, stopAt(stop)]));
+      const strips = new Map(spots.map((spot) => [spot, stripFor(spot)]));
+      for (const { spot, box } of stops.flatMap(({ pieces }) => pieces)) if (spot && box) strips.set(spot, stripFor(spot, true));
+      const left = new Set(spots.map(({ key }) => key));
       inPlace(current.id, () => {
-        for (const old of [...host.current!.children]) if (old !== page) discard(old);
+        host.current!.replaceChildren(page);
         page.style.visibility = "visible";
         setShown((last) => ({
-          ...next,
-          gone: last ? [...last.strips].flatMap(([{ key }, strip]) => (strip.look !== "box" && !keys.has(key) ? [strip] : [])) : [],
-          motion: byKeyboard() ? "none" : last ? "sink" : "rise",
+          high: page.getBoundingClientRect().height,
+          stops,
+          places,
+          strips,
+          gone: last ? [...last.strips].flatMap(([{ key }, strip]) => (strip.look === "box" || left.has(key) ? [] : [strip])) : [],
+          motion: byKeyboard() ? undefined : last ? "sink" : "rise",
         }));
       });
+      if (!shown && current !== stops[0]) bringUp(current.id); // back from the end, or from a narrow window
     }
     redraw().catch(() => newest && onFail());
     return () => void (newest = false);
   }, [stops]);
-  useEffect(() => {
-    const paper = host.current!;
-    return () => [...paper.children].forEach(discard);
-  }, []);
 
   /** The strip closest to a finger counts, also when the finger is a little beside it. */
   function pressed(event: MouseEvent) {
@@ -75,62 +74,77 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
     press(event);
   }
 
-  const { places, strips, outside = [], gone = [], motion } = shown ?? {};
-  let nth = 0;
-  const strip = (spot: Spot, given = false, from: Rect = { left: 0, top: 0, width: 0, height: 0 }) => {
-    const { look, rects } = strips!.get(spot)!;
-    const [style, ...more] = rects.map((rect, i) => boxStyle(rect, i ? rects[0] : from));
-    if (given) return <span aria-hidden className={cn("strip box", motion === "sink" && "appear")} style={style} />;
-    return (
-      <button
-        type="button"
-        data-spot={spot.key}
-        aria-label={nameOf(spot)}
-        aria-expanded={spot.key === opened?.key}
-        className={cn("strip domes", look, motion === "rise" && "rise")}
-        style={{ ...style, "--rows": rowsIn(look, rects[0]), "--wait": `${500 + Math.min(40 * nth++, 1500)}ms` } as CSSProperties}
-      >
-        {look === "whole" && spot.said && <span className="word">{/^[^,]*/.exec(spot.said.trim())}</span>}
-        {more.map((style, i) => (
-          <span key={i} className={cn("strip domes", look)} style={style} />
-        ))}
-      </button>
-    );
-  };
-
+  const outside = shown ? [...shown.strips.keys()].filter(({ path }) => !path.length) : [];
   return (
     <div className={cn("relative isolate [overflow-anchor:none]", !shown && "bg-paper shadow-paper")} style={{ width: WIDE, height: shown?.high ?? "60vh" }} onClick={pressed}>
       <div ref={host} aria-hidden inert />
       {outside.map((spot) => (
-        <span key={spot.key}>{strip(spot)}</span>
+        <Domes key={spot.key} spot={spot} strip={shown!.strips.get(spot)!} open={spot === opened} motion={shown!.motion} />
       ))}
       {/* What a screen reader finds here is the list of lines. Every line lies over its place on the drawn page. */}
       <ol>
-        {shown?.stops.map((stop) => {
-          const place = places!.get(stop)!;
-          return (
-            <li key={stop.id} id={stop.row === undefined ? `line-${stop.line + 1}` : undefined} data-stop={stop.id} aria-current={stop.id === current.id || undefined} className="line" style={boxStyle(place)}>
-              {stop.pieces.map(({ text, spot, box }, i) => (
-                <span key={i}>
-                  <span className="sr-only">{text}</span>
-                  {spot && strip(spot, !!box, place)}
-                </span>
-              ))}
-            </li>
-          );
-        })}
+        {shown?.stops.map((stop) => (
+          <Line key={stop.id} stop={stop} shown={shown} current={stop.id === current.id} opened={opened?.path[0] === stop.line ? opened.key : undefined} />
+        ))}
       </ol>
-      {motion === "sink" && gone.flatMap(({ look, rects }, i) => rects.map((rect, k) => <span key={`${i} ${k}`} aria-hidden className={cn("strip domes sink", look)} style={{ ...boxStyle(rect), "--rows": rowsIn(look, rect) } as CSSProperties} />))}
+      {shown?.motion === "sink" && shown.gone.flatMap(({ look, rects }, i) => rects.map((rect, k) => <span key={`${i} ${k}`} aria-hidden className={cn("strip domes sink", look)} style={stripStyle(look, rect)} />))}
     </div>
   );
 }
 
-const boxStyle = ({ left, top, width, height }: Rect, from: Pick<Rect, "left" | "top"> = { left: 0, top: 0 }): CSSProperties => ({ left: left - from.left, top: top - from.top, width, height });
-/** What is covered whole gets as many rows of domes as fit. */
-const rowsIn = (look: Strip["look"], { height }: Rect) => (look === "whole" ? 2 * Math.max(1, Math.round(height / 55)) : 2);
-
-/** Takes a page away, with the pictures that were made for it. */
-function discard(page: Element) {
-  for (const picture of page.shadowRoot!.querySelectorAll("img")) if (picture.src.startsWith("blob:")) URL.revokeObjectURL(picture.src);
-  page.remove();
+interface LineProps {
+  stop: Stop;
+  shown: Shown;
+  current: boolean;
+  /** The key of the open spot, if it is in this line. */
+  opened?: string;
 }
+
+const Line = memo(function Line({ stop, shown: { places, strips, motion }, current, opened }: LineProps) {
+  const place = places.get(stop)!;
+  const spots = new Set(spotsIn([stop]));
+  return (
+    <li id={stop.row === undefined ? `line-${stop.line + 1}` : undefined} data-stop={stop.id} tabIndex={-1} aria-current={current || undefined} className="line" style={rectStyle(place)}>
+      {stop.pieces.map(({ text, spot, box }, i) => (
+        <span key={i}>
+          <span className="sr-only">{text}</span>
+          {spot && box && <span aria-hidden className={cn("strip box", motion === "sink" && "appear")} style={rectStyle(strips.get(spot)!.rects[0], place)} />}
+          {/* A spot can be in more than one piece of what is said, and needs one button. */}
+          {spot && spots.delete(spot) && <Domes spot={spot} strip={strips.get(spot)!} from={place} open={spot.key === opened} motion={motion} />}
+        </span>
+      ))}
+    </li>
+  );
+});
+
+interface DomesProps {
+  spot: Spot;
+  strip: Strip;
+  /** What the button lies in. */
+  from?: Rect;
+  open: boolean;
+  motion?: Shown["motion"];
+}
+
+function Domes({ spot, strip: { look, rects }, from, open, motion }: DomesProps) {
+  const [first, ...more] = rects;
+  return (
+    <button
+      type="button"
+      data-spot={spot.key}
+      aria-label={nameOf(spot)}
+      aria-expanded={open}
+      className={cn("strip domes", look, motion === "rise" && "rise")}
+      style={{ ...stripStyle(look, first, from), "--wait": `${500 + Math.min(first.top, 1500)}ms` } as CSSProperties}
+    >
+      {look === "whole" && spot.said && <span className="word">{/^[^,]*/.exec(spot.said.trim())}</span>}
+      {more.map((rect, i) => (
+        <span key={i} className={cn("strip domes", look)} style={stripStyle(look, rect, first)} />
+      ))}
+    </button>
+  );
+}
+
+const rectStyle = ({ left, top, width, height }: Rect, from: Pick<Rect, "left" | "top"> = { left: 0, top: 0 }): CSSProperties => ({ left: left - from.left, top: top - from.top, width, height });
+/** What is covered whole gets as many rows of domes as fit, and two of them hold the word. */
+const stripStyle = (look: Strip["look"], rect: Rect, from?: Rect) => ({ ...rectStyle(rect, from), "--rows": look === "whole" ? 2 * Math.max(2, Math.round(rect.height / 55)) : 2 }) as CSSProperties;
