@@ -1,6 +1,6 @@
 // Every answer box on the student page, and the name it is heard by. The page writes the boxes and the preview says them, so the two cannot differ.
 import { ownWords, sayMath } from './listen.ts';
-import { ANSWER, asks, columnOf, even, FORM_LINE, hasBlank, headsOf, HOUSEKEEPING, isEmptyCell, isFrame, isLine, isLines, isOption, isPair, isRoom, isSign, isSum, label, MATH_BLANK, namedBy, numberBlanks, OPEN, POINTS, questionFor, sectionTitle, typedLabel, withoutMatches, withoutPair } from './questions.ts';
+import { ANSWER, asks, columnOf, even, FORM_LINE, hasBlank, headsOf, HOUSEKEEPING, isEmptyCell, isFrame, isLine, isLines, isOption, isPair, isRoom, isSign, isSum, label, MATH_BLANK, namedBy, numberBlanks, OPEN, POINTS, questionFor, questionsIn, sectionTitle, typedLabel, withoutMatches, withoutPair } from './questions.ts';
 import { MOST_ROWS } from './student.ts';
 import { clip, flatText, ONLY_TICKS, withoutTicks } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock } from './types.ts';
@@ -136,17 +136,18 @@ export function boxesOf(blocks: Block[]): Boxes {
   }
 
   /** For every cell of a row, the number that stands before it in a cell of its own: "1. " or, under question 3, "3a) ". */
-  function signsIn(row: Block[][], main: string): string[] {
+  function signsIn(row: Block[][], mainOf: (cell: Block[]) => string): string[] {
     let sign = '';
-    return row.map(([b]) => {
+    return row.map((inside) => {
+      const [b] = inside;
       const before = sign;
-      if (b && b.kind !== 'table' && label(b) && (isSign([b]) || isRoom(b))) sign = `${/^\p{L}$/u.test(label(b)) ? main : ''}${b.list?.text ?? typedLabel(written(b.parts))![0].trim()} `;
+      if (b && b.kind !== 'table' && label(b) && (isSign([b]) || isRoom(b))) sign = `${/^\p{L}$/u.test(label(b)) ? mainOf(inside) : ''}${b.list?.text ?? typedLabel(written(b.parts))![0].trim()} `;
       return before;
     });
   }
 
   /** The names for the cells of row `r` that have no words of their own: "Distance (m) where Time (s) is 1, table 1, row 3" */
-  function cellNames(t: TableBlock, r: number, head: number | undefined, signs: string[], place: string): (c: number) => string {
+  function cellNames(t: TableBlock, r: number, head: number | undefined, signs: string[], questions: Map<Block[], Block[]>, mainOf: (cell: Block[]) => string, place: string): (c: number) => string {
     const row = t.rows[r];
     const words = (blocks: Block[] = []) => (blocks.some(hasBlank) ? '' : isSign(blocks) ? withNumber(blocks[0] as TextBlock).trim() : wordsOf(blocks)); // a cell to fill in names nothing
     const over = (k: number) => (head === undefined ? undefined : t.rows[head][namedBy(t, r, k, head) ?? -1]);
@@ -161,9 +162,10 @@ export function boxesOf(blocks: Block[]): Boxes {
       const beside = (column ? undefined : says.findLast((k) => k < c)) ?? says[0] ?? -1;
       const value = short(words(row[beside]));
       const isQuestion = (text: string) => (asks(text) && /\S\s+\S+\s+\S/.test(text)) || (!column && WHOLE.test(text));
-      const [b] = value ? row[beside] : column ? over(c)! : [];
+      const from = questions.get(row[c]) ?? (value ? row[beside] : column ? over(c)! : []);
+      const b = from.find(({ kind }) => kind !== 'picture') ?? from[0];
       const question = b && b.kind !== 'table' && !(column && value && isSign([b])) && (label(b) || isSum(b) || (!column && signs[beside]) || isQuestion(flatText(b.parts).trim())) ? b : undefined;
-      if (question && (!value || !column || places < 2)) return `Answer to ${label(question) ? (/^\p{L}$/u.test(label(question)) ? at.main : '') : (signs[beside] ?? '')}${asked(withNumber(question))}`;
+      if (question && (!value || !column || places < 2)) return `Answer to ${label(question) ? (/^\p{L}$/u.test(label(question)) ? mainOf(from) : '') : (signs[beside] ?? '')}${asked(withNumber(question))}`;
       if (!column && FORM_LINE.test(value)) return value;
       if (!column && !value) return `T${place.slice(1)}, column ${columnOf(t, r, c) + 1}`;
       // In a table that runs from left to right the numbers stand on top: "Distance (m) where Time (s) is 1" again.
@@ -177,16 +179,19 @@ export function boxesOf(blocks: Block[]): Boxes {
     const number = ++tables;
     const outside = [at, above, cell] as const;
     const heads = headsOf(t);
-    const { main } = at; // a), b), c) in the cells are parts of the question above the table
+    const { main } = at;
+    const questions = questionsIn(t);
+    // a), b), c) in the cells are parts of a question in the table or of the one above it.
+    const mainOf = (inside: Block[]) => questions.get(inside)?.map((b) => (b.kind === 'table' ? '' : label(b))).findLast(Boolean) ?? main;
     const lines = isLines(t); // they go with what stands above the table
     for (const [r, row] of t.rows.entries()) {
       const place = `table ${number}, row ${r + 1}`;
-      const signs = signsIn(row, main);
-      const nameOf = cellNames(t, r, heads[r], signs, place);
+      const signs = signsIn(row, mainOf);
+      const nameOf = cellNames(t, r, heads[r], signs, questions, mainOf, place);
       for (const [c, inside] of row.entries()) {
         const name = nameOf(c);
         cell = { place, name: lines ? '' : name, sign: signs[c] };
-        [at, above] = lines ? outside : [signs[c] ? at : { ...nowhere(), main }, undefined];
+        [at, above] = lines ? outside : [signs[c] ? at : { ...nowhere(), main: mainOf(inside) }, undefined];
         if (isEmptyCell(t, r, c)) add(inside, name, 1, c ? wordsOf(row[c - 1]) : '');
         else visit(inside);
       }

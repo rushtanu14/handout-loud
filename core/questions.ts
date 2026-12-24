@@ -64,6 +64,7 @@ export const isRoom = (b: Block) => b.kind !== 'table' && !b.parts.some(({ type 
 /** "Answer:" only says what goes next to it. */
 export const ANSWER = /^(?:your )?answers?\W*$/i;
 export const isLine = (b: Block) => hasBlank(b) && isRoom(b);
+const isPlace = (b: Block) => isLine(b) || (b.kind !== 'table' && ANSWER.test(words(b)));
 /** A table that only sets out places to write: "1. ____ | 2. ____" */
 export const isLines = (b: Block) => b.kind === 'table' && b.rows.flat(2).every(isLine);
 export const sectionTitle = (b: Block) => b.kind === 'heading' || (b.kind === 'paragraph' && b.parts.every((p) => p.type === 'text' && (p.bold || !p.text.trim())) && !label(b));
@@ -104,11 +105,14 @@ const pairInRow = (row: Block[][]) => row.some(([first]) => !!first && isPair(fi
 const asksItself = (row: Block[][]) => row.some(isProblem) || (pairInRow(row) && row.some(([first]) => !!first && first.kind !== 'table' && /[.?!]["”’)]*$/.test(words(first))));
 
 /** A row with nothing but places to write: empty cells, "____", or "Answer" next to one. */
-const isSpace = (table: TableBlock, r: number) => !!table.rows[r]?.some((cell, c) => isEmptyCell(table, r, c) || cell.some(hasBlank)) && table.rows[r].every((cell, c) => isEmptyCell(table, r, c) || (cell.length > 0 && cell.every((b) => isLine(b) || (b.kind !== 'table' && ANSWER.test(words(b))))));
+const isSpace = (table: TableBlock, r: number) => !!table.rows[r]?.some((cell, c) => isEmptyCell(table, r, c) || cell.some(hasBlank)) && table.rows[r].every((cell, c) => isEmptyCell(table, r, c) || (cell.length > 0 && cell.every(isPlace)));
+/** "What is iron? | What is salt?" may name two columns, but not when the next row asks something again. */
+const onlyAsks = (row: Block[][]) => row.every(([first]) => !!first && first.kind !== 'table' && !numbered(first) && asks(words(first)));
 /** A table that only sets out questions or lines side by side or one under the other, so its first row names no columns. */
 export function isGrid(table: TableBlock): boolean {
   const { rows, names = 0 } = table;
-  return isLines(table) || [rows[names], rows.find((_, r) => r > names && !isSpace(table, r))].every((row) => !!row && asksItself(row));
+  const both = [rows[names], rows.find((_, r) => r > names && !isSpace(table, r))];
+  return isLines(table) || [asksItself, onlyAsks].some((asked) => both.every((row) => !!row && asked(row)));
 }
 
 /** For every row, the one that says what its cells are for: the names of the columns, or what a row of places to write stands under. */
@@ -119,7 +123,7 @@ export function headsOf(table: TableBlock): (number | undefined)[] {
   return rows.map((row, r) => {
     if (!isSpace(table, r)) near = r;
     // "1. What is iron? | 2. What is salt?" has its space there, and so has "Examples | Non-examples" between two such rows. "Ann | 12" is an example of how to fill in the table.
-    const asked = rows[near].every(isProblem) || (isSpace(table, near - 1) && rows[near].length === row.length && rows[near].every((cell) => cell.length));
+    const asked = rows[near].every(isProblem) || onlyAsks(rows[near]) || (isSpace(table, near - 1) && rows[near].length === row.length && rows[near].every((cell) => cell.length));
     return near < r && asked ? near : usual;
   });
 }
@@ -146,7 +150,7 @@ export function isEmptyCell(table: TableBlock, row: number, column: number): boo
 // ---- lines a), b), c) under a question: choices with one answer, or parts to answer one by one?
 const CHOICE_WORD = /^(?:true|false|yes|no|agree|disagree|always|sometimes|never|both|neither|not sure)\W*$|^(?:all|none) of (?:the|these)\b/i;
 const WORD_BANK = /\b(?:word|answer) (?:bank|box|list)\b/i;
-const CHOOSES = /\bwhich\b|\b(?:choose|select|pick|tick)\b|\b(?:circle|underline|check|mark|shade|cross out)\b.{0,40}\b(?:answers?|options?|choices?|best|letter)\b|\bletter of\b/i;
+const CHOOSES = /\bwhich\b|\b(?:choose|select|pick|tick)\b|\b(?:circle|underline|check|mark|shade|cross out)\b.{0,40}\b(?:answers?|options?|choices?|best|letter|one|apply)\b|\bletter of\b/i;
 const MARKS = /\b(?:circle|underline|check|mark|shade|cross out)\b/i; // "Circle the mammal." has choices, "Circle the verb." may have sentences
 const ONE_BY_ONE = /\b(?:each|every)\b(?!(?: \S+){1,3} (?:is|are|was|were|has|costs?|gets?|holds?|weighs|measures)\b)/i; // not "if each side is 4 cm"
 const THESE = /(?<!\b(?:which|one|any|all|none|some|two) of (?:the )?)\b(?:these|following)\b/i;
@@ -161,6 +165,8 @@ const VALUE = /^(?!\p{L}\()(?:\p{L}\s*=\s*)?[^=+×*÷]*[\d\uFFFC][^=+×*÷]*$/u;
 const EQUATION = /^(?!\p{L}\s*=)[^=]*[^\s=]\s*=\s*[^\s=]/u; // "2x = 10" is a task, "x = 5" an answer
 const TWO_WAY = /(?:^|[.:]\s+)(?:is|are|am|was|were|do|does|did|can|could|will|would|should|has|have|had)\b[^.?]*\?$/i;
 
+/** "Select one:" or "2 points" on a line between a question and its choices */
+const NOTE = /^\W*(?:(?:choose|select|pick|tick|check|circle|mark|underline)(?:\W+(?:only|one|two|three|\d|all|any|that|apply|of|the|following|best|correct|right|answers?|options?|choices?|letters?|box(?:es)?|ovals?))+|\d+\s*(?:marks?|points?|pts?))\W*$/i;
 const ALL_IN_ONE_LINE = /^\s*\(?a[.)].*?\sb[.)]\s/i;
 const NEXT_IN_LINE = /(?<!\s)\s+\(?[b-z][.)]\s+/i;
 const MOST = 12;
@@ -176,7 +182,8 @@ function lettersIn(b: Block | undefined): TextBlock[] {
 }
 /** Something to look at or to read between a question and its choices. */
 const isFigure = (b: Block | undefined) => !!b && (b.kind === 'picture' || b.kind === 'equation' || b.kind === 'table') && !hasBlank(b) && !lettersIn(b).length;
-const isReading = (b: Block | undefined) => b?.kind === 'paragraph' && !numbered(b) && !sectionTitle(b) && !hasBlank(b) && (HOUSEKEEPING.test(words(b)) || (/[.!]["”’)]*$/.test(words(b)) && !asks(words(b))));
+const isNote = (b: Block | undefined): b is TextBlock => b?.kind === 'paragraph' && !numbered(b) && !hasBlank(b) && (NOTE.test(words(b)) || HOUSEKEEPING.test(words(b)));
+const isReading = (b: Block | undefined) => b?.kind === 'paragraph' && !numbered(b) && !hasBlank(b) && (isNote(b) || (!sectionTitle(b) && /[.!]["”’)]*$/.test(words(b)) && !asks(words(b))));
 
 /** The lettered lines that line `i` stands with, their question, and what they are to it. Not `sure` means the teacher has to say. */
 function lettersAt(blocks: Block[], i: number): Run | undefined {
@@ -193,19 +200,21 @@ function lettersAt(blocks: Block[], i: number): Run | undefined {
   if (lines.length > MOST || (lines.length < 2 && !ALL_IN_ONE_LINE.test(words(line)))) return;
 
   // "3. Find the area." may have a picture, a table or a sentence under it before its choices.
-  let near = from - 1;
-  while (isFigure(blocks[near])) near--;
+  const leads = (b: Block | undefined): b is TextBlock => !!b && b.kind !== 'table' && !same(b) && !(sectionTitle(b) && !asks(words(b)) && !WORD_BANK.test(words(b))) && !FORM_LINE.test(bare(b));
+  const above = (k: number) => { while (isFigure(blocks[k])) k--; return k; };
+  let near = above(from - 1);
+  while (isNote(blocks[near]) && leads(blocks[above(near - 1)])) near = above(near - 1);
   let far = near;
   while (from - far < MOST && (isFigure(blocks[far]) || isReading(blocks[far]))) far--;
   const at = numbered(blocks[far]) && !isLetter(blocks[far]) ? far : near;
   const question = blocks[at];
-  if (!question || question.kind === 'table' || same(question) || (sectionTitle(question) && !asks(words(question)) && !WORD_BANK.test(words(question))) || FORM_LINE.test(bare(question))) return;
+  if (!leads(question)) return;
   const options = lines.flatMap((b) => bare(b).split(NEXT_IN_LINE));
-  return { question: at, from, to, lines, count: options.length, ...whatAre(lines, options, question, blocks[to + 1], at < from - 1) };
+  return { question: at, from, to, lines, count: options.length, ...whatAre(lines, options, question, blocks[to + 1], blocks.slice(at + 1, from)) };
 }
 
 /** Rules of thumb again. They only decide when the signs all point one way. */
-function whatAre(lines: TextBlock[], options: string[], question: TextBlock, next: Block | undefined, shown: boolean): { are: Letters; sure: boolean } {
+function whatAre(lines: TextBlock[], options: string[], question: TextBlock, next: Block | undefined, between: Block[]): { are: Letters; sure: boolean } {
   const sure = (are: Letters) => ({ are, sure: true });
   const text = bare(question);
   if (question.letters) return sure(question.letters);
@@ -218,7 +227,8 @@ function whatAre(lines: TextBlock[], options: string[], question: TextBlock, nex
   const last = sentences.findLastIndex((sentence) => !HOUSEKEEPING.test(sentence) && !HOW.test(sentence));
   const sentence = sentences[last] ?? asked;
   const order = ORDER.test(sentence) || (/^(?:what|how|who)\b/i.test(sentence) && !endsAsking(sentence)); // "What is 3/4 of:"
-  const choosing = CHOOSES.test(asked);
+  const choosing = [question, ...between.filter(isNote)].some((b) => CHOOSES.test(bare(b)));
+  const shown = between.some((b) => !isNote(b));
   const one = endsAsking(sentence) || HINT.test(asked) || choosing || (OPEN.test(sentence) && !order); // it looks for one answer
   if (!choosing && options.some((o) => QUESTION_MARK.test(o))) return sure('parts');
   const task = (o: string) => QUESTION_MARK.test(o) || (/\s/.test(o) && ORDER.test(o));
@@ -299,6 +309,7 @@ function wantsAnswer(blocks: Block[], i: number, lead: string): boolean {
 function lineAsks(blocks: Block[], i: number, b: TextBlock, text: string): boolean {
   const run = lettersBelow(blocks, i);
   if (run) return run.are === 'choices';
+  if (isNote(b)) return false;
   if (isQuestionItem(blocks, i + 1) || isTask(blocks, i + 1)) return hasPair(text) && !asks(text); // directions above a list of questions
   if (hasPair(text) || isOption(blocks, i + 1) || (isPair(b) && blocks.length === 1)) return true; // a pair alone in a table cell
   if (pairBelow(blocks, i) && (TRUE_FALSE.test(text) || !endsAsking(text))) return false;
@@ -347,22 +358,81 @@ function hasSpaceBelow(blocks: Block[], i: number): boolean {
   return false;
 }
 
-/** A row without what its words are matched with: "a. how water moves" next to "1. osmosis" asks nothing itself. A blank shows which side it is. */
+/** A row without what its words are matched with: "a. how water moves" next to "1. osmosis" asks nothing itself, also when each cell has a list of them. A blank shows which side it is. */
 export function withoutMatches(row: Block[][]): Block[][] {
-  const letters = row.filter((cell) => cell.length === 1 && isLetter(cell[0]) && !ORDER.test(bare(cell[0])) && !QUESTION_MARK.test(bare(cell[0])));
-  return letters.length === 1 && row.some(([first]) => numbered(first) && !isLetter(first)) ? row.filter((cell) => (cell === letters[0]) === hasBlank(letters[0][0])) : row;
+  const [letters, more] = row.filter((cell) => cell.length && cell.every((b) => isLetter(b) && !isSum(b) && !ORDER.test(bare(b)) && !QUESTION_MARK.test(bare(b))));
+  const word = (b: Block) => numbered(b) && !(ORDER.test(bare(b as TextBlock)) && /[\s.]/.test(bare(b as TextBlock))) && !isLetter(b); // "1. compare", but not "1. Solve for x."
+  const matched = letters && !more && row.some((cell) => cell.filter(word).length > (letters.length > 1 ? 1 : 0)); // a), b) and c) next to one question are its choices
+  return matched ? row.filter((cell) => (cell === letters) === letters.some(hasBlank)) : row;
+}
+
+/** For the cells of a table that go on with a question in another cell, that cell: "1. Add." next to "a) 5 + 7 =", or above it. */
+export function questionsIn(table: TableBlock): Map<Block[], Block[]> {
+  const found = new Map<Block[], Block[]>();
+  const opened = new Set<Block[]>();
+  const above: (Block[] | undefined)[] = []; // for every column the question that goes on under it
+  for (const [r, row] of table.rows.entries()) {
+    let [beside, before]: (Block[] | undefined)[] = []; // the question in this row, and the one of the letters just before
+    const high = (c: number) => table.spans?.[r][c][1] ?? 1;
+    const matched = withoutMatches(row) !== row && !row.some((_, c) => high(c) > 1); // a cell joined down goes with more than one letter
+    const places = row.filter((cell) => cell.every(isPlace)).length;
+    const over = table.rows[r - 1] ?? [];
+    let letters = 0;
+    for (const [c, cell] of row.entries()) {
+      const [from, to] = [columnOf(table, r, c), columnOf(table, r, c + 1)];
+      if (cell.every(isPlace)) {
+        // One "Answer: ____" next to a) and b), or under them, is for their question.
+        const question = letters > places || high(c) > 1 ? before : row.length < over.length && over.every((inside) => found.has(inside)) ? above[from] : undefined;
+        if (question) found.set(cell, question);
+        continue;
+      }
+      let question: Block[] | undefined = beside ?? above[from] ?? before;
+      if (isLetter(cell[0])) {
+        if (!question || matched || !(opened.has(question) || /^a$/i.test(label(cell[0])))) continue;
+        found.set(cell, question);
+        opened.add(question);
+        before = question;
+        letters += cell.filter(isLetter).length;
+      } else {
+        const asked: boolean = cell.some((b) => numbered(b) || (b.kind !== 'table' && asks(words(b)) && !isNote(b))) || (!!beside && isSign(beside)); // "1." may have a cell of its own
+        if (!asked && (beside || !cell.some(sectionTitle))) continue; // a picture or "Choose one." between a question and its choices
+        beside = question = asked ? cell : undefined;
+      }
+      for (let k = from; k < to; k++) above[k] = question;
+    }
+  }
+  return found;
 }
 
 /** The rows of a table where every question needs a box of its own: not the names of the columns, and not a row with a place to write in it or under it. */
-function openRows(table: TableBlock): Block[][][] {
+function openRows(table: TableBlock, questions: Map<Block[], Block[]>): Block[][][] {
+  const asked = new Set(questions.values());
   const heads = headsOf(table);
+  const grid = isGrid(table);
   const asking = ([first]: Block[]) => !!first && first.kind !== 'table' && (numbered(first) || (asks(words(first)) && !/^answers?\b/i.test(words(first))));
   return table.rows.filter((row, r) => {
-    const names = r <= (table.names ?? 0) && table.rows.length > 1 && !asksItself(row);
+    const names = r <= (table.names ?? 0) && table.rows.length > 1 && !grid && !asksItself(row) && !row.some((cell) => asked.has(cell));
     const next = table.rows[r + 1];
     const below = isSpace(table, r + 1) && next.length >= row.length && heads[r + 1] === r; // the places under the questions are for them
     return !names && !below && !row.some((cell, c) => isEmptyCell(table, r, c) || (cell.some(hasBlank) && !asking(cell)));
-  }).map(withoutMatches);
+  }).map((row) => (row.some((cell) => questions.has(cell)) ? row : withoutMatches(row)));
+}
+
+const ROOM: Block = { kind: 'paragraph', level: 0, list: null, title: false, parts: [{ type: 'blank', n: 0, raw: '____' }] };
+const asTable = (cells: Block[][]): Block[] => (cells.length ? [{ kind: 'table', header: false, merged: false, rows: [cells] }] : []);
+/** The cells of a table where every question needs a box, each as a list of lines. Its letters in other cells come after them as a table, and then a line when it or its letters have a place in the table already. */
+export function listsOf(table: TableBlock): Map<Block[], Block[]> {
+  const questions = new Map(Array.from(questionsIn(table)).filter(([cell]) => !isSign(cell))); // "a)" alone does not tell what its words in the next cell are
+  const open = new Set(openRows(table, questions).flat());
+  const lists = new Map(Array.from(open).flatMap((cell) => (questions.has(cell) || (questions.size && cell.every(isNote)) ? [] : [[cell, cell]])));
+  for (const [question, cells] of Map.groupBy(questions.keys(), (cell) => questions.get(cell)!)) {
+    if (!open.has(question) && !cells.some((cell) => open.has(cell))) continue;
+    const room = [question, ...cells].every((cell) => open.has(cell)) ? [] : [ROOM];
+    const all = [...question, ...asTable(cells.filter((cell) => !cell.every(isPlace))), ...room];
+    // Only the letters with no place next to them need a box, but all of them tell whether they are choices.
+    lists.set(question, lettersAt(all, question.length)?.are === 'choices' ? all : [...question, ...asTable(cells.filter((cell) => open.has(cell))), ...room]);
+  }
+  return lists;
 }
 
 /** The line after which the box for question `i` comes: its last choice, or the equation or picture it speaks of. */
@@ -392,9 +462,15 @@ function spaces(blocks: Block[], from = 0, to = blocks.length - 1): Map<number, 
   return found;
 }
 
+const mark = (blocks: Block[], from?: number, to?: number) => spaces(blocks, from, to).forEach((lines, i) => { (blocks[i] as TextBlock).answer = lines; });
 export function markQuestions(blocks: Block[]): void {
-  for (const [i, b] of blocks.entries()) if (b.kind === 'table' && lettersAt(blocks, i)?.are !== 'choices') openRows(b).flat().forEach(markQuestions);
-  for (const [i, lines] of spaces(blocks)) (blocks[i] as TextBlock).answer = lines;
+  for (const [i, b] of blocks.entries()) if (b.kind === 'table') {
+    const run = lettersAt(blocks, i);
+    if (!run) listsOf(b).forEach((lines) => markQuestions(lines));
+    // What the cells ask depends on the question above them, so they are judged like lines under it.
+    if (run?.are === 'parts') mark(blocks.toSpliced(i, 1, ...run.lines), run.question, i + run.lines.length - 1);
+  }
+  mark(blocks);
 }
 
 /** The blocks once the teacher has said what the lettered lines under block `i` are. Only those lines get other boxes. */
@@ -432,10 +508,11 @@ export function withoutSpace(blocks: Block[]): number[] {
     if (b.answer !== undefined) return [];
     if (b.kind === 'table') {
       const gaps = b.rows.some((row, r) => isSpace(b, r) || row.some((_, c) => isEmptyCell(b, r, c))); // then "1." next to nothing but words is an example
-      const lacks = (cell: Block[], row: Block[][]) => withoutSpace(cell).length && !(isSign(cell) && (gaps || row.some(hasBox)));
-      return lettersAt(blocks, i)?.are !== 'choices' && openRows(b).some((row) => !pairInRow(row) && row.some((cell) => lacks(cell, row))) ? [i] : [];
+      const lists = listsOf(b);
+      const lacks = (cell: Block[], row: Block[][]) => withoutSpace(lists.get(cell) ?? []).length && !(isSign(cell) && (gaps || row.some(hasBox)));
+      return lettersAt(blocks, i)?.are !== 'choices' && b.rows.some((row) => !pairInRow(row) && row.some((cell) => lacks(cell, row))) ? [i] : [];
     }
-    if (answered.has(b)) return [];
+    if (answered.has(b) || (isNote(b) && answered.has(blocks[i - 1] as TextBlock))) return [];
     if (b.kind === 'picture') return maybeAsks(blocks, i) ? [i] : [];
     const asked = isQuestionItem(blocks, i) || isOrder(blocks, i, b) || (b.kind === 'heading' && (!!b.list || TYPED_LABEL.test(words(b))) && endsAsking(words(b)));
     return !asked || hasBlank(b) || hasParts(blocks, i, b) || hasSpaceBelow(blocks, i) ? [] : [i];

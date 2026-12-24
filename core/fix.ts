@@ -1,6 +1,6 @@
 // One fix by the teacher -> a new worksheet. The old one is never changed, so undo means keeping it.
 import { safeMathml } from './mathml.ts';
-import { withLetters } from './questions.ts';
+import { listsOf, withLetters } from './questions.ts';
 import { cutBlanks, textBlocks, type TextPart, typedMath, wordsAround } from './text.ts';
 import type { Block, Fix, Part, Path, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -14,12 +14,16 @@ function blockIn(blocks: Block[], [i, row, column, ...rest]: Path): Block {
 }
 export const blockAt = (worksheet: Worksheet, path: Path) => blockIn(worksheet.blocks, path);
 
-/** `change` gets the blocks at the end of the path, and which of them it is about. */
+/** `change` gets the blocks at the end of the path, and which of them it is about. After those of a table cell come the lettered lines that go with it. */
 function swap(blocks: Block[], [i, row, column, ...rest]: Path, change: (siblings: Block[], i: number) => Block[]): Block[] {
   if (row === undefined) return change(blocks, i);
   const table = blocks[i] as TableBlock;
-  const cells = table.rows[row];
-  return blocks.with(i, { ...table, rows: table.rows.with(row, cells.with(column, swap(cells[column], rest, change))) });
+  const cell = table.rows[row][column];
+  const lines = listsOf(table).get(cell) ?? cell;
+  const changed = swap(lines, rest, change);
+  const [was, letters] = [lines, changed].map((list) => list.slice(cell.length).flatMap((b) => (b.kind === 'table' ? b.rows[0] : [])));
+  const now = new Map([[cell, changed.slice(0, cell.length)], ...was.map((inside, k): [Block[], Block[]] => [inside, letters[k]])]);
+  return blocks.with(i, { ...table, rows: table.rows.map((cells) => cells.map((inside) => now.get(inside) ?? inside)) });
 }
 
 export function applyFix(worksheet: Worksheet, path: Path, fix: Fix): Worksheet {
