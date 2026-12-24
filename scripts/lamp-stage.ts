@@ -7,7 +7,7 @@ const SHADER = `#version 300 es
 precision highp float;
 uniform vec2 size, shift, sheet;  // the paper's corner is at the origin
 uniform vec3 eye, at, lamp, tint, fill;
-uniform float zoom, blur, focus, seed, hard;
+uniform float zoom, blur, focus, seed, hard, table;
 uniform sampler2D print;
 uniform vec4 mats[${MATS}];       // x, z of the corner, width and depth
 uniform vec2 rows[${MATS}];       // rows of domes, and how many in a row
@@ -76,14 +76,14 @@ vec3 shade(vec3 p, vec3 dir, float t) {
   vec2 on = p.xz / sheet;
   bool paper = on.x > 0. && on.x < 1. && on.y > 0. && on.y < 1.;
   bool mat = matsAt(p) < abs(p.y);
-  float shine = .035, dull = 18.;
-  // The table: dark oiled wood. Its boards run across, a little askew to the paper.
+  float shine = .03 * table, dull = 18.;
+  // The table: dark oiled wood, quiet enough to write on. Its boards run across, a little askew to the paper.
   vec2 w = mat2(.985, -.174, .174, .985) * p.xz;
   float board = floor(w.y / 34.), along = w.x * .05 + board * 7.3;
   float grain = fbm(vec2(along, w.y * .9 + 2.5 * fbm(vec2(along * 1.7, w.y * .12))));
   float pores = noise(vec2(w.x * .7, w.y * 9.));
   float gap = smoothstep(.0, .22, min(fract(w.y / 34.), 1. - fract(w.y / 34.)) * 34.);
-  vec3 base = vec3(.034, .025, .019) * (.45 + 1.1 * grain) * (.86 + .14 * pores) * mix(.25, 1., gap);
+  vec3 base = table * vec3(.030, .022, .0165) * (.68 + .64 * grain) * (.92 + .08 * pores) * mix(.5, 1., gap);
   if (mat) {
     base = vec3(.98, .605, .004) * (.95 + .1 * fbm(p.xz * 5.));
     shine = .07, dull = 24.; // rubber: a wide, soft highlight
@@ -97,7 +97,7 @@ vec3 shade(vec3 p, vec3 dir, float t) {
   for (int i = 1; i <= 4; i++) open += clamp(map(p + n * .16 * float(i)) / (.16 * float(i)), 0., 1.) * .25;
   open = .25 + .75 * open;
 
-  vec3 sum = base * fill * open * (mat ? 1.35 : 1.); // the paper throws light back at the mats
+  vec3 sum = base * fill * open * (mat ? 1.8 : 1.); // white paper all around throws light back at the mats
   vec3 to = lamp - p;
   vec3 light = tint * dot(lamp, lamp) / dot(to, to); // tint is the light in the corner of the paper
   to = normalize(to);
@@ -163,6 +163,8 @@ export interface Light {
   hard: number;
   /** What comes from everywhere else. */
   fill: Three;
+  /** How much of it the table gives back: 1 by day, less when nothing but the sheet should be bright. */
+  table: number;
 }
 export interface Mat { x: number; z: number; wide: number; deep: number; rows: number; many: number }
 
@@ -208,10 +210,10 @@ export function deskStage(canvas: HTMLCanvasElement, sheet: { picture: TexImageS
   gl.uniform2f(place("size"), width, height);
   gl.uniform2f(place("sheet"), sheet.wide, sheet.deep);
 
-  return (camera: Camera, { lamp, tint, fill, hard }: Light, mats: Mat[], passes: number) => {
+  return (camera: Camera, { lamp, tint, fill, hard, table }: Light, mats: Mat[], passes: number) => {
     if (mats.length > MATS) throw new Error(`Room for ${MATS} mats, and there are ${mats.length}.`);
     for (const [name, value] of Object.entries({ eye: eyeOf(camera), at: [camera.x, 0, camera.z] as Three, lamp, tint, fill })) gl.uniform3f(place(name), ...value);
-    for (const [name, value] of Object.entries({ zoom: camera.zoom, blur: camera.blur, focus: camera.focus, hard })) gl.uniform1f(place(name), value);
+    for (const [name, value] of Object.entries({ zoom: camera.zoom, blur: camera.blur, focus: camera.focus, hard, table })) gl.uniform1f(place(name), value);
     gl.uniform2f(place("shift"), ...camera.shift);
     gl.uniform1i(place("count"), mats.length);
     if (mats.length) {
