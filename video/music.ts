@@ -284,7 +284,8 @@ export async function score(length: number, starts: Record<string, number>, cues
     built(at) {
       for (const piece of PIECES) click(at + piece);
       thud(at + PIECES[1] + 0.1, 0.8);
-      chime(at + CHECKED + 0.4, ["F5", "A5", "C6"], 0.09, 0.85);
+      for (const part of CHECKED.slice(0, -1)) click(at + part, 0.7);
+      chime(at + CHECKED.at(-1)!, ["F5", "A5", "C6"], 0.09, 0.85);
     },
     light(at) {
       switched(at + LIT);
