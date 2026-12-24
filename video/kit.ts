@@ -8,8 +8,8 @@ export interface Scene {
   name: string;
   /** Seconds. */
   length: number;
-  /** Puts the scene on the stage and returns the function that draws it at a given second. */
-  build: (stage: HTMLElement) => Promise<(t: number) => Pointer | void>;
+  /** Puts the scene on the stage and returns the function that draws it at a given second. It may wait for the app first. */
+  build: (stage: HTMLElement) => Promise<(t: number) => Pointer | void | Promise<Pointer | void>>;
 }
 
 /** Where the mouse is on the stage, and whether its button is down. The recorder makes the real mouse follow. */

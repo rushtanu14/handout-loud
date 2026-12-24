@@ -38,7 +38,7 @@ iframe { display: block; border: 0; }
 .caption.kerbside { bottom: 92px; transform: translateY(50%); font-size: 50px; color: var(--white); }
 
 .arrow { position: absolute; left: 0; top: 0; z-index: 35; pointer-events: none; transform-origin: 7px 4px; filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.35)); }
-.file { position: absolute; left: 0; top: 0; z-index: 34; display: flex; align-items: center; gap: 18px; padding: 20px 30px 20px 22px; border-radius: 6px; background: #fff; font-size: 30px; font-weight: 600; box-shadow: 0 2px 4px rgb(0 0 0 / 0.16), 0 26px 50px -14px rgb(0 0 0 / 0.45); }
+.file { position: absolute; left: 0; top: 0; z-index: 34; display: flex; align-items: center; gap: 18px; padding: 20px 30px 20px 22px; border-radius: 6px; background: #fff; color: var(--ink); font-size: 30px; font-weight: 600; box-shadow: 0 2px 4px rgb(0 0 0 / 0.16), 0 26px 50px -14px rgb(0 0 0 / 0.45); }
 .file i { display: grid; gap: 6px; width: 40px; padding: 9px 7px; border: 2.5px solid var(--ink); border-radius: 3px; }
 .file i::before, .file i::after { content: ""; height: 3px; background: var(--ink); }
 .file i::after { width: 60%; }

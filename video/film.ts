@@ -7,7 +7,7 @@ import { scenes } from "./scenes.ts";
 const stage = document.getElementById("stage")!;
 const name = location.hash.slice(1);
 const scene = scenes.find((s) => s.name === name);
-let drawScene: (t: number) => Pointer | void;
+let drawScene: (t: number) => Pointer | void | Promise<Pointer | void>;
 
 /** Every animation the app starts by itself, and when it started on the film's clock. */
 const started = new Map<Animation, number>();
@@ -42,7 +42,7 @@ async function save(name: string, { buffer }: BufferTarget) {
 
 Object.assign(window, {
   scenes: scenes.map(({ name, length }) => ({ name, length })),
-  draw: (t: number) => drawScene((window.now = t)) ?? null,
+  draw: async (t: number) => (await drawScene((window.now = t))) ?? null,
   follow,
   settle: () => {
     for (const frame of document.querySelectorAll("iframe")) frame.contentDocument?.getAnimations().forEach((a) => a.finish());
@@ -102,6 +102,6 @@ Object.assign(window, {
 if (scene) {
   await Promise.all(["600 50px 'Atkinson Hyperlegible Next Variable'", "50px 'STIX Two Text'", "italic 50px 'STIX Two Text'"].map((font) => document.fonts.load(font)));
   drawScene = await scene.build(stage);
-  drawScene(0);
+  await drawScene(0);
   Object.assign(window, { ready: true });
 }
