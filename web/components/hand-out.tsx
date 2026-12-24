@@ -1,5 +1,6 @@
 // What the student would still miss, and the two files to hand out: the student page, and the copy of the Word file.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { boxesOf } from "../../core/boxes.ts";
 import { say } from "../../core/listen.ts";
 import { toPage } from "../../core/page.ts";
 import { withoutSpace } from "../../core/questions.ts";
@@ -23,7 +24,7 @@ const WORD_TYPES: Record<string, string> = {
 interface Props {
   open: Open;
   sheet: Worksheet;
-  /** What is not fixed, by the number of its line. */
+  /** What is not fixed, by the number of its line, or -1 for what is in no line, such as the header of the file. */
   left: { block: number; problem: Problem }[];
   onBack: () => void;
   onSpot: (block: number) => void;
@@ -31,14 +32,18 @@ interface Props {
 
 export function HandOut({ open: { id, name, bytes, steps, drafts }, sheet, left, onBack, onSpot }: Props) {
   const { unkept } = useDesk();
-  const noSpace = useMemo(() => withoutSpace(sheet.blocks), [sheet]);
+  const [noSpace, boxes] = useMemo(() => [withoutSpace(sheet.blocks), [...boxesOf(sheet.blocks).values()].flat().length], [sheet]);
   /** What became of the last file, and the lines with a fix that could not be put into it. */
   const [saved, setSaved] = useState<{ said: string; left: number[] }>();
   const title = useRef<HTMLHeadingElement>(null);
+  const became = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     scrollTo(0, 0);
     title.current!.focus({ preventScroll: true });
   }, []);
+  useEffect(() => {
+    if (saved) became.current!.scrollIntoView({ block: "nearest" });
+  }, [saved]);
 
   /** `mark` goes into the name under which the page keeps the typed answers. */
   const page = (mark = "") => new Blob([toPage(sheet, name).replace(/data-sheet="[^"]*/, `$&${mark}`)], { type: "text/html" });
@@ -76,11 +81,11 @@ export function HandOut({ open: { id, name, bytes, steps, drafts }, sheet, left,
   ].sort((a, b) => a.block - b.block);
   const toLine = (block: number) => (
     <button type="button" className="font-semibold underline underline-offset-4 pointer-coarse:min-h-11" onClick={() => onSpot(block)}>
-      Line {block + 1}
+      {block < 0 ? "Outside the lines" : `Line ${block + 1}`}
     </button>
   );
   return (
-    <section aria-labelledby="hand-out" className="grid max-w-[65ch] gap-4 pb-12 text-lg">
+    <section aria-labelledby="hand-out" className="grid max-w-[65ch] grid-cols-[minmax(0,1fr)] gap-4 pb-12 text-lg">
       <Button className="justify-self-start" onClick={onBack}>
         Back to the worksheet
       </Button>
@@ -92,7 +97,8 @@ export function HandOut({ open: { id, name, bytes, steps, drafts }, sheet, left,
           {missing.map(({ block, why }, i) => (
             <li key={i}>
               {toLine(block)}
-              {`, "${clip(say(sheet.blocks[block]), 6)}": ${why}`}
+              {block < 0 ? ": " : `, "${clip(say(sheet.blocks[block]), 6)}": `}
+              {why}
             </li>
           ))}
         </ul>
@@ -100,11 +106,18 @@ export function HandOut({ open: { id, name, bytes, steps, drafts }, sheet, left,
       {noSpace.length > 0 && (
         <div className="flex flex-wrap items-center gap-3">
           {noSpace.some((i) => sheet.blocks[i].kind !== "table") && <p>If the student should answer on a line without a box, go to that line and give it one.</p>}
-          <Button onClick={() => setSteps([...steps, ...noSpace.map((i): Step => ({ path: [i], fix: { kind: "answer-space", lines: 0 } }))])}>{noSpace.length === 1 ? "This line needs" : `These ${noSpace.length} lines need`} no box</Button>
+          <Button
+            onClick={() => {
+              setSteps([...steps, ...noSpace.map((i): Step => ({ path: [i], fix: { kind: "answer-space", lines: 0 } }))]);
+              title.current!.focus();
+            }}
+          >
+            {noSpace.length === 1 ? "This line needs" : `These ${noSpace.length} lines need`} no box
+          </Button>
         </div>
       )}
       <p>Handout Loud flags many directions that need sight or a pen, not all of them. Listen to the page once yourself before you hand it out.</p>
-      <p>The student page is one web page in one file. The student opens it in a browser, types the answers, and saves a copy to hand in or prints it.</p>
+      <p>The student page is one web page in one file, with {boxes === 1 ? "1 box" : `${boxes || "no"} boxes`} to answer in. The student opens it in a browser, types the answers, and saves a copy to hand in or prints it.</p>
       <p>
         The Word file is a copy of yours with your fixes in it. Nothing else in it is changed{sheet.elsewhere.some(([where]) => /^(?:hidden|white) text$/.test(where)) && ", so its hidden words are still there too"}. The answer boxes are only on the student page. Look it over in Word before you pass it on.
       </p>
@@ -115,7 +128,7 @@ export function HandOut({ open: { id, name, bytes, steps, drafts }, sheet, left,
         <Button onClick={() => window.open(URL.createObjectURL(page(` ${id}`)), "_blank", "noopener")}>See it as the student</Button>
         <Button onClick={saveWord}>Get the Word file</Button>
       </div>
-      <p role="status" className="font-semibold">
+      <p ref={became} role="status" className="font-semibold">
         {saved?.said}
         {!!saved?.left.length && (
           <>

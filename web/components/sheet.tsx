@@ -1,7 +1,7 @@
 // The teacher's own Word page, drawn again after every fix, with domes wherever a blind student would miss something. Every strip of domes is a button.
 import { cn } from "cn";
 import { type CSSProperties, memo, type MouseEvent, useEffect, useRef, useState } from "react";
-import { type Bench, inPlace } from "@/lib/bench";
+import { type Bench, bringUp, inPlace } from "@/lib/bench";
 import { nameOf, type Spot, spotsIn, type Stop } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
 import { measure, type Rect, type Strip, WIDE } from "@/lib/places";
@@ -54,6 +54,7 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
           motion: byKeyboard() ? undefined : last ? "sink" : "rise",
         }));
       });
+      if (!shown && current !== stops[0]) bringUp(current.id); // back from the end, or from a narrow window
     }
     redraw().catch(() => newest && onFail());
     return () => void (newest = false);
@@ -103,7 +104,7 @@ const Line = memo(function Line({ stop, shown: { places, strips, motion }, curre
   const place = places.get(stop)!;
   const spots = new Set(spotsIn([stop]));
   return (
-    <li id={stop.row === undefined ? `line-${stop.line + 1}` : undefined} data-stop={stop.id} aria-current={current || undefined} className="line" style={rectStyle(place)}>
+    <li id={stop.row === undefined ? `line-${stop.line + 1}` : undefined} data-stop={stop.id} tabIndex={-1} aria-current={current || undefined} className="line" style={rectStyle(place)}>
       {stop.pieces.map(({ text, spot, box }, i) => (
         <span key={i}>
           <span className="sr-only">{text}</span>

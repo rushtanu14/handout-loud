@@ -1,3 +1,4 @@
+// The page of the open worksheet: which of its parts are there, and where they stand. What they show and do is in web/lib/bench.ts.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Band } from "@/components/band";
 import { Summary } from "@/components/column";
@@ -49,12 +50,14 @@ const watch = (changed: () => void) => {
 /** One open worksheet. On a wide screen it is the drawn page with a column beside it, and otherwise the list of its lines. */
 function Work(open: Open) {
   const bench = useBench(open);
-  const { sheet, blocks, spots, opened, done, current, news, openSpot, moveTo } = bench;
+  const { sheet, blocks, stops, spots, outside, opened, done, playing, current, news, openSpot, moveTo } = bench;
   const wide = useSyncExternalStore(watch, () => roomy.matches);
   const [failed, setFailed] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const onDrawing = wide && !failed;
+  /** The line that the column is about. It does not run along with the voice. */
+  const line = opened ? (opened.path[0] ?? -1) : (done?.line ?? (playing ? undefined : current.line));
 
   useEffect(() => {
     title.current!.focus({ preventScroll: true });
@@ -64,12 +67,13 @@ function Work(open: Open) {
     stop();
     setFinishing(true);
   }
-  /** Back from the end to a line, with its first spot open. */
-  function backTo(line: number) {
+  /** Back from the end to the worksheet, or to one line of it with its first spot open. */
+  function back(line?: number) {
     setFinishing(false);
-    const spot = spots.find(({ path, problem }) => problem && path[0] === line);
-    if (spot) openSpot(spot);
-    else moveTo(bench.stops.findIndex((stop) => stop.line === line));
+    const spot = spots.find(({ path, problem }) => problem && (path[0] ?? -1) === line);
+    if (spot) return openSpot(spot);
+    title.current!.focus({ preventScroll: true });
+    if (line !== undefined) moveTo(stops.findIndex((stop) => stop.line === line));
   }
 
   return (
@@ -92,9 +96,9 @@ function Work(open: Open) {
           <HandOut
             open={open}
             sheet={sheet}
-            left={blocks.flatMap(({ problems }, block) => problems.filter(({ code }) => code !== "blank").map((problem) => ({ block, problem })))}
-            onBack={() => setFinishing(false)}
-            onSpot={backTo}
+            left={[...outside.map((problem) => ({ block: -1, problem })), ...blocks.flatMap(({ problems }, block) => problems.filter(({ code }) => code !== "blank").map((problem) => ({ block, problem })))]}
+            onBack={() => back()}
+            onSpot={back}
           />
         ) : onDrawing ? (
           // The column stands beside the sheet where there is room. On a narrower screen it stands above, and the work on a line lies over the sheet.
@@ -102,7 +106,7 @@ function Work(open: Open) {
             <div className="grid content-start gap-4 min-[1200px]:sticky min-[1200px]:top-6 min-[1200px]:order-1 min-[1200px]:self-start">
               {/* The picture can be seen on the sheet itself, so its form needs no second one. */}
               <div className="over-sheet empty:hidden min-[1200px]:[&_img]:hidden">
-                <LineWork bench={bench} line={opened ? (opened.path[0] ?? -1) : (done?.line ?? current.line)} onFinish={finish} />
+                {line !== undefined && <LineWork bench={bench} line={line} onFinish={finish} />}
               </div>
               <div className={opened ? "min-[1200px]:hidden" : ""}>
                 <Summary bench={bench} onFinish={finish} />

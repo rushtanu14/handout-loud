@@ -76,5 +76,5 @@ export const answerLine = (labelled: boolean): Piece[] =>
     const name = `Question 1, blank ${i + 1} of 2, after ${text.trim()}`;
     const box = { name, rows: 0 };
     const spot = { key: `blank ${i}`, path: [], box, letters: [0, 9] as [number, number], said: "" };
-    return [{ text }, labelled ? { text: ` ${name}, edit `, spot, box } : { text: "", spot }];
+    return [{ text }, labelled ? { text: ` ${name}, edit`, spot, box } : { text: "", spot }];
   });

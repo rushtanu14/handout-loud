@@ -1,12 +1,16 @@
 // The worksheet as the list of lines a student hears. It is there on small screens, at 400% zoom, and when the page cannot be drawn.
+import { useEffect } from "react";
 import { Heard } from "@/components/heard";
 import { LineWork } from "@/components/line-work";
-import type { Bench } from "@/lib/bench";
+import { type Bench, bringUp } from "@/lib/bench";
 import { nameOf } from "@/lib/line";
 
 export function Lines({ bench, onFinish }: { bench: Bench; onFinish: () => void }) {
   const { blocks, stops, spots, current, opened, press } = bench;
   const outside = spots.filter(({ path }) => !path.length);
+  useEffect(() => {
+    if (current !== stops[0]) bringUp(current.id); // back from the end, or from a wide window
+  }, []);
   return (
     <div className="bg-paper px-2 py-5 text-ink shadow-paper max-sm:-mx-2 sm:px-8 sm:py-8" onClick={press}>
       {outside.map((spot) => (

@@ -1,10 +1,10 @@
 // The band along the bottom: the line that is read, in large type, and under it the whole worksheet as a track to jump on.
 import { PauseIcon, PlayIcon } from "@phosphor-icons/react";
-import { memo, type PointerEvent, useEffect, useRef } from "react";
+import { memo, type PointerEvent, useEffect, useLayoutEffect, useRef } from "react";
 import { clip } from "../../core/text.ts";
 import { Heard } from "@/components/heard";
 import { Select } from "@/components/ui/select";
-import type { Bench } from "@/lib/bench";
+import { type Bench, placeOf } from "@/lib/bench";
 import { useDesk } from "@/lib/desk";
 import { spoken, type Stop } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
@@ -20,6 +20,7 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
   const words = useRef<HTMLParagraphElement>(null);
   const i = stops.indexOf(current);
   const toggle = () => (playing ? stop() : void playFrom());
+  const mute = voice === "none" && " This browser has no English voice of its own, so the words show without sound.";
 
   useEffect(() => {
     if (!keys) return;
@@ -27,10 +28,12 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const on = (what: string) => !!(event.target as Element).closest?.(what);
       if (on("input, select, textarea, math-field, summary, [role=slider]")) return;
+      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
       if (event.key === " " && !on("a, button")) toggle();
-      else if (event.key === "ArrowDown") moveTo(i + 1);
-      else if (event.key === "ArrowUp") moveTo(i - 1);
-      else return;
+      else if (step) {
+        moveTo(i + step);
+        placeOf(stops[i + step]?.id)?.focus({ preventScroll: true }); // Tab goes on to the strips of that line
+      } else return;
       event.preventDefault();
     };
     addEventListener("keydown", press);
@@ -38,7 +41,7 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
   }, [keys, stops, i, playing]);
 
   // Nothing that has the focus may end up under the band, however high its words make it.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const watch = new ResizeObserver(() => document.documentElement.style.setProperty("--high", `${band.current!.offsetHeight}px`));
     watch.observe(band.current!);
     return () => watch.disconnect();
@@ -70,12 +73,12 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
           {/* It can come up in the middle of the work, so it stands where the teacher looks. */}
           {unkept ? (
             <p role="alert" className="font-semibold text-band-foreground">
-              {unkept}, so finish before you close or refresh this page.
+              {unkept}, so finish before you close or refresh this page.{mute}
             </p>
           ) : (
             <p>
               Line {current.line + 1} of {blocks.length}. {spots.length === 1 ? "1 spot" : `${spots.length || "No"} spots`} left.
-              {voice === "none" ? " This browser has no English voice of its own, so the words show without sound." : keys && " Space plays, the arrow keys change the line."}
+              {mute || (keys && " Space plays, the arrow keys change the line.")}
             </p>
           )}
           <Select aria-label="Speed" defaultValue={rate} onChange={(event) => setRate(Number(event.target.value))} className="field-sizing-content border-transparent bg-transparent text-band-foreground [&>option]:text-ink">

@@ -86,7 +86,7 @@ test("a line that did not change keeps its stops, so a fix in a long worksheet s
 test("the first screen's line is the one the engine reads from the sample", () => {
   const { blocks } = review(readDocx(makeDocx(), DOMParser as never));
   const i = blocks.findIndex(({ block }) => block.kind !== "table" && block.parts.filter(({ type }) => type === "blank").length === 2 && flatText(block.parts).startsWith("x"));
-  const plain = ({ pieces }: Pick<Stop, "pieces">) => pieces.map(({ text, spot, box }) => [text.trim(), !!spot, !!box]);
+  const plain = ({ pieces }: Pick<Stop, "pieces">) => pieces.map(({ text, spot, box }) => [text, !!spot, !!box]);
   for (const given of [false, true]) assert.deepEqual(stopsOf(blocks, i, given).map(plain), [plain({ pieces: answerLine(given) })]);
 });
 
