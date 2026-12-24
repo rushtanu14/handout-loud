@@ -139,6 +139,7 @@ npm run film
 | `web` | The page. |
 | `server` | A small server for the built page. |
 | `video` | The demo film. |
+| `proof` | Two pages for the real NVDA to read, and the count of the lines that are the same. It has not run yet. |
 | `public/sample.docx` | The sample worksheet, made by `node core/sample.ts`. |
 
 ## Credits
