@@ -20,8 +20,13 @@ export const ready = startSpeech({ custom: async (locale: string) => rules[local
 /** The worksheet with everything the teacher did to it. */
 export const withSteps = (worksheet: Worksheet, steps: Step[]) => steps.reduce((now, { path, fix }) => (fix ? applyFix(now, path, fix) : now), worksheet);
 
+/** What a fix stands on. Whatever else a later version of this page finds out about a line, the fixes still fit. */
+const STANDS_ON = "kind parts type text raw alt mathml rows".split(" ");
+/** All that the first version knew of a line. It counted every word of that, so worksheets it kept are only known again by the same words. */
+const FIRST = "kind level list format number text parts title box answer type bold italic struck script line href colour mark raw n id mathml problems alt name inches ole decorative checked crop header names merged rows spans".split(" ");
+
 /** What the lines look like to this version of the page, in short. */
-export const linesOf = ({ blocks }: Worksheet) => blocks.map((block) => JSON.stringify(block, (key, value) => (key === "src" ? undefined : value)).length).join(" ");
+export const linesOf = ({ blocks }: Worksheet, names = STANDS_ON) => blocks.map((block) => JSON.stringify(block, names).length).join(" ");
 
 export const UPDATED = "This tool was updated since your last visit and reads some lines in another way now. What you did there could not be put back, so check the worksheet once more.";
 
@@ -30,9 +35,10 @@ export const UPDATED = "This tool was updated since your last visit and reads so
  * way. When most of them are, the lines may have moved, and a fix could land on the wrong one.
  */
 export function refit(worksheet: Worksheet, work: Work) {
-  const [was, now] = [work.lines, linesOf(worksheet)].map((lines) => lines.split(" "));
-  const same = now.flatMap((line, i): [number, number][] => (line === was[i] ? [[i, i]] : []));
-  let back = moved(work, new Map(was.length === now.length && same.length * 2 >= now.length ? same : []));
+  const was = work.lines.split(" ");
+  const [now, first] = [STANDS_ON, FIRST].map((names) => linesOf(worksheet, names).split(" ").flatMap((line, i): [number, number][] => (line === was[i] ? [[i, i]] : [])));
+  const same = now.length > first.length ? now : first;
+  let back = moved(work, new Map(was.length === worksheet.blocks.length && same.length * 2 >= was.length ? same : []));
   try {
     withSteps(worksheet, back.steps);
   } catch {
@@ -77,12 +83,12 @@ export function earlier(now: Worksheet, kept: Kept[]) {
   // The Word file that was saved here may have the old name now. More of its lines are the way the fixes made them.
   const inFile = sameBlocks(withSteps(readDocx(last.bytes), steps).blocks, now.blocks).size > places.size;
   const all = back.steps.length === steps.length;
-  const same = share >= 0.5 && all && back.drafts.size === drafts.size;
-  const stays = !same && id;
-  let note = "";
-  if (back.steps.length || stays || inFile) note = `You had ${same ? "this file" : "a file with this name"} open before.`;
-  if (inFile) note += " The fixes you saved are already in this one.";
-  else if (back.steps.length) note += all ? " Everything you did is put back." : ` ${back.steps.length} of the ${steps.length} things you did are put back. The other lines have changed.`;
-  if (stays) note += " The earlier file is still on the start page, as you left it.";
-  return { ...back, id: same ? id : "", note: (same && last.note) || note };
+  // Two worksheets made from one template share many lines as well, and then both have to stay.
+  const same = share >= 0.75 && all && back.drafts.size === drafts.size;
+  const note = [
+    id && same && share < 1 && "Most lines are the same, so this one takes its place on the start page.",
+    inFile ? "The fixes you saved are already in this one." : back.steps.length > 0 && (all ? "Everything you did is put back." : `${back.steps.length} of the ${steps.length} things you did are put back. The other lines, or the lines around them, have changed.`),
+    id && !same && "The earlier file is still on the start page, as you left it.",
+  ].filter(Boolean).join(" ");
+  return { ...back, id: same ? id : "", note: (same && last.note) || (note && `You had ${share === 1 ? "this file" : "a file with this name"} open before. ${note}`) };
 }

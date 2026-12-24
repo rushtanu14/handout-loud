@@ -8,6 +8,7 @@ import { byKeyboard } from "@/lib/motion";
 export function Drop() {
   const { open, unkept, kept, reading, refused } = useDesk();
   const tried = kept.some(({ id, steps, drafts }) => id === SAMPLE && steps.length + drafts.size);
+  const full = kept.filter(({ id }) => !unkept || id !== open?.id).length >= MOST; // the one that is not kept takes no place
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const reason = useRef<HTMLParagraphElement>(null);
@@ -64,7 +65,7 @@ export function Drop() {
         </p>
       )}
       {unkept && open && <p className="mt-3 text-lg">This browser is not keeping {open.name}. Opening another worksheet loses it and its fixes.</p>}
-      {kept.length >= MOST && (
+      {full && (
         <p className="mt-3 text-lg">
           This browser keeps {MOST} worksheets. Opening another one forgets the oldest, {kept.at(-1)!.name}, and its fixes.
         </p>

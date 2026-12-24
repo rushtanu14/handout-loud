@@ -74,11 +74,19 @@ const stored = (ask: (work: Work, i: number, all: Work[]) => boolean = () => fal
     all.onsuccess = () => {
       for (const work of all.result.filter(ask)) files.get(work.id).onsuccess = ({ target }) => (work.bytes = (target as IDBRequest).result);
     };
-    return () => all.result.sort((a, b) => b.at - a.at);
+    return () => {
+      sweep(all.result, /^worksheet \S+ /); // the example on the start page has no id in its names, and keeps its answers
+      return all.result.sort((a, b) => b.at - a.at);
+    };
   }).catch((): Kept[] => []);
 
 /** How many changes are being written down at this moment. Leaving the page now would lose them. */
-export let writing = 0;
+let writing = 0;
+// What is kept comes back after a refresh, also the words that are still being typed. The rest does not, on whichever page the teacher is.
+addEventListener("beforeunload", (event) => {
+  const { open, unkept } = desk;
+  if (writing || (unkept && open && open.steps.length + open.drafts.size)) event.preventDefault();
+});
 
 /** Writes down what was done to the open worksheet, but only over what this tab knows of it. A new file comes with its bytes. */
 export function keep(bytes?: Kept["bytes"]) {
@@ -102,7 +110,7 @@ export function keep(bytes?: Kept["bytes"]) {
 
 /** `why` is empty when `keep` stopped by itself. The first reason counts, because later writes fail for that one. */
 function notKept(why: unknown) {
-  if (!desk.unkept) set({ unkept: why ? "This browser is not keeping your work" : "This worksheet was opened or forgotten in another tab, so this browser no longer keeps your work here" });
+  if (desk.open && !desk.unkept) set({ unkept: why ? "This browser is not keeping your work" : "Another tab opened or forgot this worksheet. Your work here is no longer kept" });
 }
 
 /** Only the newest request to open something counts. An older one stops at its next step. */
@@ -164,6 +172,7 @@ export async function openSample() {
     const answer = await fetch("/sample.docx");
     if (!answer.ok) throw new Error(answer.statusText);
     const sample = await answer.blob();
+    if (mine === newest) await forget(SAMPLE); // with the answers that the person before typed as the student
     if (mine === newest) await openFile(new File([sample], "Sample worksheet.docx"), true);
   } catch {
     if (mine === newest) set({ reading: undefined, refused: "The sample could not be loaded. Check your connection, then try again." });
@@ -173,8 +182,12 @@ export async function openSample() {
 /** For the start page: what there is to go on with. */
 export async function look() {
   const kept = await stored();
-  // What is kept is read again when it is wanted, with what other tabs did to it. Only what is not kept has to stay open.
-  if (!desk.unkept && location.pathname !== "/worksheet") set({ open: undefined });
+  if (location.pathname !== "/worksheet") {
+    // What is kept is read again when it is wanted, with what other tabs did to it. Only what is not kept has to stay open.
+    if (!desk.unkept) set({ open: undefined });
+    // This browser can still keep what another tab did to that one. They are two from here on, so forgetting one leaves the other.
+    else if (kept.some(({ id }) => id === desk.open!.id)) set({ open: { ...desk.open!, id: newId() } });
+  }
   const { open } = desk;
   set({ kept: open ? [open, ...kept.filter(({ id }) => id !== open.id)] : kept });
 }
@@ -188,9 +201,15 @@ export function goOn(id: string) {
 /** Puts back what was open before a refresh, or what the start page offered. Resolves once it is known whether there was anything. */
 export async function restore() {
   if (location.pathname !== "/worksheet") return;
+  // A link from the list that is opened in a new tab has the id in its address.
+  const linked = new URLSearchParams(location.hash.slice(1)).get("go");
+  if (linked) history.replaceState({ id: linked }, "", "/worksheet");
   const wanted: string | undefined = history.state?.id;
-  // One that this browser does not keep stays on the screen, because there is no other copy of it.
-  if (desk.open && (desk.unkept || !wanted || wanted === desk.open.id)) return remember(desk.open.id);
+  // One that this browser does not keep stays on the screen, because there is no other copy of it. No file that is still being read may take its place.
+  if (desk.open && (desk.unkept || !wanted || wanted === desk.open.id)) {
+    newest++;
+    return remember(desk.open.id);
+  }
   const mine = ++newest;
   /** Whether the teacher went elsewhere while this one is being read, such as back to another worksheet. */
   const left = () => mine !== newest || location.pathname !== "/worksheet" || history.state?.id !== wanted;
@@ -198,6 +217,7 @@ export async function restore() {
     // A tab that cannot say which one it showed gets the only one there is. With more of them the teacher chooses.
     const kept = (await stored(({ id }, _, all) => (wanted ? id === wanted : all.length === 1))).find(({ bytes }) => bytes);
     if (left()) return;
+    if (desk.unkept) return remember(desk.open!.id); // the last change to it was refused in the meantime, so it stays as well
     if (!kept) return set({ open: undefined, refused: wanted && "The worksheet that was open here is no longer in this browser. To go on with it, open its Word file again." });
     set({ open: undefined, reading: kept.name, refused: undefined });
     const { readDocx, refit, linesOf, cleanPictures } = await engine();
@@ -236,11 +256,14 @@ export async function forget(id?: string) {
   return true;
 }
 
-/** Answers typed into "See it as the student" are kept by that page, under names that start like this and end with the id of the worksheet. They go when it goes. */
-function sweep(kept: Work[]) {
+/**
+ * Answers typed into "See it as the student" are kept by that page, under names that start like this and end with the id of the
+ * worksheet. They go when it goes. A student page that was left open can write them again, so they are looked for each time the list is read.
+ */
+function sweep(kept: Work[], names = /^worksheet /) {
   const ids = [...kept, ...(desk.open ? [desk.open] : [])].map(({ id }) => ` ${id}`);
   try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith("worksheet ") && !ids.some((id) => key.endsWith(id))) localStorage.removeItem(key);
+    for (const key of Object.keys(localStorage)) if (names.test(key) && !ids.some((id) => key.endsWith(id))) localStorage.removeItem(key);
   } catch {
     // Storage is blocked, so nothing was kept.
   }
