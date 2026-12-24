@@ -73,15 +73,19 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
 
       await tabTo(button(page, "Play this line"));
       await keyboard.press("Enter");
-      await button(page, "Play this line").waitFor();
-      await tabTo(button(page, "Label the blanks"));
-      await keyboard.press("Enter");
-      await tabTo(button(page, "Play it again"), "Shift+Tab");
-      await keyboard.press("Enter");
-      await page.waitForFunction(() => window.spoken.length === 2);
-      assert.deepEqual(await page.evaluate(() => window.spoken), ["x equals or x equals", "x equals Question 1, blank 1 of 2, after x equals, edit or x equals Question 1, blank 2 of 2, after or x equals, edit"]);
+      await page.waitForFunction(() => window.spoken.length);
+      await button(page, "Play this line").waitFor(); // it was read to its end
+      assert.deepEqual(await page.evaluate(() => window.spoken), ["Speed: m slash s"]); // nothing for the blank
+      const news = page.locator(".lamp-words [aria-live=polite]");
+      for (const [name, says] of [["On paper", 'On paper, this line is "Speed", a blank to fill in, and "m/s".'], ["Out loud", 'Out loud, this line is "Speed, m slash s". Nothing is said for the blank.']]) {
+        const light = page.getByRole("group", { name: "Show the worksheet" }).getByRole("button", { name });
+        await tabTo(light);
+        await keyboard.press("Enter");
+        await light.and(page.locator("[aria-pressed=true]")).waitFor();
+        assert.equal(await news.textContent(), says);
+      }
 
-      await tabTo(button(page, "Try the sample"));
+      await tabTo(button(page, "Try the sample"), "Shift+Tab");
       await keyboard.press("Enter");
       await hasFocus(page.getByRole("heading", { name: "Sample worksheet.docx" }));
       await tabTo(button(page, "Fix the first one"));
@@ -193,9 +197,13 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
     test(`axe finds nothing wrong in ${colorScheme}`, () =>
       visit({ colorScheme, reducedMotion: "reduce" }, async (page) => {
         await page.goto(base);
-        await page.getByRole("heading", { name: "What it does not do" }).scrollIntoViewIfNeeded();
-        await page.locator("iframe").waitFor();
-        await passesAxe(page, "landing");
+        for (const light of ["Out loud", "On paper"]) {
+          await button(page, light).click();
+          await passesAxe(page, `start page, ${light}`);
+        }
+        await page.getByRole("link", { name: "What it does not do" }).click();
+        await hasFocus(page.getByRole("heading", { name: "What it does not do" }));
+        await passesAxe(page, "what it does not do");
         await openSample(page);
         await passesAxe(page, "worksheet");
         for (const spot of ["Math typed as plain text", "Only looks like a heading", "Picture with no description", "Needs color to follow", "Maybe a picture of an equation"]) {
@@ -233,16 +241,17 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
               .filter((part) => {
                 const { left, right } = part.getBoundingClientRect();
                 const end = part.localName === "p" ? left + part.scrollWidth : right; // a long word can run out of its own paragraph
-                return part.checkVisibility() && !part.closest("[inert], .sr-only") && end > innerWidth + 1;
+                return part.checkVisibility() && !part.closest("[inert], .sr-only, [role=img] > *") && end > innerWidth + 1; // the start page cuts its picture off
               })
               .map((part) => part.outerHTML.slice(0, 120)),
           }));
           assert.deepEqual(over, { page: 0, parts: [] }, name);
         };
         await page.goto(base);
-        await page.getByRole("heading", { name: "What it does not do" }).scrollIntoViewIfNeeded();
-        await page.locator("iframe").waitFor();
-        await check(page, "landing");
+        await check(page, "start page");
+        await page.getByRole("link", { name: "What it does not do" }).click();
+        await hasFocus(page.getByRole("heading", { name: "What it does not do" }));
+        await check(page, "what it does not do");
         await openSample(page);
         await check(page, "worksheet");
         for (const spot of ["Math typed as plain text", "Picture with no description"]) {
@@ -349,14 +358,11 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       assert.equal(await page.getByText("Go back to").count(), 0);
       assert.equal(await everything(page), "[[[],[]],{},{}]");
 
-      // A student page that was left open writes its answers down once more. They go too, but not the ones in the example on the start page.
+      // A student page that was left open writes its answers down once more. They go too.
       await history.getByRole("textbox").last().fill("The Rhine");
-      await page.getByRole("heading", { name: "What it does not do" }).scrollIntoViewIfNeeded();
-      await page.frameLocator("iframe").getByRole("textbox").last().fill("One meter per second");
       assert.match(await everything(page), /The Rhine/);
       await page.goto(base);
-      await page.waitForFunction(() => localStorage.length === 1);
-      assert.match(await everything(page), /One meter per second/);
+      await page.waitForFunction(() => localStorage.length === 0);
     }));
 
   test("the worksheet that the first version kept is still there after the update", () =>
@@ -768,11 +774,14 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       async (page) => {
         const chooser = page.waitForEvent("filechooser", { timeout: 30_000 }); // asked for early, or Chrome may open a real one first
         await page.goto(base);
-        await tabTo(button(page, "Choose a Word file"));
+        await tabTo(button(page, "Play this line"));
+        await page.keyboard.press("Enter");
+        await page.getByText("This browser has no English voice of its own, so the words show without sound.").waitFor();
+        await tabTo(button(page, "Open your own Word file"), "Shift+Tab");
         await page.keyboard.press("Enter");
         await (await chooser).setFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
         assert.match((await page.getByRole("alert").textContent())!, /PDF/);
-        await hasFocus(button(page, "Choose a Word file"));
+        await hasFocus(button(page, "Open your own Word file"));
         await page.keyboard.press("Tab");
         await hasFocus(button(page, "Try the sample"));
         await page.keyboard.press("Enter");

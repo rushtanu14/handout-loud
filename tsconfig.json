@@ -16,5 +16,5 @@
     "skipLibCheck": true,
     "paths": { "@/*": ["./web/*"] }
   },
-  "include": ["core", "proof", "server", "web", "video/*.ts", "vite.config.ts"]
+  "include": ["core", "proof", "server", "web", "scripts/*.ts", "video/*.ts", "vite.config.ts"]
 }

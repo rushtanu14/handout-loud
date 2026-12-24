@@ -77,7 +77,7 @@ const stored = (ask: (work: Work, i: number, all: Work[]) => boolean = () => fal
       for (const work of all.result.filter(ask)) files.get(work.id).onsuccess = ({ target }) => (work.bytes = (target as IDBRequest).result);
     };
     return () => {
-      sweep(all.result, /^worksheet \S+ /); // the example on the start page has no id in its names, and keeps its answers
+      sweep(all.result);
       return all.result.sort((a, b) => b.at - a.at);
     };
   }).catch((): Kept[] => []);
@@ -262,10 +262,10 @@ export async function forget(id?: string) {
  * Answers typed into "See it as the student" are kept by that page, under names that start like this and end with the id of the
  * worksheet. They go when it goes. A student page that was left open can write them again, so they are looked for each time the list is read.
  */
-function sweep(kept: Work[], names = /^worksheet /) {
+function sweep(kept: Work[]) {
   const ids = [...kept, ...(desk.open ? [desk.open] : [])].map(({ id }) => ` ${id}`);
   try {
-    for (const key of Object.keys(localStorage)) if (names.test(key) && !ids.some((id) => key.endsWith(id))) localStorage.removeItem(key);
+    for (const key of Object.keys(localStorage)) if (key.startsWith("worksheet ") && !ids.some((id) => key.endsWith(id))) localStorage.removeItem(key);
   } catch {
     // Storage is blocked, so nothing was kept.
   }
