@@ -16,6 +16,7 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
   const { unkept } = useDesk();
   const voice = useVoiceState();
   const at = useReadingAt(current.id);
+  const band = useRef<HTMLElement>(null);
   const words = useRef<HTMLParagraphElement>(null);
   const i = stops.indexOf(current);
   const toggle = () => (playing ? stop() : void playFrom());
@@ -36,6 +37,13 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
     return () => removeEventListener("keydown", press);
   }, [keys, stops, i, playing]);
 
+  // Nothing that has the focus may end up under the band, however high its words make it.
+  useEffect(() => {
+    const watch = new ResizeObserver(() => document.documentElement.style.setProperty("--high", `${band.current!.offsetHeight}px`));
+    watch.observe(band.current!);
+    return () => watch.disconnect();
+  }, []);
+
   // Turns to the word that is said, like a page, when it is out of sight.
   useEffect(() => {
     const line = words.current!;
@@ -46,13 +54,13 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
   }, [at, current]);
 
   return (
-    <section aria-label="Listen" className="z-10 bg-band text-band-foreground tall:fixed tall:inset-x-0 tall:bottom-0">
-      {/* On a wide screen a long line runs off the side of the window, and turns when the voice gets there. */}
+    <section ref={band} aria-label="Listen" className="z-10 bg-band text-band-foreground tall:fixed tall:inset-x-0 tall:bottom-0">
+      {/* On a wide screen a long line runs off the side of the window, and turns when the voice gets there. The room after its end lets every word start the row. */}
       <div className="page flex items-center gap-4 pt-4 sheet:gap-5.5 sheet:pt-5.5 sheet:pr-0">
         <button type="button" aria-label={playing ? "Pause" : `Play from line ${current.line + 1}`} onClick={toggle} className="grid size-12 shrink-0 place-items-center rounded-full bg-band-foreground text-ink transition-[scale] duration-150 ease-out active:scale-[0.95] sheet:size-16">
           {playing ? <PauseIcon weight="fill" className="size-6" /> : <PlayIcon weight="fill" className="size-6" />}
         </button>
-        <p ref={words} aria-hidden className="relative max-h-[2lh] min-w-0 flex-1 overflow-hidden text-[1.625rem] leading-[1.4] font-medium sheet:text-[2.625rem] sheet:leading-[4rem] sheet:whitespace-nowrap">
+        <p ref={words} aria-hidden className="relative h-[2lh] min-w-0 flex-1 content-center-safe overflow-hidden text-[1.625rem] leading-[1.4] font-medium sheet:h-[1lh] sheet:text-[2.625rem] sheet:leading-[4rem] sheet:whitespace-nowrap sheet:after:inline-block sheet:after:w-full">
           <Heard pieces={current.pieces} at={at} />
         </p>
       </div>

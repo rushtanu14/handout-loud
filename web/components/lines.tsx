@@ -24,7 +24,7 @@ export function Lines({ bench, onFinish }: { bench: Bench; onFinish: () => void 
                 <Heard pieces={stop.pieces} buttons opened={opened?.key} />
               </p>
             ))}
-            <div className="pl-3.5">
+            <div className="pl-3.5 *:mb-5">
               <LineWork bench={bench} line={i} onFinish={onFinish} />
             </div>
           </li>

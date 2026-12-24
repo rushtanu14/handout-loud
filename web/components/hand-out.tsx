@@ -82,7 +82,7 @@ export function HandOut({ open: { id, name, bytes, steps, drafts }, sheet, left,
   return (
     <section aria-labelledby="hand-out" className="grid max-w-[65ch] gap-4 pb-12 text-lg">
       <Button className="justify-self-start" onClick={onBack}>
-        Back to the sheet
+        Back to the worksheet
       </Button>
       <h2 id="hand-out" ref={title} tabIndex={-1} className="mt-4 text-3xl font-bold">
         {missing.length ? `Ready, except for ${missing.length === 1 ? "1 thing" : `${missing.length} things`}` : "The student page is ready"}

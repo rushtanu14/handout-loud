@@ -2,9 +2,10 @@
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { boxesOf } from "../../core/boxes.ts";
+import { blockAt } from "../../core/fix.ts";
 import { review, say } from "../../core/listen.ts";
 import { clip } from "../../core/text.ts";
-import type { Problem } from "../../core/types.ts";
+import type { Fix, Path, Problem } from "../../core/types.ts";
 import { type Open, setSteps, type Step } from "./desk.ts";
 import { withSteps } from "./engine.ts";
 import { keyOf, listen } from "./heard.ts";
@@ -73,7 +74,11 @@ export function useBench(open: Open) {
   }, []);
   useEffect(() => {
     const line = placeOf(at);
-    if (line && !(playing && away.current)) line.scrollIntoView({ block: line.offsetHeight < room(line) ? "nearest" : "start", behavior: byKeyboard() ? "instant" : "smooth" });
+    if (!line || (playing && away.current)) return;
+    // In the list, the form of the line has the focus now. In a low window there is no room for both, and then the focus counts.
+    const form = line.closest("li")!.contains(document.activeElement) && document.activeElement;
+    line.scrollIntoView({ block: line.offsetHeight < room(line) ? "nearest" : "start", behavior: form || byKeyboard() ? "instant" : "smooth" });
+    if (form) form.scrollIntoView({ block: "nearest" });
   }, [at]);
 
   /** Counts the times something started to play, so an older run knows that it is over. */
@@ -129,12 +134,17 @@ export function useBench(open: Open) {
     said.current = "";
   }, [spots]);
 
+  /** What the student has from a fix. */
+  function gain(fix: Fix, path: Path, problem?: Problem): string {
+    if (fix.kind === "decorative") return "A screen reader skips this picture now.";
+    if (fix.kind === "letters") return `The student gets ${fix.are === "choices" ? "one box" : "a box each"} for ${problem!.letters!.range}.`;
+    return `The student now hears: ${clip(say(blockAt(withSteps(sheet, [{ path, fix }]), path)), 25).replace(/([^.])$/, "$1.")}`;
+  }
   /** Does something to the worksheet. What is done with one press is undone with one press. */
   function add(...more: Step[]) {
-    const [{ path, fix, boxes: all }] = more;
-    const line = path[0];
+    const [{ path, fix, problem, boxes: all }] = more;
     stop();
-    said.current = all ? "Every place to answer has its box now." : fix ? `Fixed. The student now hears: ${clip(say(withSteps(sheet, more).blocks[line]), 25).replace(/([^.])$/, "$1.")}` : "Left as it is.";
+    said.current = all ? "Every place to answer has its box now." : fix ? `Fixed. ${gain(fix, path, problem)}` : "Left as it is.";
     inPlace(current.id, () => {
       setSteps([...steps, ...more]);
       setOpenKey(undefined);

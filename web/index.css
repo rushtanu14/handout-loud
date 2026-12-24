@@ -93,18 +93,7 @@
   }
   @media (min-height: 30rem) {
     #worksheet {
-      --under: 7rem;
-    }
-    #worksheet[data-unkept] {
-      --under: 13rem;
-    }
-  }
-  @media (min-width: 900px) and (min-height: 30rem) {
-    #worksheet {
-      --under: 14rem;
-    }
-    #worksheet[data-unkept] {
-      --under: 16rem;
+      --under: calc(var(--high, 12rem) + 1.5rem); /* web/components/band.tsx measures how high the band is */
     }
   }
   body {
@@ -129,10 +118,10 @@
     background: var(--foreground);
     color: var(--background);
   }
-  /* Ink inside, white outside, so one of the two shows on every surface. */
+  /* Ink inside, white outside, so one of the two shows on every surface. Around a button of ink it is the other way round. */
   :focus-visible {
-    outline: 3px solid #1b1a16;
-    box-shadow: 0 0 0 6px #fff;
+    outline: 3px solid var(--ring, #1b1a16);
+    box-shadow: 0 0 0 6px var(--halo, #fff);
   }
   /* Headings that get the focus from a script are places to read from, not things to press. */
   [tabindex="-1"]:focus-visible {
@@ -156,10 +145,10 @@
     .over-sheet {
       position: fixed;
       right: 1rem;
-      bottom: calc(var(--under) - 2rem);
+      bottom: calc(var(--under) - 0.875rem);
       z-index: 5;
       width: 372px;
-      max-height: calc(100dvh - var(--under));
+      max-height: calc(100dvh - var(--under) - 1rem);
       overflow-y: auto;
       border: 2px solid var(--foreground);
       background: var(--background);
@@ -182,7 +171,7 @@
     margin-inline: 0.25em 0.05em;
     vertical-align: -0.18em;
   }
-  :is(:first-child, :first-child > .spot) > .domes.gap {
+  :is(span:first-child, :first-child > .spot) > .domes.gap {
     margin-inline: 0 0.3em;
   }
   .domes.foot {
@@ -202,9 +191,9 @@
     position: absolute;
     inset: calc((1em - 44px) / 2) -4px; /* room for a finger */
   }
-  .spot[aria-expanded="true"] {
+  .spot[aria-expanded="true"] > .domes {
     outline: 2px solid currentColor;
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
 
   /* On the drawn page everything lies at the place that web/lib/places.ts found for it. */

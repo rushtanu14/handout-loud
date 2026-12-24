@@ -1,13 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="4" fill="#fdcb0b" />
-  <g fill="#171610">
-    <circle cx="9" cy="10.5" r="5" /><circle cx="24" cy="10.5" r="5" /><circle cx="39" cy="10.5" r="5" />
-    <circle cx="9" cy="25.5" r="5" /><circle cx="24" cy="25.5" r="5" /><circle cx="39" cy="25.5" r="5" />
-    <circle cx="9" cy="40.5" r="5" /><circle cx="24" cy="40.5" r="5" /><circle cx="39" cy="40.5" r="5" />
-  </g>
-  <g fill="#ffea94">
-    <circle cx="9" cy="8.5" r="4.5" /><circle cx="24" cy="8.5" r="4.5" /><circle cx="39" cy="8.5" r="4.5" />
-    <circle cx="9" cy="23.5" r="4.5" /><circle cx="24" cy="23.5" r="4.5" /><circle cx="39" cy="23.5" r="4.5" />
-    <circle cx="9" cy="38.5" r="4.5" /><circle cx="24" cy="38.5" r="4.5" /><circle cx="39" cy="38.5" r="4.5" />
-  </g>
+  <defs>
+    <g id="dome">
+      <circle cx="2.2" cy="2.7" r="6.8" fill="#a97a00" />
+      <circle r="6.4" fill="#e3ad00" />
+      <circle cx="-0.4" cy="-0.5" r="4.6" fill="#ffdf5e" />
+    </g>
+  </defs>
+  <rect width="48" height="48" rx="4" fill="#fdc90a" />
+  <use href="#dome" x="12" y="13.5" /><use href="#dome" x="36" y="13.5" />
+  <use href="#dome" x="0" y="34.5" /><use href="#dome" x="24" y="34.5" /><use href="#dome" x="48" y="34.5" />
 </svg>

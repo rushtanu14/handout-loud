@@ -61,12 +61,13 @@ const SPOT: Record<Exclude<ProblemCode, "blank" | "not-read">, string> = {
   "text-box": "Floating text box",
   "choices-or-parts": "Choices or parts?",
   sign: "Sign that is not said",
-  "outside-page": "Outside the lines, not heard",
+  "outside-page": "Not heard",
 };
 /** The name of the button that stands there. It starts with the words it covers, if there are any. */
 export function nameOf({ path, problem, part, said }: Spot) {
   const kind = problem ? SPOT[problem.code as keyof typeof SPOT] : part !== undefined ? "Blank, not heard" : said ? "Empty cell" : "Room for an answer, not heard";
-  return [said.trim(), kind, path.length && `line ${path[0] + 1}`].filter(Boolean).join(", ");
+  const where = path.length ? `line ${path[0] + 1}` : /in the file's \w+/.exec(problem!.why);
+  return [said.trim(), kind, where].filter(Boolean).join(", ");
 }
 
 /** The answer line of the sample worksheet, as the engine reads it. Kept as text so the first screen needs no engine. */

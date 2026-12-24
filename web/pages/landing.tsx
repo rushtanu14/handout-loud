@@ -54,17 +54,7 @@ function Hero() {
             x<sup>2</sup> - 5x + 6 = 0.
           </span>
         </p>
-        <div className="twin mt-1">
-          <span className="contents">
-            <span>x</span>
-            <span>=</span>
-            <span className="rule" />
-            <span>or</span>
-            <span>x</span>
-            <span>=</span>
-            <span className="rule" />
-          </span>
-        </div>
+        <p className="mt-1 text-lg">x = ________ or x = ________</p>
       </div>
 
       <p aria-hidden className="mt-4 px-4 text-[clamp(1.6rem,6.4vw,3.6rem)] leading-[1.4] font-medium sm:pl-6">
