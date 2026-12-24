@@ -536,7 +536,7 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
             </h2>
             <p className="mt-3 max-w-[60ch] text-lg">The student page is one web page in one file. The student opens it in a browser, types the answers, and saves a copy to hand in or prints it.</p>
             <p className="mt-3 max-w-[60ch] text-lg">
-              The Word file is a copy of yours with your fixes in it. Nothing else in it is changed{sheet.elsewhere.some(([where]) => /^(?:hidden|white) text$/.test(where)) && ", so its hidden words are still there too"}. The answer boxes are only on the student page. Copies like this have not been opened in Word itself yet, so look yours over there before you pass it on.
+              The Word file is a copy of yours with your fixes in it. Nothing else in it is changed{sheet.elsewhere.some(([where]) => /^(?:hidden|white) text$/.test(where)) && ", so its hidden words are still there too"}. The answer boxes are only on the student page. Look it over in Word before you pass it on.
             </p>
             {noSpace.length > 0 && (
               <p className="mt-3 max-w-[60ch] text-lg">
