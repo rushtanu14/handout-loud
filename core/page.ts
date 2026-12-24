@@ -168,6 +168,7 @@ ${nameBox ? '<p><label class="with-box">Name <input type="text" id="name" data-q
 <textarea id="answers" rows="8" readonly aria-describedby="how"></textarea>
 <p id="how"></p>
 <button type="button" id="copy">Copy</button>
+<p id="copied" role="status"></p>
 </div>
 <div><button type="button" id="save">Save as a file</button><button type="button" id="print">Print or save as PDF</button><button type="button" id="clear">Clear my answers</button></div>
 <p id="status" role="status"></p>

@@ -5,7 +5,7 @@ export const SCRIPT = `(() => {
   const root = document.documentElement;
   const asItCame = root.cloneNode(true); // the file to save starts from this
   const at = (id) => document.getElementById(id);
-  const [note, earlier, count, answers, status] = ['note', 'earlier', 'count', 'answers', 'status'].map(at);
+  const [note, earlier, count, answers, copied, status] = ['note', 'earlier', 'count', 'answers', 'copied', 'status'].map(at);
   const own = [...document.querySelectorAll('[data-q][aria-label]')]; // the boxes of the worksheet
   const boxes = () => [...document.querySelectorAll('[data-q]')]; // also the page's own box for the name, and the answers from an earlier version
 
@@ -60,7 +60,7 @@ export const SCRIPT = `(() => {
   };
 
   // 2. What the page says about it.
-  const say = (words) => { status.textContent = words; status.scrollIntoView({ block: 'nearest' }); };
+  const say = (words, place = status) => { place.textContent = words; place.scrollIntoView({ block: 'nearest' }); };
   const linkTo = (b, words) => Object.assign(document.createElement('a'), { href: '#' + b.id, textContent: words });
   let shown;
   const show = () => {
@@ -93,15 +93,16 @@ export const SCRIPT = `(() => {
   const onPress = {
     get: () => {
       at('ready').hidden = false;
+      copied.textContent = '';
       answers.value = asText();
       answers.focus();
       answers.select();
     },
     copy: () => {
       onPress.get();
-      if (!document.execCommand('copy')) return say('This view does not let a button copy. Your answers are selected, so press ' + keys + '.');
+      if (!document.execCommand('copy')) return say('This view does not let a button copy. Your answers are selected, so press ' + keys + '.', copied);
       at('copy').focus();
-      say('Copied. Now paste it into Classroom or an email.');
+      say('Copied. Now paste it into Classroom or an email.', copied);
     },
     save: () => {
       const copy = asItCame.cloneNode(true);
@@ -128,6 +129,7 @@ export const SCRIPT = `(() => {
       boxes().forEach((b) => { b.value = ''; keep(b); });
       earlier.querySelectorAll('label').forEach((label) => label.remove());
       earlier.hidden = true;
+      copied.textContent = '';
       show();
       say('All answers are cleared.');
     },
@@ -164,7 +166,7 @@ export const SCRIPT = `(() => {
   };
   refresh();
   ['storage', 'focus', 'pageshow'].forEach((event) => addEventListener(event, refresh)); // the same page may be open in another tab
-  document.addEventListener('input', (e) => { status.textContent = ''; keep(e.target); show(); });
+  document.addEventListener('input', (e) => { copied.textContent = status.textContent = ''; keep(e.target); show(); });
   addEventListener('beforeunload', (e) => { if (!kept && boxes().some((b) => b.value !== b.defaultValue)) e.preventDefault(); });
 })();`;
 
@@ -173,7 +175,9 @@ export const MOST_ROWS = 8;
 
 export const STYLE = `
 @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; src: url(data:font/woff2;base64,${FONT}) format("woff2"); }
-:root { color-scheme: light dark; --ink: light-dark(#1b1a16, #f0f0ec); --paper: light-dark(#fff, #20201c); --desk: light-dark(#ebebe8, #131311); --edge: light-dark(#5c5c56, #a5a5a0); background: var(--desk); }
+/* Not with light-dark(): on an iPad without the updates of 2024 the boxes would have no edges. */
+:root { color-scheme: light dark; --ink: #1b1a16; --paper: #fff; --desk: #ebebe8; --edge: #5c5c56; --link: #0b4fb3; background: var(--desk); }
+@media screen and (prefers-color-scheme: dark) { :root { --ink: #f0f0ec; --paper: #20201c; --desk: #131311; --edge: #a5a5a0; --link: #9cc4ff; } }
 * { box-sizing: border-box; }
 body { font: 1.125rem/1.6 "Atkinson Hyperlegible Next", system-ui, sans-serif; margin: 0; padding: clamp(0rem, 5vw - 1.25rem, 2.5rem); color: var(--ink); overflow-wrap: break-word; }
 /* A sheet of paper, as wide as its text. Only a wide table makes it wider. */
@@ -184,7 +188,7 @@ h1 { font-size: 2.125rem; letter-spacing: -.01em; }
 main > :first-child { margin-top: 0; }
 ol, ul { padding-left: 2.25rem; }
 li::marker { font-weight: 700; }
-a { color: light-dark(#0b4fb3, #9cc4ff); }
+a { color: var(--link); }
 input, textarea, button { font: inherit; color: inherit; background: var(--paper); border: 2px solid var(--edge); border-radius: 4px; padding: .3rem .6rem; max-width: 100%; min-height: 2.75rem; scroll-margin: .5rem; }
 input, textarea { field-sizing: content; }
 input { margin: .25rem .2rem .25rem 0; min-width: min(11rem, 100%); }
@@ -200,22 +204,21 @@ td textarea { contain: inline-size; } /* so no column moves while somebody types
 tr:has(> :nth-child(6)) :is(input, textarea) { min-width: 5rem; }
 button { padding: .3rem 1rem; margin: 0 .5rem .5rem 0; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--paper); }
-#note { font-weight: 700; }
+[role=status] { font-weight: 700; }
+[role=status]:empty { margin: 0; }
 #earlier label { display: block; margin: 1rem 0; }
 #hand-in { margin-top: 3.5rem; border-top: 2px solid var(--ink); }
 #hand-in h2 { margin-top: 1.5rem; }
 #get { font-weight: 700; color: var(--paper); background: var(--ink); border-color: var(--ink); margin-bottom: 1rem; }
 #ready { margin-bottom: 1.5rem; }
 #answers { max-height: 24rem; }
-#status { font-weight: 700; }
-#status:empty { margin: 0; }
 #kept { margin-bottom: 0; }
 dialog { color: inherit; background: var(--paper); border: 2px solid var(--ink); border-radius: 4px; padding: 1.25rem 1.5rem .75rem; max-width: min(28rem, 100% - 2rem); }
 dialog p { margin: 0 0 1rem; font-weight: 700; }
 dialog::backdrop { background: #0009; }
 @media (pointer: coarse) { #count { line-height: 2.75rem; } #count a { padding-block: .65rem; } }
 .wide-table { overflow-x: auto; margin: 1rem 0; width: fit-content; max-width: 100%; }
-.wide-table:has(textarea) { width: auto; }
+.wide-table:has(textarea) { min-width: min(43rem, 100%); }
 .wide-table:has(textarea) table { width: 100%; }
 table { border-collapse: collapse; }
 th { background: var(--desk); }
@@ -237,8 +240,10 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
   :root { color-scheme: light; background: none; }
   body, main { width: auto; padding: 0; box-shadow: none; }
   main > * { max-width: none; }
-  #note, #hand-in, dialog, :is(input, textarea):has(+ ins) { display: none; }
+  #note, #hand-in, dialog { display: none; }
+  :is(input, textarea):has(+ ins) { display: none; }
   ins { white-space: pre-wrap; }
+  .with-box:has(ins) { display: inline; white-space: normal; }
   textarea + ins { display: block; }
   :focus-visible { outline: none; }
   li, tr, img { break-inside: avoid; }
@@ -246,11 +251,11 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
   td img { max-width: 100%; }
   th, td { padding: .2rem .35rem; }
   td textarea { overflow-wrap: anywhere; }
-  td :is(input, textarea), tr:has(> :nth-child(6)) :is(input, textarea) { min-width: 0; padding: .2rem; }
+  td :is(input, textarea), tr:has(> :nth-child(6)) :is(input, textarea) { min-width: 3rem; padding: .2rem; }
   tr:has(> :nth-child(6)) { font-size: .85em; }
 }
 `;
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
-export const SCRIPT_HASH = 'iMJGSZeGdH/mvBSj5XY6sefaFoTVkCUOmL4FcBzeUUw=';
-export const STYLE_HASH = 'nIsVkmFivqkw67Qhg7xcSnkPfUVV80xa2paEIGsgxBA=';
+export const SCRIPT_HASH = 'RHpWft9YvgO6IVrMaC72ox2KMGHGP8Upk+MChqZpyRc=';
+export const STYLE_HASH = 'nvABQdgwsOUcp/zMSi0oQVwKOD+s1bpXkg08OWWGru4=';

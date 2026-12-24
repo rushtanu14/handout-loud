@@ -45,7 +45,7 @@ async function has(page: Page, expected: string[], why?: string): Promise<void> 
   assert.deepEqual(await values(page), expected, why);
 }
 const press = (page: Page | Frame, name: string) => page.getByRole('button', { name, exact: true }).click();
-const told = (page: Page | Frame) => page.locator('#status').innerText();
+const told = (page: Page | Frame, where = '#status') => page.locator(where).innerText();
 const focused = (page: Page | Frame) => page.evaluate(() => document.activeElement!.id);
 const kept = (page: Page) => page.evaluate(() => Object.keys(localStorage).length);
 const download = async (page: Page, as: string) => {
@@ -166,10 +166,10 @@ test('"Hand in" counts the boxes, leads to the empty ones, and gives every answe
   assert.equal(await answers.inputValue(), text.replace('Question 3: (empty)', 'Question 3: 1.5'));
 
   await press(page, 'Copy');
-  assert.deepEqual([await told(page), await focused(page)], ['Copied. Now paste it into Classroom or an email.', 'copy']);
+  assert.deepEqual([await told(page, '#copied'), await focused(page)], ['Copied. Now paste it into Classroom or an email.', 'copy']);
   await page.evaluate(() => { document.execCommand = () => false; });
   await press(page, 'Copy');
-  assert.match(await told(page), /^This view does not let a button copy\. Your answers are selected, so press (?:Control|Command) C\.$/);
+  assert.match(await told(page, '#copied'), /^This view does not let a button copy\. Your answers are selected, so press (?:Control|Command) C\.$/);
   assert.equal(await focused(page), 'answers');
 
   // A name that ends a sentence needs no colon, and the page's own box for the name is not one of the worksheet.
@@ -326,7 +326,7 @@ test('a sealed preview blocks storage, downloads and printing, and the answers s
   assert.equal(await paste(), text);
   await sealed.getByLabel('Name', { exact: true }).fill('Ana Díaz');
   await press(sealed, 'Copy');
-  assert.equal(await told(sealed), 'Copied. Now paste it into Classroom or an email.');
+  assert.equal(await told(sealed, '#copied'), 'Copied. Now paste it into Classroom or an email.');
   assert.equal(await paste(), text.replace('Ana', 'Ana Díaz'));
   await press(sealed, 'Print or save as PDF');
   assert.equal(await told(sealed), 'If nothing opened, this view cannot print. Press Get my answers ready instead.');
