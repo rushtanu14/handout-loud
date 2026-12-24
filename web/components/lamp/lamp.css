@@ -21,6 +21,7 @@
   --tall: 100svh;
   /* The pictures for a phone. The wide ones are further down. */
   --shape: 1.1017;
+  --least: 100cqw;
   --rest-x: 31cqw;
   --rest-y: 43cqh;
   --x: var(--tall-blank-x);
@@ -66,7 +67,7 @@
 .lamp-view {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(15.5rem, 1fr) auto; /* the table takes what is left of the window */
+  grid-template-rows: auto minmax(clamp(9rem, 30svh, 12.5rem), 1fr) auto; /* the table takes what is left of the window */
   min-height: var(--tall);
   container-type: inline-size;
 }
@@ -114,7 +115,8 @@
 }
 .lamp-do > button {
   max-width: 100%;
-  padding-inline: 0.75rem;
+  padding-inline: min(0.75rem, 2.5vw);
+  font-size: clamp(0.9375rem, 4.2vw, 1rem); /* both fit beside each other from 360 pixels on */
   text-shadow: none;
 }
 .lamp-do > button + button {
@@ -146,12 +148,12 @@
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: 4.5rem;
+  height: min(4.5rem, 20cqh);
   background: linear-gradient(var(--background), transparent);
 }
 /* A window of another shape cuts something off. The blank keeps its place then, and no edge of the picture comes into view. */
 .lamp-table {
-  --wide: max(100cqw, 100cqh * var(--shape));
+  --wide: max(var(--least), 100cqh * var(--shape));
   --high: calc(var(--wide) / var(--shape));
   position: absolute;
   left: clamp(100cqw - var(--wide), var(--rest-x) - var(--x) * var(--wide), 0px);
@@ -258,6 +260,8 @@
   font-size: clamp(1rem, 5.9vw, 1.75rem);
   font-weight: 500;
   line-height: 1.5;
+}
+.lamp-words > p {
   white-space: nowrap;
 }
 .lamp-words > [aria-hidden] {
@@ -282,7 +286,7 @@
   border-bottom: max(2px, 0.06em) solid;
   vertical-align: -0.18em;
 }
-.lamp-silent {
+.lamp-words > .lamp-silent {
   font-size: 1rem;
   font-weight: 400;
   line-height: 1.35;
@@ -345,7 +349,9 @@
 @media (min-width: 56.25em) and (min-aspect-ratio: 5/4) {
   .lamp {
     --shape: 2.093;
-    --rest-x: 48cqw;
+    /* A low window moves the paper away from the words, and a high one brings more of the graph into view. */
+    --least: 108cqw;
+    --rest-x: max(30rem, clamp(46cqw, 62cqw - 29cqh, 52cqw));
     --rest-y: 72cqh;
     --x: var(--wide-blank-x);
     --y: var(--wide-blank-y);
@@ -366,7 +372,7 @@
     padding-bottom: 1.5rem;
   }
   .lamp h1 {
-    font-size: clamp(3rem, 4.45vw, 7rem);
+    font-size: clamp(2.5rem, 4.45vw, 7rem);
   }
   .lamp-line {
     max-width: 27em;
@@ -378,9 +384,9 @@
     margin-top: 2rem;
   }
   .lamp-do > button {
-    min-height: 3.25rem;
-    padding-inline: 1.5rem;
-    font-size: 1.125rem;
+    min-height: clamp(2.75rem, 3.6vw, 3.25rem);
+    padding-inline: clamp(0.875rem, 1.7vw, 1.5rem);
+    font-size: clamp(1rem, 1.25vw, 1.125rem);
   }
   .lamp-scene {
     grid-area: 1 / 1;
@@ -401,9 +407,9 @@
   }
   .lamp-words {
     position: relative;
-    font-size: clamp(2rem, 2.92vw, 3.25rem);
+    font-size: clamp(1.5rem, 2.92vw, 3.25rem);
   }
-  .lamp-silent {
+  .lamp-words > .lamp-silent {
     position: absolute;
     top: 86%;
     white-space: nowrap;
@@ -431,7 +437,7 @@
 }
 @media (min-width: 56.25em) and (min-aspect-ratio: 5/4) {
   ::view-transition-new(.light-on) {
-    --lamp: 48vw 63vh;
+    --lamp: 47vw 63vh;
   }
 }
 @keyframes light-on {

@@ -137,7 +137,7 @@ export function FirstView({ light = "first", still, at = -1, over, reading, trie
 /** Both are taken from the same place, so one lies exactly on the other. */
 const Picture = ({ light }: { light: "paper" | "loud" }) => (
   <picture>
-    <source media={WIDE} srcSet={[1800, 2880, 3780].map((width) => `/lamp/wide-${light}-${width}.avif ${width}w`).join(", ")} sizes="max(100vw, (100vh - 7rem) * 2.093)" />
+    <source media={WIDE} srcSet={[1800, 2880, 3780].map((width) => `/lamp/wide-${light}-${width}.avif ${width}w`).join(", ")} sizes="max(108vw, (100vh - 7rem) * 2.093)" />
     <img src={`/lamp/tall-${light}-1560.avif`} alt="" decoding="sync" fetchPriority={light === "paper" ? "high" : "low"} />
   </picture>
 );
