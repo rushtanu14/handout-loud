@@ -126,10 +126,12 @@ test(`${RUNS} random worksheets: one box for each blank, open question and empty
   each(({ worksheet, blanks, mathBlanks, emptyCells }) => {
     const answers = Array.from(textBlocks(worksheet.blocks)).filter(({ block }) => block.answer).length;
     const page = toPage(worksheet, 'Test.docx');
-    const boxes = page.slice(page.indexOf('<main>'), page.indexOf('<script>')).match(/<(?:input|textarea)[ >]/g) ?? [];
+    const boxes = page.slice(page.indexOf('<main>'), page.indexOf('<section')).match(/<(?:input|textarea)[ >]/g) ?? [];
     const own = /<label>Name <input/.test(page) ? 1 : 0;
     assert.equal(boxes.length, blanks + mathBlanks + emptyCells + answers + own);
-    assert.equal(page.match(/ data-name>/g)?.length, 1);
+    assert.equal(page.match(/ id="name"/g)?.length, 1);
+    const ids = Array.from(page.matchAll(/ id="([^"]*)"/g), ([, id]) => id);
+    assert.equal(new Set(ids).size, ids.length, 'every box is kept under a mark of its own');
   });
 });
 
@@ -152,8 +154,8 @@ test(`${RUNS} random worksheets: the preview says every box by the name it has o
 
 // Reads the page strictly: anything that looks like a tag has to be one the page is allowed to write.
 const ALLOWED = new Map(Object.entries({
-  h1: '', h2: '', h3: '', p: 'id role', label: '', strong: '', u: '', s: '', sup: '', sub: '', em: '', br: '', a: 'href', img: 'src alt width', span: 'class aria-hidden', mark: 'class', input: 'type autocomplete aria-label data-name', textarea: 'rows autocomplete aria-label data-name', ul: '', ol: 'type', li: 'value class',
-  div: 'class role aria-label tabindex id hidden', table: '', thead: '', tbody: '', tr: '', th: 'scope colspan rowspan', td: 'colspan rowspan', section: 'id aria-label', button: 'type id', main: '',
+  h1: '', h2: '', h3: '', p: 'id role', label: 'for', strong: '', u: '', s: '', sup: '', sub: '', em: '', br: '', a: 'href', img: 'src alt width', span: 'class aria-hidden', mark: 'class', input: 'type id data-q data-asks autocomplete aria-label', textarea: 'rows id data-q data-asks autocomplete aria-label readonly aria-describedby', ul: '', ol: 'type', li: 'value class',
+  div: 'class role aria-label tabindex id hidden', dialog: 'id aria-labelledby', table: '', thead: '', tbody: '', tr: '', th: 'scope colspan rowspan', td: 'colspan rowspan', section: 'id aria-label hidden', button: 'type id', main: '',
   math: 'xmlns display', mrow: '', mi: 'mathvariant', mn: 'mathvariant', mo: '', mtext: '', mfrac: 'linethickness', msqrt: '', mroot: '', msup: '', msub: '', msubsup: '', munder: '', mover: 'accent', munderover: '', mtable: '', mtr: '', mtd: '',
 }).map(([name, attributes]) => [name, new Set(attributes.split(' '))]));
 test(`${RUNS} random worksheets: hostile text, descriptions, names and links stay text`, () => {

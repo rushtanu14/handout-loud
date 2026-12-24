@@ -1,10 +1,11 @@
 // Blocks -> one accessible web page: real headings, lists, table headers, MathML and a labelled box for every answer.
-// Nothing remote. One script, allowed by its hash: it keeps the answers while typing and saves a copy with them in it.
+// Nothing remote. One script, allowed by its hash: it keeps what is typed and gets the answers ready to hand in.
 import { type Box, type Boxes, boxesOf } from './boxes.ts';
 import { NO_DESCRIPTION } from './listen.ts';
+import { fingerprint, marksOf } from './marks.ts';
 import { safeMathml } from './mathml.ts';
 import { esc } from './omml.ts';
-import { isFrame, isGrid, numberBlanks } from './questions.ts';
+import { isFrame, isGrid, numberBlanks, typedLabel } from './questions.ts';
 import { SCRIPT, SCRIPT_HASH, STYLE, STYLE_HASH } from './student.ts';
 import { canShow, flatText } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock, Worksheet } from './types.ts';
@@ -14,20 +15,16 @@ const LIST_TYPE = new Map([['decimal', '1'], ['lowerLetter', 'a'], ['upperLetter
 /** A box with the word before it, or the word and a sign as in "x =", so a phone can keep them on one line. */
 const BOX_AND_LABEL = /(?<![^\s<>])[^\s<>]+(?:\s[^\s<>\p{L}\d]+)?\s?<input [^>]*>[.,;:?!)]*/gu;
 
-const box = ({ name, rows, who }: Box) => {
-  const how = ` autocomplete="off" aria-label="${esc(name)}"${who ? ' data-name' : ''}`;
-  return rows ? `<textarea rows="${rows}"${how}></textarea>` : `<input type="text"${how}>`;
-};
-
-/** Short and stable for the same page, different for any other, so two worksheets never share kept answers. */
-function fingerprint(text: string): string {
-  let a = 0xdeadbeef;
-  let b = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    a = Math.imul(a ^ text.charCodeAt(i), 2654435761);
-    b = Math.imul(b ^ text.charCodeAt(i), 1597334677);
-  }
-  return [a ^ (b >>> 15), b ^ (a >>> 13)].map((n) => (n >>> 0).toString(36)).join('-');
+/** What the boxes are called in the list of answers: "Question 2" for "Answer to 2. Find the speed.", or the whole name where two would be the same. */
+export function shortNames(names: string[]): string[] {
+  const short = names.map((name) => {
+    const asked = /^Answer to (.+)$/s.exec(name)?.[1];
+    if (!asked) return name.replace(/^(Question [^\s,]+(?:, (?:equation )?blank \d+(?: of \d+)?)?|Equation blank(?: \d+)?), .*$/s, '$1').replace(/, table \d+, row \d+$/, '');
+    const number = typedLabel(asked)?.[1];
+    return number ? `Question ${number}` : asked[0].toUpperCase() + asked.slice(1);
+  });
+  const same = Map.groupBy(short, (name) => name.toLowerCase());
+  return short.map((name, i) => (same.get(name.toLowerCase())!.length > 1 ? names[i] : name));
 }
 
 /** What the page puts above the first line of the worksheet: the file's name as the title when there is none, and a box for the student's name. */
@@ -37,12 +34,22 @@ export function opening({ blocks }: Worksheet, file: string, boxes: Boxes): { ti
   return { title: title || file.replace(/\.docx$/i, '').trim() || 'Worksheet', heading: !own, nameBox: !Array.from(boxes.values()).flat().some(({ who }) => who) };
 }
 
-/** `file` is the name of the Word file. */
-export function toPage(worksheet: Worksheet, file: string): string {
+/** `file` is the name of the Word file. `id` stays the same when the teacher corrects the worksheet, so that the page finds the answers to the earlier version. */
+export function toPage(worksheet: Worksheet, file: string, id = ''): string {
   const { blocks, lang } = worksheet;
   const boxes = boxesOf(blocks);
   const boxesFor = (key: object) => boxes.get(key) ?? [];
+  const marks = marksOf(blocks, boxes);
+  const all = Array.from(boxes.values()).flat();
+  const names = shortNames(all.map(({ name }) => name));
   let tables = 0;
+
+  const box = (b: Box) => {
+    const name = names[all.indexOf(b)];
+    const { mark, asks } = marks.get(b)!;
+    const how = ` id="${mark}" data-q="${esc(name)}"${asks && name.startsWith('Question') ? ` data-asks="${esc(asks)}"` : ''} autocomplete="off" aria-label="${esc(b.name)}"`;
+    return b.rows ? `<textarea rows="${b.rows}"${how}></textarea>` : `<input type="text"${how}>`;
+  };
 
   function math(part: Extract<Part, { type: 'math' }>, inSentence: boolean): string {
     const equation = numberBlanks(safeMathml(part.mathml));
@@ -130,24 +137,43 @@ export function toPage(worksheet: Worksheet, file: string): string {
   }
 
   const { title, heading, nameBox } = opening(worksheet, file, boxes);
-  const content = `${heading ? `<h1>${esc(title)}</h1>\n` : ''}${nameBox ? '<p><label>Name <input type="text" autocomplete="off" data-name></label></p>\n' : ''}${render(blocks)}`;
+  const content = `${heading ? `<h1>${esc(title)}</h1>\n` : ''}${nameBox ? '<p><label>Name <input type="text" id="name" data-q="Name" autocomplete="off"></label></p>\n' : ''}${render(blocks)}`;
+  const english = /^en\b/i.test(lang) ? '' : ' lang="en"'; // for the page's own words
   return `<!DOCTYPE html>
-<html lang="${esc(lang)}" data-sheet="${fingerprint(title + content)}">
+<html lang="${esc(lang)}" data-sheet="${fingerprint(id || title + content)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-${STYLE_HASH}'; script-src 'sha256-${SCRIPT_HASH}'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'sha256-${STYLE_HASH}'; script-src 'sha256-${SCRIPT_HASH}'; base-uri 'none'; form-action 'none'">
 <title>${esc(title)}</title>
 <style>${STYLE}</style>
 </head>
 <body>
 <main>
-${content.replace(/^(?:<h1>.*?<\/h1>)?/s, (title) => `${title}\n<p id="note">Answers cannot be saved in this view. Download this file, then open it in a web browser.</p>\n`)}
-<section id="hand-in" aria-label="Save your work">
-<div id="buttons" hidden><button type="button" id="save">Save my answers</button><button type="button" id="print">Print or save as PDF</button><button type="button" id="clear">Clear my answers</button></div>
+${content.replace(/^(?:<h1>.*?<\/h1>)?/s, (title) => `${title}\n<p id="note" role="status"${english}>This view cannot keep your answers. Download this file, then open it in a web browser.</p>\n`)}
+<section id="earlier" aria-label="Earlier answers"${english} hidden>
+<h2>From an earlier version of this worksheet</h2>
+<p>These questions have changed or are gone. What you wrote is still here, so you can copy it.</p>
+</section>
+<section id="hand-in" aria-label="Hand in"${english} hidden>
+<h2>Hand in</h2>
+<p id="count"></p>
+<button type="button" id="get">Get my answers ready</button>
+<div id="ready" hidden>
+<label for="answers">Your answers as text</label>
+<textarea id="answers" rows="8" readonly aria-describedby="how"></textarea>
+<p id="how"></p>
+<button type="button" id="copy">Copy</button>
+</div>
+<div><button type="button" id="save">Save as a file</button><button type="button" id="print">Print or save as PDF</button><button type="button" id="clear">Clear my answers</button></div>
 <p id="status" role="status"></p>
+<p id="kept">This browser keeps what you type, so you can close the page and come back. A private window forgets it when you close it. On a computer you share, press Clear my answers before you leave.</p>
 </section>
 </main>
+<dialog id="sure" aria-labelledby="ask"${english}>
+<p id="ask">Clear every answer on this page?</p>
+<button type="button" id="no">Keep them</button><button type="button" id="yes">Yes, clear them</button>
+</dialog>
 <script>${SCRIPT}</script>
 </body>
 </html>

@@ -7,13 +7,15 @@ import { join } from 'node:path';
 import { after, before, test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { DOMParser } from '@xmldom/xmldom';
-import { type Browser, chromium, type Page } from 'playwright-core';
+import { type Browser, chromium, type Frame, type Page } from 'playwright-core';
 import { build, type Rollup } from 'vite';
 import { applyFix } from './fix.ts';
 import { review, say, startSpeech } from './listen.ts';
-import { toPage } from './page.ts';
+import { fingerprint } from './marks.ts';
+import { esc } from './omml.ts';
+import { shortNames, toPage } from './page.ts';
 import { readDocx } from './read-docx.ts';
-import { M, makeDocx, p, run } from './sample.ts';
+import { M, makeDocx, p, run, style } from './sample.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'handout-'));
 let browser: Browser;
@@ -36,27 +38,47 @@ const save = (name: string, html: string) => {
   writeFileSync(join(folder, name), html);
   return pathToFileURL(join(folder, name)).href;
 };
-const values = (page: Page) => page.$$eval('input, textarea', (boxes) => boxes.map((b) => (b as HTMLInputElement).value));
+const values = (page: Page | Frame) => page.$$eval('main [data-q]', (boxes) => boxes.map((b) => (b as HTMLInputElement).value));
+/** A page that is opened right after another one hears a moment later what was typed there. */
+async function has(page: Page, expected: string[], why?: string): Promise<void> {
+  for (let i = 0; i < 40 && JSON.stringify(await values(page)) !== JSON.stringify(expected); i++) await page.waitForTimeout(50);
+  assert.deepEqual(await values(page), expected, why);
+}
+const press = (page: Page | Frame, name: string) => page.getByRole('button', { name, exact: true }).click();
+const told = (page: Page | Frame) => page.locator('#status').innerText();
+const focused = (page: Page | Frame) => page.evaluate(() => document.activeElement!.id);
+const kept = (page: Page) => page.evaluate(() => Object.keys(localStorage).length);
 const download = async (page: Page, as: string) => {
-  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save my answers' }).click()]);
+  const [file] = await Promise.all([page.waitForEvent('download'), press(page, 'Save as a file')]);
   await file.saveAs(join(folder, as));
   return { name: file.suggestedFilename(), url: pathToFileURL(join(folder, as)).href };
 };
+/** A page with these lines. Lines that start with "# " are headings. */
+const pageOf = (lines: string[], id?: string) => toPage(read(lines.map((line) => (line.startsWith('# ') ? p(run(line.slice(2)), style('Heading1')) : p(run(line)))).join('')), 'Practice.docx', id);
 const cell = (t: string) => `<w:tc>${p(t && run(t))}</w:tc>`;
 const BODY = [
   p(run('Living things')), p(run('1. Explain why cells divide.')), p(run('Part B', '<w:b/>')), p(run('Speed: ____ m/s')), p(M.math(M.r('x='), M.frac(M.r('___'), M.r('2')), M.r('+'), M.r('___'))),
   `<w:tbl><w:tr>${cell('Metal')}${cell('Symbol')}</w:tr><w:tr>${cell('Iron')}${cell('')}</w:tr></w:tbl>`,
 ].join('');
 
-test('the policy allows exactly the one script and the one style sheet in the page', () => {
+test('the policy allows exactly the one script and the one style sheet in the page, and the typeface is inside it', () => {
   const html = toPage(read(), 'Sample.docx');
   const hash = (tag: string) => createHash('sha256').update(new RegExp(`<${tag}>([^]*?)</${tag}>`).exec(html)![1]).digest('base64');
-  assert.ok(html.includes(`content="default-src 'none'; img-src data:; style-src 'sha256-${hash('style')}'; script-src 'sha256-${hash('script')}'; base-uri 'none'; form-action 'none'"`));
+  assert.ok(html.includes(`content="default-src 'none'; img-src data:; font-src data:; style-src 'sha256-${hash('style')}'; script-src 'sha256-${hash('script')}'; base-uri 'none'; form-action 'none'"`));
   assert.equal(html.match(/<script/g)?.length, 1);
   assert.ok(!/ (?:style|on\w+)=/.test(html));
+  const font = readFileSync(new URL('../node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2', import.meta.url));
+  assert.ok(html.includes(`base64,${font.toString('base64')}`), 'core/font.ts is the file of the package');
 });
 
-test('answers survive a refresh, are saved into a file, and that file opens with them, still editable', async (t: TestContext) => {
+test('the boxes have short names in the list of answers, but never two the same', () => {
+  const names = ['Name', 'Question 1, blank 1 of 2, after x =', 'Answer to 2. Find the speed.', 'Answer to 3a) Why?', 'Answer to Explain why.', 'Question 4, equation blank 2, in x equals blank 1', 'Equation blank 1, in y equals blank 1', 'Mass where Object is Book, table 1, row 2', 'Blank 1 of 2, after The sun is'];
+  assert.deepEqual(shortNames(names), ['Name', 'Question 1, blank 1 of 2', 'Question 2', 'Question 3a', 'Explain why.', 'Question 4, equation blank 2', 'Equation blank 1', 'Mass where Object is Book', 'Blank 1 of 2, after The sun is']);
+  const twice = ['Answer to 1. Why? Part A', 'Question 1, after x =, Part B', 'Mass for Book, table 1, row 2', 'Mass for Book, table 2, row 2'];
+  assert.deepEqual(shortNames(twice), twice);
+});
+
+test('answers survive a refresh, come along in a saved file, and nothing but "Clear my answers" forgets them', async (t: TestContext) => {
   if (skip) return t.skip(skip);
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -65,84 +87,265 @@ test('answers survive a refresh, are saved into a file, and that file opens with
   context.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url())) asked.push(r.url()); });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(save('sheet.html', toPage(read(BODY), 'Cells.docx')));
+  const sheet = save('sheet.html', toPage(read(BODY), 'Cells.docx'));
+  await page.goto(sheet);
+  assert.deepEqual(await page.evaluate(async () => (await document.fonts.load('1em "Atkinson Hyperlegible Next"')).map((font) => font.status)), ['loaded']);
+  assert.equal(await page.locator('#note').isVisible(), false, 'nothing stands over the worksheet');
   const names = ['Name', 'Answer to 1. Explain why cells divide.', 'Speed', 'Equation blank 1, in x equals blank 1 over 2 plus blank 2', 'Equation blank 2, in x equals blank 1 over 2 plus blank 2', 'Symbol where Metal is Iron, table 1, row 2'];
   const typed = ['Ana Díaz', 'To grow.\nSecond "line" <b>&amp;', '</textarea><script>document.title="hacked"</script>', '"><img src=x>', '4', 'Fe'];
   for (const [i, name] of names.entries()) await page.getByRole('textbox', { name, exact: true }).fill(typed[i]);
   await page.reload();
-  assert.deepEqual(await values(page), typed);
+  await has(page, typed);
 
   await page.setViewportSize({ width: 1280, height: 420 });
   const file = await download(page, 'done.html');
-  assert.match(file.name, /^Cells Ana Díaz \d\d-\d\d-\d\d\.html$/); // the time, so a second save is a file of its own and not "(1)"
-  assert.ok((await page.getByRole('status').innerText()).includes(`in a file called ${file.name}.`));
-  assert.deepEqual(await values(page), typed);
+  assert.match(file.name, /^Cells Ana Díaz \d\d-\d\d-\d\d\.html$/); // the time, so a second file has a name of its own and not "(1)"
+  assert.equal(await told(page), `Look in your downloads for ${file.name}. If it is not there, press Get my answers ready instead. Your answers are still on this page.`);
   assert.ok(await page.locator('#status').evaluate((said) => said.getBoundingClientRect().bottom <= innerHeight), 'where the file is can be read without scrolling');
+  await page.reload();
+  await has(page, typed);
 
   // On another computer: nothing kept in the browser, only the file.
   const other = await browser.newContext({ offline: true });
   const again = await other.newPage();
   await again.goto(file.url);
-  assert.deepEqual(await values(again), typed);
-  assert.equal(await again.title(), 'Cells');
+  assert.deepEqual([await values(again), await again.title(), await kept(again)], [typed, 'Cells', 0]);
   await again.getByLabel('Speed').fill('7');
   const second = await download(again, 'done2.html');
   const last = await other.newPage();
   await last.goto(second.url);
   assert.deepEqual(await values(last), typed.with(2, '7'));
 
-  // The file has the answers now, so the next person at this computer finds nothing, and neither does a page that looks for them.
-  const kept = () => page.evaluate(() => Object.keys(localStorage).length);
-  const blank = typed.map(() => '');
-  assert.equal(await kept(), 0);
-  await page.reload();
-  assert.deepEqual(await values(page), blank);
-  await page.goto(file.url); // as the teacher opens what was handed in
-  assert.deepEqual([await values(page), await kept()], [typed, 0]);
-
-  // What is changed and not saved is kept, for that one page only.
-  const sheet = pathToFileURL(join(folder, 'sheet.html')).href;
+  // In the same browser the file is a page of its own, for a teacher who opens one after the other.
+  await page.goto(file.url);
+  assert.deepEqual([await values(page), await kept(page)], [typed, 1]);
   await page.getByLabel('Name', { exact: true }).fill('Someone else');
   await page.goto(sheet);
-  assert.deepEqual(await values(page), blank);
-  await page.getByLabel('Name', { exact: true }).fill('Bo');
-  await page.goto(save('other.html', toPage(read(BODY.replace('divide', 'die')), 'Cells.docx')));
-  assert.deepEqual(await values(page), blank);
+  await has(page, typed);
   await page.goto(file.url);
-  assert.deepEqual(await values(page), typed.with(0, 'Someone else'));
+  await has(page, typed.with(0, 'Someone else'));
 
-  page.once('dialog', (d) => d.accept());
   await page.goto(sheet);
-  assert.deepEqual(await values(page), blank.with(0, 'Bo'));
-  await page.getByRole('button', { name: 'Clear my answers' }).click();
-  await page.getByText('All answers are cleared.').waitFor();
+  await press(page, 'Clear my answers');
+  assert.equal(await focused(page), 'no', 'the button that changes nothing comes first');
+  await press(page, 'Keep them');
+  assert.deepEqual([await values(page), await focused(page)], [typed, 'clear']);
+  await press(page, 'Clear my answers');
+  await press(page, 'Yes, clear them');
+  assert.deepEqual([await told(page), await focused(page)], ['All answers are cleared.', 'clear']);
   await page.reload();
-  assert.deepEqual(await values(page), typed.map(() => ''));
+  await has(page, typed.map(() => ''));
+  assert.equal(await kept(page), 1, 'the file with "Someone else"');
+  await page.goto(file.url);
+  await press(page, 'Clear my answers');
+  await press(page, 'Yes, clear them');
+  await page.reload();
+  await has(page, typed.map(() => ''), 'the answers in a file do not come back either');
   assert.deepEqual([asked, errors], [[], []]);
   await context.close();
   await other.close();
 });
 
-test('with storage switched off the page says so, and saving still works', async (t: TestContext) => {
+test('"Hand in" counts the boxes, leads to the empty ones, and gives every answer as text', async (t: TestContext) => {
+  if (skip) return t.skip(skip);
+  const page = await browser.newPage();
+  await page.goto(save('hand-in.html', toPage(fixedSample(), 'Sample.docx')));
+  const count = page.locator('#count');
+  assert.equal(await count.innerText(), 'Answered: 0 of 8. Empty: name; date; question 1, blank 1 of 2; question 1, blank 2 of 2; question 2; question 3; Distance (m) where Time (s) is 1; Distance (m) where Time (s) is 2.');
+  for (const [name, answer] of [['Name', 'Ana'], ['Date', 'Monday'], ['Question 1, blank 1 of 2, after x =', '2'], ['Question 3, after Speed', ' '], ['Distance (m) where Time (s) is 1, table 1, row 3', '1.5'], ['Distance (m) where Time (s) is 2, table 1, row 4', '3\nor so']]) await page.getByLabel(name, { exact: true }).fill(answer);
+  assert.equal(await count.innerText(), 'Answered: 5 of 8. Empty: question 1, blank 2 of 2; question 2; question 3.');
+  await page.getByRole('link', { name: 'question 2' }).press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement!.getAttribute('aria-label')), 'Answer to 2. Find the value of the fraction with numerator x squared plus...');
+  await page.keyboard.type('5/3');
+  await press(page, 'Get my answers ready');
+  const text = 'Motion and Quadratics Practice\n\nName: Ana\nDate: Monday\nQuestion 1, blank 1 of 2: 2\nQuestion 1, blank 2 of 2: (empty)\nQuestion 2: 5/3\nQuestion 3: (empty)\nDistance (m) where Time (s) is 1: 1.5\nDistance (m) where Time (s) is 2: 3\nor so';
+  const answers = page.getByLabel('Your answers as text');
+  assert.deepEqual(await answers.evaluate((field: HTMLTextAreaElement) => [field.value, field.readOnly, document.activeElement === field, field.value.slice(field.selectionStart, field.selectionEnd) === field.value]), [text, true, true, true]);
+  assert.match(await page.locator('#how').innerText(), /^Press (?:Control|Command) C, then paste it into Classroom or an email\.$/);
+  await page.getByLabel('Question 3, after Speed').fill('1.5'); // after the text was made
+  assert.equal(await answers.inputValue(), text.replace('Question 3: (empty)', 'Question 3: 1.5'));
+
+  await press(page, 'Copy');
+  assert.deepEqual([await told(page), await focused(page)], ['Copied. Now paste it into Classroom or an email.', 'copy']);
+  await page.evaluate(() => { document.execCommand = () => false; });
+  await press(page, 'Copy');
+  assert.match(await told(page), /^This view does not let a button copy\. Your answers are selected, so press (?:Control|Command) C\.$/);
+  assert.equal(await focused(page), 'answers');
+
+  // A name that ends a sentence needs no colon, and the page's own box for the name is not one of the worksheet.
+  await page.goto(save('own.html', pageOf(['Why is the sky blue?', 'Name a color: ____'])));
+  assert.equal(await count.innerText(), 'Answered: 0 of 2. Empty: Why is the sky blue?, name a color. Your name is not filled in.');
+  await page.getByLabel('Answer to Why is the sky blue?').fill('The air.');
+  await page.getByLabel('Name a color').fill('Red');
+  await page.getByRole('link', { name: 'Your name' }).click();
+  await page.keyboard.type('Bo');
+  assert.equal(await count.innerText(), 'Answered: 2 of 2.');
+  await press(page, 'Get my answers ready');
+  assert.equal(await answers.inputValue(), 'Practice\n\nName: Bo\nWhy is the sky blue? The air.\nName a color: Red');
+
+  // Sixty boxes: a list of eight is enough to go on with.
+  await page.goto(save('sixty.html', pageOf(Array.from({ length: 60 }, (_, i) => `${i + 1}. Solve ${i + 2}x = 60. x = ____`))));
+  assert.match(await count.innerText(), /^Answered: 0 of 60\. Empty: question 1, question 2, .*question 8 and 52 more\. Your name/);
+  await press(page, 'Get my answers ready');
+  assert.equal((await answers.inputValue()).match(/\(empty\)/g)!.length, 61);
+  await page.close();
+});
+
+const FIVE = ['1. Solve 2x = 8. x = ____', '2. Solve 3x = 15. x = ____', '3. Solve x + 4 = 10. x = ____', '4. Why do we check an answer?', '5. What does the slope tell you?'];
+const FOUR = ['1. Solve 2x = 8. x = ____', '2. Solve x + 4 = 10. x = ____', '3. Why do we check an answer?', '4. What does the slope tell you?'];
+
+test('in a corrected worksheet every answer is at its own question, and the ones without a question are at the end', async (t: TestContext) => {
   if (skip) return t.skip(skip);
   const context = await browser.newContext();
-  await context.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('no'); } }));
   const page = await context.newPage();
-  await page.goto(save('nostore.html', toPage(read(BODY), 'Cells.docx')));
-  assert.match(await page.locator('#note').innerText(), /cannot keep your answers/);
-  await page.getByLabel('Name', { exact: true }).fill('Bo');
-  await page.goto((await download(page, 'bo.html')).url);
-  assert.equal((await values(page))[0], 'Bo');
+  // The second page comes from the same worksheet, from one opened on another computer, and from one with no id at all.
+  for (const [n, [first, second]] of [['a', 'a'], ['a', 'b'], [undefined, undefined]].entries()) {
+    const [old, corrected] = [save(`five-${n}.html`, pageOf(FIVE, first)), save(`four-${n}.html`, pageOf(FOUR, second))];
+    await page.goto(old);
+    const typed = ['Ana', '4', '5', '6', 'To be sure.', 'How steep it is.'];
+    for (const [i, box] of (await page.locator('main [data-q]').all()).entries()) await box.fill(typed[i]);
+    await page.goto(corrected);
+    await has(page, ['Ana', '4', '6', 'To be sure.', 'How steep it is.', '5']);
+    const gone = page.getByLabel('Question 2, "Solve 3x = 15. x = blank"', { exact: true });
+    assert.equal(await gone.inputValue(), '5'); // the last one, at the end of the page
+    assert.equal(await page.locator('#note').innerText(), 'This worksheet has changed since you started. Your answers to the questions that changed are at the end of the page.');
+    assert.ok((await page.locator('#count').innerText()).startsWith('Answered: 4 of 4.'));
+    await press(page, 'Get my answers ready');
+    assert.equal(await page.locator('#answers').inputValue(), 'Practice\n\nName: Ana\nQuestion 1: 4\nQuestion 2: 6\nQuestion 3: To be sure.\nQuestion 4: How steep it is.\n\nFrom an earlier version of this worksheet\nQuestion 2, "Solve 3x = 15. x = blank": 5');
+
+    // They come along in a file, and what is changed there stays.
+    const file = await download(page, `corrected-${n}.html`);
+    const other = await browser.newContext();
+    const again = await other.newPage();
+    await again.goto(file.url);
+    assert.equal(await again.getByLabel('Question 2, "Solve 3x = 15. x = blank"').inputValue(), '5');
+    await other.close();
+
+    // The old page still works, and so does the way back.
+    await gone.fill('five');
+    await page.goto(old);
+    await has(page, typed.with(2, 'five'));
+    assert.equal(await page.locator('#earlier').isVisible(), false);
+    await page.getByLabel('Name', { exact: true }).fill('Ana Díaz');
+    await page.goto(corrected);
+    await has(page, ['Ana Díaz', '4', '6', 'To be sure.', 'How steep it is.', 'five']);
+    assert.equal(await kept(page), 1, 'one worksheet, one set of answers');
+    await press(page, 'Clear my answers');
+    await press(page, 'Yes, clear them');
+    assert.deepEqual([await gone.count(), await page.locator('#earlier').isVisible(), await kept(page)], [0, false, 0]);
+  }
+
+  // Two worksheets with one title and one line for the name are still two worksheets.
+  const ticket = (...questions: string[]) => ['# Exit ticket', 'Name: ____  Date: ____  Period: ____', ...questions];
+  const monday = save('monday.html', pageOf(ticket('1. Is 7 prime?', '2. Name a gas.'), 'monday'));
+  await page.goto(monday);
+  for (const box of await page.locator('main [data-q]').all()) await box.fill('mine');
+  await page.goto(save('tuesday.html', pageOf(ticket('1. Is 9 prime?', '2. Name a metal.'), 'tuesday')));
+  assert.deepEqual(await values(page), ['', '', '', '', '']);
+  await page.goto(monday);
+  await has(page, ['mine', 'mine', 'mine', 'mine', 'mine']);
   await context.close();
 });
 
-test('with scripts switched off the page never offers a button that does nothing', async (t: TestContext) => {
+test('the same worksheet in two tabs keeps what is typed in both', async (t: TestContext) => {
+  if (skip) return t.skip(skip);
+  const context = await browser.newContext();
+  const [one, two] = [await context.newPage(), await context.newPage()];
+  const url = save('tabs.html', pageOf(FIVE, 'a'));
+  const box = (tab: Page, i: number) => tab.locator('main [data-q]').nth(i);
+  for (const tab of [one, two]) await tab.goto(url);
+  await box(one, 1).fill('4');
+  await has(two, ['', '4', '', '', '', '']);
+  await box(two, 2).fill('5');
+  await has(one, ['', '4', '5', '', '', '']);
+  // The corrected one from another computer takes the answers over when somebody types there, and the old one still shows them.
+  await two.goto(save('tabs-2.html', pageOf(FOUR, 'b')));
+  await has(two, ['', '4', '', '', '', '5']);
+  assert.match(await one.evaluate(() => Object.keys(localStorage).join()), new RegExp(`^worksheet ${fingerprint('a')}$`), 'opening a page changes nothing');
+  await box(two, 0).fill('Ana');
+  await has(one, ['Ana', '4', '5', '', '', '']);
+  assert.match(await one.evaluate(() => Object.keys(localStorage).join()), new RegExp(`^worksheet ${fingerprint('b')}$`));
+  await context.close();
+});
+
+test('a browser that keeps nothing says so first, and the answers can still be handed in', async (t: TestContext) => {
+  if (skip) return t.skip(skip);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const url = save('nostore.html', pageOf(FIVE));
+  await page.goto(url);
+  await page.getByLabel('Name', { exact: true }).fill('Bo');
+  assert.deepEqual([await page.locator('#note').isVisible(), await page.locator('#kept').isVisible()], [false, true]);
+
+  // The browser stops keeping them on the way, for example when it is full. An older answer must not come back over a new one.
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('full'); }; });
+  await page.getByLabel('Name', { exact: true }).fill('Bo Li');
+  assert.match(await page.locator('#note').innerText(), /^This view does not keep your answers\. When you are done, press Get my answers ready at the end of the page\.$/);
+  assert.equal(await page.locator('#kept').isVisible(), false);
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  assert.equal((await values(page))[0], 'Bo Li');
+  const [question] = await Promise.all([page.waitForEvent('dialog'), page.close({ runBeforeUnload: true })]);
+  assert.equal(question.type(), 'beforeunload');
+  await question.dismiss();
+  await context.close();
+
+  const blocked = await browser.newContext();
+  await blocked.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('no'); } }));
+  const other = await blocked.newPage();
+  await other.goto(url);
+  assert.match(await other.locator('#note').innerText(), /^This view does not keep your answers/);
+  await other.getByLabel('Name', { exact: true }).fill('Bo');
+  other.once('dialog', (d) => d.accept());
+  await other.goto((await download(other, 'bo.html')).url);
+  assert.equal((await values(other))[0], 'Bo');
+  await blocked.close();
+});
+
+test('a sealed preview blocks storage, downloads and printing, and the answers still come out as text', async (t: TestContext) => {
+  if (skip) return t.skip(skip);
+  const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(save('preview.html', `<!doctype html><title>Preview</title><textarea aria-label="Email"></textarea><iframe title="Preview" sandbox="allow-scripts" width="900" height="700" srcdoc="${esc(pageOf(FIVE))}"></iframe>`));
+  await page.frameLocator('iframe').locator('#note:visible').waitFor();
+  const sealed = page.frames()[1];
+  assert.match(await sealed.locator('#note').innerText(), /^This view does not keep your answers/);
+  assert.equal(await sealed.locator('#kept').isVisible(), false);
+  await sealed.getByLabel('Name', { exact: true }).fill('Ana');
+  await sealed.getByRole('link', { name: 'question 2' }).click();
+  await page.keyboard.type('5');
+  const text = 'Practice\n\nName: Ana\nQuestion 1: (empty)\nQuestion 2: 5\nQuestion 3: (empty)\nQuestion 4: (empty)\nQuestion 5: (empty)';
+  const email = page.getByLabel('Email');
+  const paste = async () => {
+    await email.fill('');
+    await email.press('ControlOrMeta+v');
+    return email.inputValue();
+  };
+  await press(sealed, 'Get my answers ready');
+  await page.keyboard.press('ControlOrMeta+c');
+  assert.equal(await paste(), text);
+  await sealed.getByLabel('Name', { exact: true }).fill('Ana Díaz');
+  await press(sealed, 'Copy');
+  assert.equal(await told(sealed), 'Copied. Now paste it into Classroom or an email.');
+  assert.equal(await paste(), text.replace('Ana', 'Ana Díaz'));
+  await press(sealed, 'Print or save as PDF');
+  assert.equal(await told(sealed), 'If nothing opened, this view cannot print. Press Get my answers ready instead.');
+  await press(sealed, 'Save as a file');
+  assert.match(await told(sealed), /^Look in your downloads for Practice Ana Díaz .*\. If it is not there, press Get my answers ready instead\./);
+  await press(sealed, 'Clear my answers');
+  await press(sealed, 'Yes, clear them');
+  assert.deepEqual([await values(sealed), errors], [['', '', '', '', '', ''], []]);
+  await page.close();
+});
+
+test('with scripts switched off the page says so, and offers no button that does nothing', async (t: TestContext) => {
   if (skip) return t.skip(skip);
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto(save('noscript.html', toPage(read(BODY), 'Cells.docx')));
   assert.equal(await page.getByRole('button').count(), 0);
-  assert.match(await page.locator('#note').innerText(), /cannot be saved in this view/);
+  assert.equal(await page.getByRole('heading', { name: /Hand in|earlier version/ }).count(), 0);
+  assert.equal(await page.locator('#note').innerText(), 'This view cannot keep your answers. Download this file, then open it in a web browser.');
   await context.close();
 });
 
@@ -163,10 +366,10 @@ test('a long answer shows in full on the screen and on paper, also in a table wi
   if (skip) return t.skip(skip);
   const page = await browser.newPage();
   await page.goto(save('long.html', toPage(read(LONG), 'Long.docx')));
-  for (const box of await page.locator('textarea').all()) await box.fill('It was Monday, because the graph shows that the line is lowest there and rises for the rest of the week.');
+  for (const box of await page.locator('textarea[data-q]').all()) await box.fill('It was Monday, because the graph shows that the line is lowest there and rises for the rest of the week.');
   await page.getByLabel('Speed').fill('about twelve and a half');
   const cut = () => page.evaluate(() => [
-    ...[...document.querySelectorAll('input, textarea')].filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.getAttribute('aria-label')),
+    ...[...document.querySelectorAll('[data-q]')].filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.getAttribute('aria-label')),
     ...[...document.querySelectorAll('.wide-table, .equation')].filter((b) => getComputedStyle(b).overflowX === 'visible' && b.scrollWidth > b.clientWidth + 1).map((b) => b.className),
     ...(document.documentElement.scrollWidth > innerWidth ? ['page'] : []),
   ]);
@@ -275,15 +478,28 @@ test('Chrome gives assistive technology the labels, headings, column names and m
   const cells = ['Distance (m) where Time (s) is 1, table 1, row 3', 'Distance (m) where Time (s) is 2, table 1, row 4'];
   assert.deepEqual(named('textbox').toSorted(), [...boxes, ...cells].toSorted()); // Chrome lists the tree level by level; the Tab key below checks the order
   assert.deepEqual(named('columnheader'), ['Time (s)', 'Distance (m)']);
-  assert.deepEqual(named('heading'), ['Motion and Quadratics Practice', 'Part A: Solve', 'Part B: Reading a graph']);
+  assert.deepEqual(named('heading'), ['Motion and Quadratics Practice', 'Part A: Solve', 'Part B: Reading a graph', 'Hand in']);
   assert.deepEqual(['MathMLMath', 'MathMLFraction', 'MathMLSquareRoot'].map((role) => named(role).length), [3, 3, 1]);
+  // With the keyboard alone: through the page, an answer in every box, then hand in.
   const stops: (string | null)[] = [];
   await page.locator('h1').click();
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 13; i++) {
     await page.keyboard.press('Tab');
     stops.push(await page.evaluate(() => document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.textContent));
+    if (await page.evaluate(() => document.activeElement!.matches('[data-q]'))) await page.keyboard.type('5');
   }
-  assert.deepEqual(stops, [...boxes, 'Table 1', ...cells, 'Save my answers', 'Print or save as PDF', 'Clear my answers']);
+  assert.deepEqual(stops, [...boxes, 'Table 1', ...cells, 'Get my answers ready', 'Save as a file', 'Print or save as PDF', 'Clear my answers']);
+  assert.equal(await page.locator('#count').innerText(), 'Answered: 8 of 8.');
+  await page.keyboard.press('Enter');
+  assert.equal(await focused(page), 'no');
+  await page.keyboard.press('Escape');
+  assert.equal(await focused(page), 'clear');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  assert.equal(await focused(page), 'answers');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  assert.deepEqual([await focused(page), (await values(page)).join('')], ['copy', '55555555']);
   await page.close();
 });
 

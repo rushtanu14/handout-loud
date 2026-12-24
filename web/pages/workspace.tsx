@@ -307,7 +307,7 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
   const findUnused = () => spots.flatMap((problems, i) => problems.map((problem) => ({ i, problem }))).find(({ i, problem }) => drafts.has(keyOf(i, problem)));
 
   /** `mark` goes into the name under which the page keeps the typed answers. */
-  const page = (mark = "") => new Blob([toPage(sheet, name).replace(/data-sheet="[^"]*/, `$&${mark}`)], { type: "text/html" });
+  const page = (mark = "") => new Blob([toPage(sheet, name, id).replace(/data-sheet="[^"]*/, `$&${mark}`)], { type: "text/html" });
   const ownName = name.replace(/\.docx$/i, "");
   /** Whether something typed is not used yet. Says so once, and goes there. */
   function warn(button: string) {
@@ -595,7 +595,7 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
               </div>
             )}
             <p className="mt-4 max-w-[60ch] text-lg">Handout Loud flags many directions that need sight or a pen, not all of them. Listen to the page once yourself before you hand it out.</p>
-            <p className="mt-3 max-w-[60ch] text-lg">The student page is one web page in one file. The student opens it in a browser, types the answers, and saves a copy to hand in or prints it.</p>
+            <p className="mt-3 max-w-[60ch] text-lg">The student page is one web page in one file. The student opens it in a browser, types the answers, and pastes them into Classroom or an email. Saving the page as a file or printing it works too.</p>
             <p className="mt-3 max-w-[60ch] text-lg">
               The Word file is a copy of yours with your fixes in it. Nothing else in it is changed{sheet.elsewhere.some(([where]) => /^(?:hidden|white) text$/.test(where)) && ", so its hidden words are still there too"}. The answer boxes are only on the student page. Look it over in Word before you pass it on.
             </p>

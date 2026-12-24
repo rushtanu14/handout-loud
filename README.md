@@ -61,7 +61,7 @@ The server sends the built page with strict headers and answers `/health`. It ke
 
 The browser keeps every worksheet you open, with its fixes, until you forget it. The start page lists them, the last one first. There is room for 20. When it is full, the start page says which one the next file will push out. A file takes the place of an earlier one with the same name only when most lines are the same and nothing you did to that one gets lost. Otherwise both stay. "Forget" removes a worksheet, its fixes and what you typed into "See it as the student".
 
-The student page keeps typed answers in the student's browser only until they are saved into the file to hand in. Answers that were never saved stay there, so on a shared computer the page asks the student to press "Clear my answers". Pictures go out without the details a camera stores, such as the place where a photo was taken.
+The student hands the answers in as text to paste into Classroom or an email. That also works in a preview that blocks downloads and storage. The student page keeps what is typed in the student's browser and forgets nothing by itself, so on a shared computer it asks the student to press "Clear my answers". When the teacher hands out a corrected worksheet, an answer comes back only where the words of its question are the same. The others stand at the end of the page. Pictures go out without the details a camera stores, such as the place where a photo was taken.
 
 ### The answer boxes
 
