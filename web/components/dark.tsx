@@ -204,7 +204,7 @@ function Field({ box: { name, rows }, onType, ...props }: FieldProps) {
       autoCorrect="off"
       autoCapitalize="off"
       spellCheck={false}
-      className={`mt-5 block max-w-full min-w-[2em] resize-none border-b-4 border-to-come pb-1.5 font-bold caret-[#fff] outline-none field-sizing-content placeholder:font-medium placeholder:text-band-muted focus:border-[#fff] focus-visible:shadow-none ${atEnd ? "[caret-shape:block]" : ""}`}
+      className={`mt-5 block max-w-full min-w-[2em] resize-none border-b-4 border-to-come pb-1.5 font-bold caret-[#fff] outline-none field-sizing-content placeholder:font-medium placeholder:text-band-muted focus:border-[#fff] focus-visible:shadow-none placeholder-shown:[caret-shape:auto] ${atEnd ? "[caret-shape:block]" : ""}`}
       {...props}
     />
   );

@@ -59,20 +59,22 @@ function Work({ open }: { open: Open }) {
           <div className="grid grid-cols-[minmax(0,1fr)] gap-x-9 gap-y-6 min-[1200px]:grid-cols-[760px_minmax(0,1fr)]">
             <div className="grid content-start justify-items-start gap-4 min-[1200px]:sticky min-[1200px]:top-6 min-[1200px]:order-1 min-[1200px]:self-start">
               {typed.size > 0 ? (
-                <Light
-                  blocks={sheet.blocks}
-                  boxes={boxes}
-                  typed={typed}
-                  onDone={() => setTyped(new Map())}
-                  onWords={
-                    mine &&
-                    (() => {
-                      setTyped(new Map());
-                      setFinishing(false);
-                      undo(mine);
-                    })
-                  }
-                />
+                <div className="over-sheet">
+                  <Light
+                    blocks={sheet.blocks}
+                    boxes={boxes}
+                    typed={typed}
+                    onDone={() => setTyped(new Map())}
+                    onWords={
+                      mine &&
+                      (() => {
+                        setTyped(new Map());
+                        setFinishing(false);
+                        undo(mine);
+                      })
+                    }
+                  />
+                </div>
               ) : (
                 inTheDark(questions, spots.map(({ path }) => path[0])).map(({ name, from }) => (
                   <Button key={from} onClick={() => setDark(from)}>

@@ -106,13 +106,14 @@ interface LineProps {
 const Line = memo(function Line({ stop, shown: { places, strips, motion }, typed, current, opened }: LineProps) {
   const place = places.get(stop)!;
   const spots = new Set(spotsIn([stop]));
+  const boxes = stop.pieces.flatMap(({ spot, box }) => (spot && box ? strips.get(spot)!.rects[0] : []));
   return (
     <li id={stop.row === undefined ? `line-${stop.line + 1}` : undefined} data-stop={stop.id} tabIndex={-1} aria-current={current || undefined} className="line" style={rectStyle(place)}>
       {stop.pieces.map(({ text, spot, box }, i) => (
         <span key={i}>
           <span className="sr-only">{text}</span>
           {spot && box && (
-            <span className={cn("strip box", motion === "sink" && "appear", typed?.has(box) && "pen")} style={(typed?.has(box) ? filledStyle : rectStyle)(strips.get(spot)!.rects[0], place)}>
+            <span className={cn("strip box", motion === "sink" && "appear", typed?.has(box) && "pen", !box.rows && "whitespace-nowrap")} style={(typed?.has(box) ? filledStyle : rectStyle)(strips.get(spot)!.rects[0], place, boxes)}>
               {typed?.get(box)}
             </span>
           )}
@@ -153,10 +154,11 @@ function Domes({ spot, strip: { look, rects }, from, open, motion }: DomesProps)
 }
 
 const rectStyle = ({ left, top, width, height }: Rect, from: Pick<Rect, "left" | "top"> = { left: 0, top: 0 }): CSSProperties => ({ left: left - from.left, top: top - from.top, width, height });
-/** A box with an answer in it is as large as before, or as large as the answer needs. Then it covers the print beside it. */
-const filledStyle = (rect: Rect, from: Rect): CSSProperties => {
+/** A long answer goes over the edge of its box, as it would on paper, but not into the next box. */
+const filledStyle = (rect: Rect, from: Rect, boxes: Rect[]): CSSProperties => {
   const { width: minWidth, height: minHeight, ...at } = rectStyle(rect, from);
-  return { ...at, minWidth, minHeight, width: "max-content", maxWidth: Math.max(rect.width, WIDE - rect.left - 40) };
+  const next = boxes.filter(({ left, top }) => left > rect.left && Math.abs(top - rect.top) < rect.height).map(({ left }) => left - 4);
+  return { ...at, minWidth, minHeight, width: "max-content", maxWidth: Math.max(rect.width, Math.min(WIDE - 40, ...next) - rect.left) };
 };
 /** What is covered whole gets as many rows of domes as fit, and two of them hold the word. */
 const stripStyle = (look: Strip["look"], rect: Rect, from?: Rect) => ({ ...rectStyle(rect, from), "--rows": look === "whole" ? 2 * Math.max(2, Math.round(rect.height / 55)) : 2 }) as CSSProperties;

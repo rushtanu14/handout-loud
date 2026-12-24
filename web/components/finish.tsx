@@ -41,8 +41,8 @@ export function Finish({ open: { id, name, bytes, steps, drafts }, sheet, left, 
     const questions = questionsOf(sheet.blocks, boxes);
     const many = [...boxes.values()].flat().length;
     const count = many === 1 ? "1 box." : `${many || "No"} boxes.`;
-    // Where the teacher gave a question no number, nobody can be sure how many there are.
-    const sure = questions.length > 0 && !questions.some(({ name }) => name.startsWith("line"));
+    // Where a question has no number, or a line may be one more of them, nobody can be sure how many there are.
+    const sure = questions.length > 0 && !noSpace.length && !questions.some(({ name }) => name.startsWith("line"));
     const can = inTheDark(questions, [...left.map(({ block }) => block), ...noSpace]);
     const pictured = can.find(({ from, to }) => Array.from(textBlocks(sheet.blocks.slice(from, to + 1))).some(({ block }) => block.parts.some((part) => part.type === "image" && !part.decorative)));
     return { noSpace, count: sure ? `${questions.length === 1 ? "1 question" : `${questions.length} questions`}, ${count}` : count, byEar: pictured ?? can[0] };
@@ -114,6 +114,19 @@ export function Finish({ open: { id, name, bytes, steps, drafts }, sheet, left, 
     ...left.map(({ block, problem }) => ({ block, why: problem.why + (drafts.has(keyOf(block, problem)) ? " What you typed there is not used yet." : "") })),
     ...noSpace.map((block) => ({ block, why: `The student has no box to answer in.${sheet.blocks[block].kind === "table" ? " Add an empty cell for the answer in Word, save, and open the file again." : ""}` })),
   ].sort((a, b) => a.block - b.block);
+  /** A long list would push the buttons out of sight, so most of it opens on request. */
+  const shown = missing.length > 4 ? 3 : missing.length;
+  const list = (things: typeof missing) => (
+    <ul className="grid list-disc gap-2 pl-5">
+      {things.map(({ block, why }, i) => (
+        <li key={i}>
+          {toLine(block)}
+          {block < 0 ? ": " : `, "${clip(say(sheet.blocks[block]), 6)}": `}
+          {why}
+        </li>
+      ))}
+    </ul>
+  );
   const hidden = sheet.elsewhere.some(([where]) => /^(?:hidden|white) text$/.test(where));
   return (
     <div className="grid max-w-[760px] grid-cols-[minmax(0,1fr)] gap-x-9 gap-y-8 min-[1200px]:max-w-none min-[1200px]:grid-cols-[760px_minmax(0,1fr)]">
@@ -122,16 +135,12 @@ export function Finish({ open: { id, name, bytes, steps, drafts }, sheet, left, 
         <h2 id="hand-out" ref={title} tabIndex={-1} className="text-[2.125rem] leading-[1.1] font-bold">
           {missing.length ? `Ready, except for ${missing.length === 1 ? "1 thing" : `${missing.length} things`}` : "The student page is ready"}
         </h2>
-        {missing.length > 0 && (
-          <ul className="grid list-disc gap-2 pl-5">
-            {missing.map(({ block, why }, i) => (
-              <li key={i}>
-                {toLine(block)}
-                {block < 0 ? ": " : `, "${clip(say(sheet.blocks[block]), 6)}": `}
-                {why}
-              </li>
-            ))}
-          </ul>
+        {missing.length > 0 && list(missing.slice(0, shown))}
+        {missing.length > shown && (
+          <details>
+            <summary className="cursor-pointer py-2 font-semibold underline underline-offset-4">The other {missing.length - shown}</summary>
+            {list(missing.slice(shown))}
+          </details>
         )}
         {noSpace.length > 0 && (
           <>
