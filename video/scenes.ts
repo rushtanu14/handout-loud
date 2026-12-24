@@ -1,5 +1,5 @@
 import icon from "../public/icon.svg?raw";
-import { add, captions, type Clip, find, glide, heard, inOut, lens, linear, look, middle, mix, mouse, openApp, path, ramp, type Scene, type } from "./kit.ts";
+import { add, captions, find, glide, heard, inOut, lens, linear, look, middle, mix, mouse, openApp, path, ramp, type Scene, type } from "./kit.ts";
 import type { Shot } from "./stage3d.ts";
 import { BLANKS, printed } from "./sheet.ts";
 import voice from "./voice/lines.json";
@@ -83,7 +83,7 @@ const rise: Scene = {
     const see = lens(stage, printed());
     night(stage);
     const said = [heard(stage, "question", 0.5, 3, { to: 0.94, place: "low" }), heard(stage, "question", 3.3, 5.9, { from: 0.94, place: "low" })];
-    const low = captions(stage, [[6.4, 8.5, "Now you can see the silence."], [8.9, 11.8, "Every yellow spot is where a student would hear nothing."]]);
+    const low = captions(stage, [[6.4, 8.5, "Now you can see the silence."], [8.9, 11.8, "Every yellow strip is a blank the student never hears."]]);
     const cover = add(stage, `<div class="cover"></div>`);
     return (t) => {
       see(t, (t) => {
@@ -129,7 +129,7 @@ const title: Scene = {
     const draw = mark(name.firstElementChild!);
     const words = add(name, `<span>Handout Loud</span>`);
     return (t) => {
-      draw(t);
+      draw(t + 0.3); // the mark is there from the first picture on
       look(words, { x: -40 * (1 - ramp(t, 0.3, 0.7)), o: ramp(t, 0.3, 0.4) });
       look(line, { y: 24 * (1 - ramp(t, 0.7, 0.6)), o: ramp(t, 0.7, 0.4) });
       look(el, { s: 1 + t * 0.006 });
@@ -178,7 +178,7 @@ async function opened(app: App) {
   await until(() => [...app.doc().querySelectorAll("[inert]")].some((el) => el.shadowRoot?.querySelector("section.docx")));
 }
 
-const DESCRIPTION = "Distance in meters against time in seconds.";
+const DESCRIPTION = "Figure 1. Distance in meters against time in seconds. The steep line reaches 3 meters at 2 seconds.";
 const button = (app: App, words: RegExp) => find(app.doc(), "button", words);
 const field = (app: App) => app.doc().querySelector<HTMLTextAreaElement>("ol textarea");
 const formula = (app: App) => app.doc().querySelector<HTMLElement & { value: string }>("math-field");
@@ -222,7 +222,7 @@ const open: Scene = {
     const app = await screen(stage, "/", 1292, 700, [
       [0.3, 3.2, "A teacher drops in the Word file they already have."],
       [4.5, 8, "It reads the page aloud, close to how a screen reader would."],
-      [8.4, 11, "The domes show where it says nothing."],
+      [8.4, 11, "Yellow domes mark what the student would miss."],
       [11.4, 14.8, "This one has seven spots to fix."],
     ]);
     const carry = await carried(app.win() as Window & typeof globalThis);
@@ -233,7 +233,8 @@ const open: Scene = {
       { at: 0.3, over: 1.8, to: () => middle(app.frame, find(app.doc(), "p", /^Drop a Word|^Let go/), 1.6, 0.6) },
       { at: 3.4, over: 0.8, to: () => middle(app.frame, button(app, /^Play/)), click: true },
       { at: 4.8, over: 0.9, to: () => ({ x: 1500, y: 700 }) },
-      { at: 10.4, over: 1, to: () => middle(app.frame, count()) },
+      { at: 11.9, over: 0.95, to: () => middle(app.frame, button(app, /^Stop/)), click: true },
+      { at: 13.2, over: 0.7, to: () => middle(app.frame, count()) },
     ]);
     let dropped = false;
     return (t) => {
@@ -262,123 +263,147 @@ const open: Scene = {
 
 /** Every press that mends something, and the one after it that moves on. The sounds use these too. */
 export const FIXES: [at: number, over: number, words: RegExp][] = [
-  [2, 0.7, /^Use this equation/], [3.4, 0.4, /^Next spot/],
-  [4.4, 0.5, /^Make it a level/], [5.3, 0.4, /^Next spot/],
-  [8.6, 0.6, /^Use this description/], [9.9, 0.4, /^Next spot/],
-  [12.6, 0.6, /^Use these words/], [13.9, 0.4, /^Next spot/],
-  [16.5, 0.6, /^Use this equation/], [17.7, 0.4, /^Next spot/],
-  [18.8, 0.6, /^Use these column names/], [20, 0.4, /^Finish/],
+  [3, 0.7, /^Use this equation/], [4.6, 0.5, /^Next spot/],
+  [6, 0.6, /^Make it a level/], [7.3, 0.5, /^Next spot/],
+  [15.6, 0.7, /^Use this description/], [17, 0.5, /^Next spot/],
+  [22.6, 0.7, /^Use these words/], [24, 0.5, /^Next spot/],
+  [31, 0.7, /^Use this equation/], [35.6, 0.5, /^Next spot/],
+  [37.2, 0.6, /^Use these column names/], [38.6, 0.5, /^Finish/],
 ];
+/** When the teacher types, and how long. */
+export const TYPING = { description: [8.6, 5], words: [18.7, 2.2], formula: [29.2, 1.5] } as const;
+/** The formula is played before and after it is mended. */
+export const PLAYS = [25.6, 32.7] as const;
 
 const fix: Scene = {
   name: "fix",
-  length: 24,
+  length: 42,
   async build(stage) {
     const app = await screen(stage, "/", 1292, 602, [
-      [0.4, 3.8, "Each spot gets fixed right where it is."],
-      [6, 10.2, "The teacher writes the words. The app never makes them up."],
-      [10.9, 15.2, "Anything that only works by eye gets said in words."],
-      [20.8, 23.8, "Seven spots, then none."],
+      [0.4, 4.6, "Each spot gets fixed right where it is."],
+      [8.6, 14.8, "The teacher describes the graph. The app never makes words up."],
+      [18.4, 23.8, "This line only worked by eye. Now it works in words."],
+      [25.3, 30.6, "This formula is a picture. The student hears no math at all."],
+      [32, 35.6, "Now it says the formula."],
+      [39.1, 41.8, "All seven spots are fixed."],
     ]);
     await opened(app);
     const slide = glide(app.win() as Window & typeof globalThis);
     let sentence = "";
     const on = (words: RegExp) => () => middle(app.frame, button(app, words));
+    const play = () => middle(app.frame, app.doc().querySelector("ol > li:has(math-field, [data-open]) button") ?? played);
+    let played: Element | null = null;
     const cursor = mouse(stage, { x: 1330, y: 90 }, [
       { at: 0.5, over: 0.7, to: on(/spots to fix/), click: true },
-      ...FIXES.map(([at, over, words]) => ({ at, over, to: on(words), click: true })),
-      { at: 21, over: 1, to: () => ({ x: 1560, y: 760 }) },
+      ...[
+        ...FIXES.map(([at, over, words]) => ({ at, over, to: on(words), click: true })),
+        ...PLAYS.map((at) => ({ at, over: 0.7, to: play, click: true })),
+        { at: 39.8, over: 1, to: () => ({ x: 1560, y: 760 }) },
+      ].sort((a, b) => a.at - b.at),
     ]);
     return (t) => {
       slide(t);
       app.camera(path(t, [
         [0, { x: 646, y: 301, s: 1.487 }],
         [1.4, { x: 646, y: 301, s: 1.487 }],
-        [2.6, { x: 662, y: 301, s: 1.52 }],
-        [20.3, { x: 672, y: 303, s: 1.55 }, linear],
-        [21.6, { x: 646, y: 301, s: 1.487 }],
+        [2.6, { x: 731, y: 331, s: 1.7 }],
+        [38.8, { x: 735, y: 331, s: 1.7 }, linear],
+        [40.2, { x: 646, y: 301, s: 1.487 }],
       ]));
-      if (t >= 6.1 && t < 9.1 && field(app)) type(field(app)!, DESCRIPTION.slice(0, Math.round(ramp(t, 6.2, 2.4, linear) * DESCRIPTION.length)));
-      if (t >= 10.7 && t < 13 && field(app)) {
+      const progress = ([from, seconds]: readonly [number, number]) => (t >= from && t < from + seconds + 0.3 ? ramp(t, from, seconds, linear) : undefined);
+      const describing = progress(TYPING.description);
+      if (describing !== undefined && field(app)) type(field(app)!, DESCRIPTION.slice(0, Math.round(describing * DESCRIPTION.length)));
+      const wording = progress(TYPING.words);
+      if (wording !== undefined && field(app)) {
         sentence ||= field(app)!.value;
         const now = "steep line in Figure 1";
-        type(field(app)!, reworded(sentence, now.slice(0, Math.round(ramp(t, 10.9, 1.6, linear) * now.length))));
+        type(field(app)!, reworded(sentence, now.slice(0, Math.round(wording * now.length))));
       }
-      if (t >= 14.8 && t < 16.9) write(app, ["", "v", "v=", "v=d", "v=\\frac{d}{}", "v=\\frac{d}{t}"][Math.min(5, Math.floor((t - 14.8) / 0.32))]);
+      const solving = progress(TYPING.formula);
+      if (solving !== undefined) write(app, ["", "v", "v=", "v=d", "v=\\frac{d}{}", "v=\\frac{d}{t}"][Math.min(5, Math.floor(solving * 6))]);
+      if (t > PLAYS[0] - 1 && formula(app)) played = formula(app)!.closest("li")!.querySelector("button");
       app.words(t);
       return cursor(t);
     };
   },
 };
+
+/** When the page is switched from before to after. */
+export const SWITCH = 3;
 
 const after: Scene = {
   name: "after",
   length: 9,
   async build(stage) {
-    const app = await screen(stage, "/", 1292, 602, [[0.3, 4.6, "Now each blank says what it is."], [5, 8.7, "And the student can type in it."]]);
+    const app = await screen(stage, "/", 1292, 602, [[0.3, 3.5, "And the two blanks from the question?"], [4, 8.7, "Each one is now a box with a name."]]);
     await opened(app);
     await mended(app);
-    const line = await until(() => [...app.doc().querySelectorAll("ol > li")].find((li) => /Blank 3, after x equals, edit/.test(li.textContent!)));
+    button(app, /^Before/)!.click();
+    const line = await until(() => [...app.doc().querySelectorAll("ol > li")].find((li) => /x equals.*or x equals/s.test(li.textContent!)));
     line.scrollIntoView({ block: "center", behavior: "instant" });
     const cursor = mouse(stage, { x: 1100, y: 800 }, [
-      { at: 0, over: 0.6, to: () => middle(app.frame, line.querySelector("button")), click: true },
-      { at: 1.6, over: 1.2, to: () => ({ x: 520, y: 820 }) },
+      { at: SWITCH - 0.88, over: 0.8, to: () => middle(app.frame, button(app, /^After/)), click: true },
+      { at: SWITCH + 1, over: 1.2, to: () => ({ x: 520, y: 820 }) },
     ]);
     return (t) => {
-      app.camera(path(t, [[0, { x: 760, y: 275, s: 1.72 }], [9, { x: 800, y: 262, s: 2.1 }, linear]]));
+      app.camera(path(t, [[0, { x: 760, y: 266, s: 1.7 }], [3.6, { x: 760, y: 266, s: 1.7 }], [6, { x: 900, y: 290, s: 1.98 }], [9, { x: 902, y: 290, s: 2.02 }, linear]]));
       app.words(t);
       return cursor(t);
     };
   },
 };
 
-/** When the student presses Tab, and when they type. The sounds use these too. */
-export const KEYS = { tab: [2.6, 3.1, 3.6, 7.6], first: 3.9, two: 6.95, second: 7.9, three: 11.2 };
+/** When the student's page comes up, when they press Tab, and when they type their name. The sounds use these too. */
+export const KEYS = { page: 4.5, tab: [5.7, 8.3, 8.8], typed: [7.1, 7.3, 7.5] };
+const STUDENT = "Ana";
 
 const student: Scene = {
   name: "student",
-  length: 15,
+  length: 18,
   async build(stage) {
-    const app = await screen(stage, "/", 1292, 602, [
-      [0.3, 3.2, "The student gets one page, in one file."],
-      [3.6, 7, "The keyboard is enough."],
-      [8, 11.3, "The voice says which box they are in."],
-      [11.8, 14.8, "It works offline, and nothing is uploaded."],
-    ]);
-    await opened(app);
-    await mended(app);
-    const win = app.win();
+    const desk = await screen(stage, "/", 1292, 602, []);
+    await opened(desk);
+    await mended(desk);
     const address = await new Promise<string>((resolve) => {
-      win.open = (url) => (resolve(String(url)), null);
-      button(app, /^See it as the student/)!.click();
+      desk.win().open = (url) => (resolve(String(url)), null);
+      button(desk, /^See it as the student/)!.click();
     });
-    app.frame.src = address;
-    await new Promise((resolve) => app.frame.addEventListener("load", resolve, { once: true }));
+    const app = await screen(stage, address, 1292, 602, [
+      [0.3, 4.2, "The teacher gets the Word file back, with the same fixes."],
+      [4.8, 8.4, "The student gets one page, and needs only the keyboard."],
+      [9.1, 13, "Each box says which question it belongs to."],
+      [13.6, 17.4, "It works offline, and nothing is uploaded."],
+    ]);
     const fields = await until(() => {
       const all = [...app.doc().querySelectorAll<HTMLInputElement>("main input, main textarea")];
       return all.length > 3 && all;
     });
+    find(desk.doc(), "h2", /page is ready/)!.scrollIntoView({ block: "start", behavior: "instant" });
     const slide = glide(app.win() as Window & typeof globalThis);
     const key = add(stage, `<div class="key">Tab</div>`);
-    // Reached with the Tab key, a box says its name and not the words before it.
-    const skip = { first: voice.first.marks[2], two: 0, second: voice.second.marks[3], three: 0 };
-    for (const clip of ["first", "two", "second", "three"] as const) window.cues.push({ clip, at: KEYS[clip], from: skip[clip], to: voice[clip].seconds });
+    window.cues.push({ clip: "yourname", at: KEYS.tab[0] + 0.25 }, { clip: "first", at: KEYS.tab[2] + 0.25 });
+    const cursor = mouse(stage, { x: 1500, y: 780 }, [{ at: 0.9, over: 0.9, to: () => middle(desk.frame, button(desk, /^Get the Word file/)), click: true }]);
     let focused = -1;
     return (t) => {
       slide(t);
-      app.camera(path(t, [[0, { x: 646, y: 301, s: 1.487 }], [2.4, { x: 642, y: 298, s: 1.51 }, linear], [4.4, { x: 560, y: 300, s: 1.85 }], [11, { x: 575, y: 300, s: 1.94 }, linear], [13, { x: 646, y: 301, s: 1.487 }]]));
+      const page = t >= KEYS.page;
+      app.el.parentElement!.style.visibility = page ? "" : "hidden";
+      desk.camera(path(t, [[0, { x: 800, y: 290, s: 1.6 }], [4.5, { x: 800, y: 290, s: 1.68 }, linear]]));
+      app.camera(path(t, [[KEYS.page, { x: 646, y: 301, s: 1.487 }], [8.6, { x: 640, y: 298, s: 1.52 }, linear], [10.2, { x: 560, y: 300, s: 1.85 }], [13.4, { x: 575, y: 300, s: 1.94 }, linear], [15.2, { x: 646, y: 301, s: 1.487 }]]));
       const at = KEYS.tab.filter((tab) => t >= tab).length - 1;
       if (at !== focused && at >= 0) {
         focused = at;
         fields[at].focus({ preventScroll: true });
         fields[at].scrollIntoView({ block: "center" });
       }
-      if (t >= KEYS.two + 0.05) type(fields[2], "2");
-      if (t >= KEYS.three + 0.05) type(fields[3], "3");
+      type(fields[0], STUDENT.slice(0, KEYS.typed.filter((typed) => t >= typed).length));
       const down = KEYS.tab.some((tab) => t >= tab - 0.06 && t < tab + 0.12);
       key.style.setProperty("--up", down ? "3px" : "12px");
-      look(key, { y: down ? 9 : 0, o: ramp(t, 2.2, 0.3) - ramp(t, 8.4, 0.3) });
+      look(key, { y: down ? 9 : 0, o: ramp(t, KEYS.page + 0.5, 0.3) - ramp(t, 9.6, 0.3) });
       app.words(t);
+      const pointer = cursor(t);
+      if (page) stage.querySelector<HTMLElement>(".arrow")!.style.visibility = "hidden";
+      return page ? undefined : pointer;
     };
   },
 };
@@ -397,9 +422,12 @@ const TREE = [
   ["    <m:den>", ["den", "two", "a2"]],
 ] as const;
 
+/** When the first of the 59 squares comes up. */
+export const SQUARES = 10.7;
+
 const built: Scene = {
   name: "built",
-  length: 15,
+  length: 21,
   async build(stage) {
     stage.className = "night";
     const first = add(stage, `<div class="fill"></div>`);
@@ -413,13 +441,15 @@ const built: Scene = {
     const words = add(first, `<p class="spoken">${text.split(" ").map((w) => `<span>${w}</span>`).join(" ")}</p>`);
     const at = 0.9;
     window.cues.push({ clip: "formula", at, to: seconds });
-    const second = add(stage, `<div class="tests"><ol>${Array.from({ length: 59 }, (_, i) => `<li class="${i > 54 ? "flagged" : ""}"></li>`).join("")}</ol><p>Not tested by a blind student yet. That comes next.<br>Built with Claude Code.</p></div>`);
+    const second = add(stage, `<div class="tests"><ol>${Array.from({ length: 59 }, (_, i) => `<li class="${i > 54 ? "flagged" : ""}"></li>`).join("")}</ol></div>`);
+    const last = add(stage, `<div class="tests"><p class="honest">No blind student has tested it yet.<br>That comes next.</p><p>Built with Claude Code.</p></div>`);
     const squares = [...second.querySelectorAll("li")];
     add(stage, `<div class="kerb" style="background:#000"></div>`);
     const says = captions(stage, [
-      [0.2, 5, "Word keeps every equation as a tree."],
-      [5.3, 10.3, "Handout Loud walks the tree and says each part in order."],
-      [10.7, 14.8, "55 of 59 equations from other people's files came out right. It flagged the other four."],
+      [0.2, 4.7, "Word keeps every equation as a tree."],
+      [5, 10.2, "Handout Loud walks the tree. The open source Speech Rule Engine finds the words."],
+      [10.7, 13.4, "When it is not sure, it says so instead of guessing."],
+      [13.7, 17.2, "It read 55 of 59 test equations from the texmath project right. It flagged the other four."],
     ], "kerbside");
     const own = [...math.querySelectorAll<HTMLElement>("[data-p]")];
     return (t) => {
@@ -439,8 +469,9 @@ const built: Scene = {
         line.style.color = here ? "#000" : "";
       });
       look(first, { o: ramp(t, 0, 0.5) - ramp(t, 10.3, 0.4), s: 1 });
-      look(second, { o: ramp(t, 10.6, 0.3) });
-      squares.forEach((square, i) => look(square, { s: 0.6 + 0.4 * ramp(t, 10.7 + i * 0.022, 0.35), o: ramp(t, 10.7 + i * 0.022, 0.2) }));
+      look(second, { o: ramp(t, 10.6, 0.3) - ramp(t, 17.2, 0.3) });
+      squares.forEach((square, i) => look(square, { s: 0.6 + 0.4 * ramp(t, SQUARES + i * 0.022, 0.35), o: ramp(t, SQUARES + i * 0.022, 0.2) }));
+      look(last, { o: ramp(t, 17.6, 0.5) });
       says(t);
     };
   },
@@ -448,30 +479,33 @@ const built: Scene = {
 
 // ---- The same question, answered ----
 
-export const ANSWERS = { first: 0.8, two: 4.85, second: 5.5, three: 9.95, all: 10.9, lamp: 13.9 };
+/** What is heard and typed, and when the lamp comes on. The sounds use these too. */
+export const ANSWERS = { first: 0.8, two: 2.7, second: 3.7, three: 5.8, all: 7, lamp: 10.4 };
 
 const close: Scene = {
   name: "close",
-  length: 21,
+  length: 18,
   async build(stage) {
     const see = lens(stage, printed(["2", "3"]));
     night(stage);
     const line = add(stage, `<p class="answer"><span>x</span><span>equals</span><b><i></i><em>2</em></b><span>or</span><span>x</span><span>equals</span><b><i></i><em>3</em></b></p>`);
     const parts = [...line.children] as HTMLElement[];
     const A = ANSWERS;
-    const { first, second, solved } = voice;
-    for (const [clip, at] of [["first", A.first], ["two", A.two], ["second", A.second], ["three", A.three], ["solved", A.all]] as [Clip, number][]) window.cues.push({ clip, at, to: voice[clip].seconds });
+    const { question, solved } = voice;
+    const half = question.marks[2]; // the same words as at the start, now with a box in each hole
+    window.cues.push({ clip: "question", at: A.first, to: half - 0.03 }, { clip: "two", at: A.two }, { clip: "question", at: A.second, from: half }, { clip: "three", at: A.three }, { clip: "solved", at: A.all });
     // When each part of the line first appears, and when the last reading reaches it.
-    const comes = [A.first, A.first + first.marks[1], A.first + first.marks[2], A.second, A.second + second.marks[1], A.second + second.marks[2], A.second + second.marks[3]];
+    const said = question.marks.map((m) => (m < half ? A.first + m : A.second + m - half));
+    const comes = [said[0], said[1], A.first + half, said[2], said[3], said[4], A.second + question.seconds - half];
     const again = solved.marks.map((m) => A.all + m);
-    const low = captions(stage, [[14.6, 17, "The same question. Now it can be answered."]]);
+    const low = captions(stage, [[11, 13.7, "The same question. Now it can be answered."]]);
     const cover = add(stage, `<div class="cover" style="background:#000;z-index:31"></div>`);
     const end = add(stage, `<div class="title" style="z-index:32"><p class="name"><span></span><span>Handout Loud</span></p><p class="line">${TAGLINE}</p>${ADDRESS && `<p class="address">${ADDRESS}</p>`}</div>`);
     const draw = mark(end.querySelector(".name span")!);
     return (t) => {
       see(t, (t) => {
-        const x = mix(0, 9, ramp(t, 13.8, 4, linear));
-        return { eye: [31 + x, 19, 66], at: [38 + x, 0, 45], zoom: 1.5, blur: 0.42, lamp: t < 17.6 ? catches(t, A.lamp) : 0 };
+        const x = mix(0, 9, ramp(t, 10.3, 4, linear));
+        return { eye: [31 + x, 19, 66], at: [38 + x, 0, 45], zoom: 1.5, blur: 0.42, lamp: t < 14.6 ? catches(t, A.lamp) : 0 };
       });
       const gone = ramp(t, A.lamp + 0.1, 0.4);
       parts.forEach((part, i) => {
@@ -481,9 +515,9 @@ const close: Scene = {
         if (part.matches("b")) for (const inner of part.children) (inner as HTMLElement).style.opacity = t >= typed ? "1" : "0";
       });
       low(t);
-      cover.style.opacity = String(ramp(t, 17, 0.5, linear));
-      draw(t - 17.5);
-      look(end, { o: ramp(t, 17.5, 0.5), s: 1 + (t - 17.5) * 0.005 });
+      cover.style.opacity = String(ramp(t, 13.9, 0.5, linear));
+      draw(t - 14.4);
+      look(end, { o: ramp(t, 14.4, 0.5), s: 1 + (t - 14.4) * 0.005 });
     };
   },
 };

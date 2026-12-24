@@ -65,5 +65,6 @@ iframe { display: block; border: 0; }
 .tests ol { display: grid; grid-template-columns: repeat(20, 58px); gap: 16px; list-style: none; padding: 0; }
 .tests li { height: 58px; border-radius: 6px; background: var(--white); }
 .tests li.flagged { background: var(--yellow); }
+.tests .honest { font-size: 76px; line-height: 1.2; font-weight: 600; color: var(--white); letter-spacing: -0.015em; }
 .tests p { font-size: 40px; font-weight: 500; color: oklch(0.8 0.01 100); text-align: center; }
 .division { position: absolute; left: 64px; top: 48px; font-size: 46px; font-weight: 600; color: oklch(0.9 0.005 100); opacity: 0; z-index: 30; }

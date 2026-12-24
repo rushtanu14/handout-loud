@@ -2,7 +2,7 @@
 // The tune follows the question it is about: "x equals", a hole, "or x equals", a hole. The two missing notes only
 // arrive at the end, when the question is answered.
 import type { Clip, Cue } from "./kit.ts";
-import { ANSWERS, FIXES, KEYS, RISES } from "./scenes.ts";
+import { ANSWERS, FIXES, KEYS, PLAYS, RISES, SQUARES, SWITCH, TYPING } from "./scenes.ts";
 
 const RATE = 48_000;
 const BEAT = 0.75;
@@ -26,11 +26,11 @@ const SONG: Record<string, string[]> = {
   rise: ["Dm", "Dm", "F/A", "Csus"],
   title: ["C"],
   open: ["F", "C/E", "Dm7", "Bb", "C"],
-  fix: ["Bb", "C", "Dm7", "Am", "Bb", "C", "F", "F"],
+  fix: ["Bb", "C", "Dm7", "Am", "Bb", "C", "F", "C/E", "Dm7", "Am", "Bb", "Csus", "C", "F"],
   after: ["Bbmaj", "Csus", "C"],
-  student: ["F", "C/E", "Dm7", "Bb", "C"],
-  built: ["Bbmaj", "F/A", "Gm", "Bb", "C"],
-  close: ["", "", "", "", "Bb", "F", "F"],
+  student: ["Bb", "F/A", "F", "C/E", "Bb", "C"],
+  built: ["Bbmaj", "F/A", "Gm", "Bb", "C", "Gm", "C"],
+  close: ["", "", "", "Bb", "F", "F"],
 };
 /** The tune: beat, note, how long. */
 const TUNE = [[0, "C5", 0.5], [0.5, "D5", 0.5], [1, "F5", 2], [4, "G5", 0.5], [4.5, "D5", 0.5], [5, "E5", 2.6]] as const;
@@ -205,7 +205,7 @@ export async function score(length: number, starts: Record<string, number>, cues
       const [root, ...notes] = CHORDS[name];
       pad(at / BAR, notes, loudness[scene] * (scene === "rise" && bar > 1 ? 1.7 : 1));
       const working = scene === "open" || scene === "fix";
-      if (working || scene === "built" || (scene === "student" && bar > 2)) {
+      if (working || scene === "built" || (scene === "student" && bar > 3)) {
         const order = [up(root, root < "D" ? 1 : 2), notes[1], notes[3], notes[2], up(notes[3]), notes[2], notes[3], notes[1]];
         order.forEach((note, i) => pluck(at + (i * BAR) / 8, note, (i % 4 === 0 ? 0.8 : 0.5) * (scene === "fix" ? 1 : 0.75), i % 2 === 1));
       }
@@ -322,6 +322,7 @@ export async function score(length: number, starts: Record<string, number>, cues
       swish(at + 2.35, 0.3, 0.09, 1400, 500);
       thud(at + 2.55, 0.5);
       click(at + 4.28);
+      click(at + 12.93);
     },
     fix(at) {
       click(at + 1.28);
@@ -333,21 +334,22 @@ export async function score(length: number, starts: Record<string, number>, cues
         const note = ["F4", "G4", "A4", "C5", "D5", "F5"][i];
         chime(at + t + 0.12, i === 5 ? [note, "A5", "C6"] : [note, up(note)], 0.09, 0.85);
       });
-      for (let i = 0; i < 21; i++) keyPress(at + 6.2 + i * 0.115, 0.14);
-      for (let i = 0; i < 12; i++) keyPress(at + 10.9 + i * 0.135, 0.14);
-      for (let i = 0; i < 5; i++) keyPress(at + 15.1 + i * 0.32, 0.18);
-      roll(at + 7 * BAR, "F", 0.8, 6);
+      for (const play of PLAYS) click(at + play + 0.78, 0.8);
+      for (const [from, seconds] of Object.values(TYPING)) for (let i = 0; i < seconds * 8; i++) keyPress(at + from + i / 8, 0.14);
+      roll(at + 13 * BAR, "F", 0.8, 6);
     },
-    after(at) { click(at + 0.68); },
+    after(at) {
+      click(at + SWITCH);
+      chime(at + SWITCH + 0.15, ["F5", "A5", "C6"], 0.09, 0.85);
+    },
     student(at) {
       for (const tab of KEYS.tab) keyPress(at + tab, 0.55);
-      for (const typed of [KEYS.two, KEYS.three]) keyPress(at + typed, 0.5);
-      chime(at + KEYS.two + 0.15, ["A5"], 0, 0.7);
-      chime(at + KEYS.three + 0.15, ["F5", "C6"], 0.09, 0.7);
-      under(at + 3 * BAR, "Bb", 0.45);
-      under(at + 4 * BAR, "C", 0.45);
+      for (const typed of KEYS.typed) keyPress(at + typed, 0.4);
+      click(at + 1.88);
+      under(at + 4 * BAR, "Bb", 0.45);
+      under(at + 5 * BAR, "C", 0.45);
     },
-    built(at) { for (let i = 0; i < 59; i++) click(at + 10.72 + i * 0.022, 0.2); },
+    built(at) { for (let i = 0; i < 59; i++) click(at + SQUARES + i * 0.022, 0.2); },
     close(at) {
       const lit = at + ANSWERS.lamp;
       piano(at + ANSWERS.two + 0.05, "A4", 2, 0.5);
@@ -356,9 +358,9 @@ export async function score(length: number, starts: Record<string, number>, cues
       // The tune again, and this time nothing is missing.
       tune(lit + 0.35, 0.8);
       tune(lit + 0.35, 0.95, MISSING);
-      roll(at + 5 * BAR + 2.3, "F", 1, 8);
-      piano(at + 6 * BAR + 0.6, "A5", 3, 0.42);
-      piano(at + 5 * BAR + 1.7, "C6", 3, 0.32);
+      roll(at + 4 * BAR + 2.3, "F", 1, 8);
+      piano(at + 5 * BAR + 0.6, "A5", 3, 0.42);
+      piano(at + 4 * BAR + 1.7, "C6", 3, 0.32);
     },
   };
   for (const [name, at] of Object.entries(starts)) sounds[name](at);
