@@ -81,7 +81,7 @@ Other screen readers, settings and voices will say some things differently. Befo
 - It finds the questions by rules of thumb and misses some. In the After view you can give a line an answer box yourself.
 - It flags some directions that only work by eye, such as "the red line", "the graph on the right" or "the underlined word". It misses others.
 - It does not change your Word file or save one.
-- It has been tested in Chrome on a Mac. It has not been tested in Safari or Firefox, on a real phone, or with files from Google Docs.
+- It is tested in Chrome on a Mac. One walk from the sample to a saved student page was also done in Safari's engine. It has not been tested in Firefox, on a real phone, or with files from Google Docs.
 
 ## The film
 
