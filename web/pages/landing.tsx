@@ -2,6 +2,7 @@ import { PlayIcon, StopIcon } from "@phosphor-icons/react";
 import { type ComponentType, lazy, Suspense, useEffect, useState } from "react";
 import { Drop } from "@/components/drop";
 import { Heard } from "@/components/heard";
+import { KeptList } from "@/components/kept";
 import { SiteHeader } from "@/components/site";
 import { Button } from "@/components/ui/button";
 import { answerLine, spoken } from "@/lib/line";
@@ -99,6 +100,7 @@ function Hero() {
 
       <div className="mt-7">
         <Drop />
+        <KeptList />
       </div>
     </section>
   );

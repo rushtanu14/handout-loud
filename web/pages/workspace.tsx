@@ -11,15 +11,17 @@ import type { Block, Fix, Problem, TextBlock } from "../../core/types.ts";
 import { Drop } from "@/components/drop";
 import { FixForm, SPOT } from "@/components/fix";
 import { Heard, PlayButton } from "@/components/heard";
+import { Forget, KeptList } from "@/components/kept";
 import { PageLink, SiteHeader, ThemeToggle } from "@/components/site";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { drawn, forget, type Open, restore, setSteps, type Step, useDesk } from "@/lib/desk";
+import { drawn, keep, type Open, restore, setSteps, type Step, useDesk, writing } from "@/lib/desk";
 import { withSteps } from "@/lib/engine";
 import { pieces } from "@/lib/heard";
 import { type Piece, spoken } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
+import { go } from "@/lib/route";
 import { play, rate, setRate, stop, useReadingId, useVoiceState } from "@/lib/voice";
 
 const Paper = lazy(() => import("@/components/paper").then((part) => ({ default: part.Paper })));
@@ -46,6 +48,7 @@ export function Workspace() {
         {looked && (
           <div className="mt-6">
             <Drop />
+            <KeptList />
           </div>
         )}
       </main>
@@ -53,8 +56,8 @@ export function Workspace() {
   );
 }
 
-/** Two problems are the same spot when they are about the same words or picture, even after another fix moved them. */
-const keyOf = (line: number, { code, at, id, found, part }: Problem) => [line, code, at, id ?? found ?? part].join(" ");
+/** Two problems are the same spot when they are about the same words or picture, even after another fix moved them. Only the start says which line it is. */
+const keyOf = (line: number, { code, at, id, found, part }: Problem) => [line, code, at?.slice(1), id ?? found ?? part].join(" ");
 
 /** One line as it is heard, with its play button. `end` comes right after the words, the rest under them. */
 function Line({ id, line, name, end, children }: { id: string; line: Piece[]; name: string; end?: ReactNode; children?: ReactNode }) {
@@ -87,7 +90,7 @@ function room(part: Element) {
   return innerHeight - parseFloat(scrollMarginTop) - parseFloat(scrollMarginBottom);
 }
 
-function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
+function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
   const { unkept } = useDesk();
   const voice = useVoiceState();
   const reading = useReadingId();
@@ -101,8 +104,6 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
   const [showPaper, setShowPaper] = useState(false);
   const [news, setNews] = useState("");
   const [saved, setSaved] = useState("");
-  const [leaving, setLeaving] = useState<boolean>(); // undefined until asked, so "Keep it" can give the focus back
-  const [stuck, setStuck] = useState(false); // the browser would not forget the worksheet
   const title = useRef<HTMLHeadingElement>(null);
   const finish = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -268,13 +269,14 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
 
   const findUnused = () => spots.flatMap((problems, i) => problems.map((problem) => ({ i, problem }))).find(({ i, problem }) => drafts.has(keyOf(i, problem)));
   useEffect(() => {
-    // Fixes come back after a refresh. What is still being typed does not.
-    const ask = (event: BeforeUnloadEvent) => findUnused() && event.preventDefault();
+    // What is kept comes back after a refresh, also the words that are still being typed. The rest does not.
+    const ask = (event: BeforeUnloadEvent) => (writing || (unkept && (steps.length || drafts.size))) && event.preventDefault();
     addEventListener("beforeunload", ask);
     return () => removeEventListener("beforeunload", ask);
-  }, [spots]);
+  }, [unkept, steps]);
 
-  const page = () => new Blob([toPage(sheet, name)], { type: "text/html" });
+  /** `mark` goes into the name under which the page keeps the typed answers. */
+  const page = (mark = "") => new Blob([toPage(sheet, name).replace(/data-sheet="[^"]*/, `$&${mark}`)], { type: "text/html" });
   function save() {
     const unused = findUnused();
     if (unused && !warned) {
@@ -468,6 +470,7 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
                                   setWarned(false);
                                   if (draft.text.trim()) drafts.set(key, draft);
                                   else drafts.delete(key);
+                                  void keep();
                                 }}
                                 onFix={(fix: Fix) => add({ path: at, fix, problem })}
                                 onLeave={() => add({ path: at, fix: null, problem })}
@@ -511,7 +514,7 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
               <Button variant={count ? "secondary" : "primary"} onClick={save}>
                 Get the student page
               </Button>
-              <Button onClick={() => window.open(URL.createObjectURL(page()), "_blank", "noopener")}>See it as the student</Button>
+              <Button onClick={() => window.open(URL.createObjectURL(page(` ${id}`)), "_blank", "noopener")}>See it as the student</Button>
             </div>
             {saved && <p className="mt-4 max-w-[60ch] text-lg font-semibold">Saved as {saved}. Look in your downloads, then send that file to the student.</p>}
             <h3 className="mt-10 text-xl font-bold">Still silent or unclear</h3>
@@ -534,31 +537,15 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
             )}
             <p className="mt-2 max-w-[60ch] text-lg">Handout Loud flags some directions that only work by eye, not all of them. Listen to the page once yourself before you hand it out.</p>
             <h3 className="mt-10 text-xl font-bold">When you are done</h3>
-            <p className="mt-2 max-w-[60ch] text-lg">{unkept ? "This browser is not keeping what you do on this page, so closing it loses your fixes." : "This worksheet and your fixes stay in this browser until you forget them or open another file."}</p>
+            <p className="mt-2 max-w-[60ch] text-lg">{unkept ? "This browser is not keeping what you do on this page, so closing it loses your fixes." : "This worksheet and your fixes stay in this browser until you forget them. The start page lists them."}</p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <PageLink to="/" className={cn(buttonVariants())}>
                 Open another worksheet
               </PageLink>
-              {leaving ? (
-                <>
-                  <Button autoFocus onClick={async () => (stop(), setStuck(!(await forget())))}>
-                    Yes, forget it
-                  </Button>
-                  <Button variant="link" onClick={() => setLeaving(false)}>
-                    Keep it
-                  </Button>
-                </>
-              ) : (
-                <Button autoFocus={leaving === false} onClick={() => setLeaving(true)}>
-                  Forget this worksheet
-                </Button>
-              )}
+              <Forget id={id} onGone={() => go("/")}>
+                Forget this worksheet
+              </Forget>
             </div>
-            {stuck && (
-              <p role="alert" className="mt-4 max-w-[60ch] text-lg font-semibold">
-                This browser did not let go of the worksheet. Clear the data of this site in your browser's settings.
-              </p>
-            )}
           </section>
         </main>
       </div>

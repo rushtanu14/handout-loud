@@ -5,11 +5,11 @@ import { go } from "@/lib/route";
 import { useTheme } from "@/lib/theme";
 
 /** A link inside the page. It keeps the open worksheet in memory, for browsers that keep nothing else. */
-export function PageLink({ to, ...props }: { to: "/" | "/worksheet" } & ComponentProps<"a">) {
+export function PageLink({ to, run = () => go(to), ...props }: { to: "/" | "/worksheet"; run?: () => void } & ComponentProps<"a">) {
   const open = (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault();
-    go(to);
+    run();
   };
   return <a href={to} onClick={open} {...props} />;
 }
