@@ -26,12 +26,14 @@ student can complete.
   replacement. The app suggests an equation for typed math, and never makes up a description.
 - One file for the student: real headings, math a screen reader can say, a named box for every answer, and a button that
   saves the answers. It works offline.
+- A copy of the Word file with the same fixes in it, for the specialist who works with the file itself. Nothing else in it
+  is changed. A line that cannot be fixed safely is left as it was and named.
 
 ## What it leaves out
 
 - PDFs, scans and photos. ReadableSTEM does these.
 - Descriptions or equations written by a language model.
-- Saving back into Word. A11yra does this.
+- Answer boxes in the Word file. They are only on the student page.
 - Accounts, share links and stored worksheets.
 - Separate previews for JAWS, VoiceOver and ChromeVox.
 - A score, a badge or the word "compliant".
@@ -44,6 +46,7 @@ student can complete.
 - That it helps blind students. Nobody blind has tried it yet. That is the first thing to do next.
 - That it finds every direction that only works by eye. It finds some.
 - That it works with Google Docs files. Nobody has tested one.
+- That Word opens the copy without a complaint. None has been opened in Word itself yet.
 - That it is the first of its kind. The README links five others.
 
 ## How it looks
@@ -82,6 +85,8 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   fix.ts        applyFix(worksheet, path, fix) -> a new Worksheet, blockAt(worksheet, path)
   page.ts       toPage(worksheet, fileName) -> one html file for the student
   student.ts    the script and the styles of that file
+  write-docx.ts writeDocx(bytes, steps, DOMParser?) -> the same .docx with the fixes in it, and the places it left alone
+  to-omml.ts    MathML -> Word math, for the equations the teacher typed
   sample.ts     builds the sample worksheet as a real .docx
 web/      React, Tailwind, shadcn/ui on Base UI, Motion, Phosphor icons
 server/   a small Hono server: the built page, strict headers, /health. It stores nothing. The rules in policy.ts are also

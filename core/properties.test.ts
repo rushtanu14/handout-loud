@@ -2,15 +2,17 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
+import { strFromU8, unzipSync } from 'fflate';
 import { boxesOf } from './boxes.ts';
 import { applyFix, blockAt } from './fix.ts';
 import { review, say, sayMath, startSpeech } from './listen.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
-import { readDocx } from './read-docx.ts';
+import { inside, readDocx, type Trace } from './read-docx.ts';
 import { image, M, makeDocx, p, run, style } from './sample.ts';
 import { flatText, textBlocks } from './text.ts';
 import type { Block, Fix, Path, Worksheet } from './types.ts';
+import { writeDocx } from './write-docx.ts';
 
 const RUNS = 300;
 before(() => startSpeech());
@@ -68,7 +70,25 @@ function sheet(seed: number) {
   const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : paragraph());
   const body = some(7, () => block(2));
   const bytes = makeDocx(body, [['good', 'hyperlink', 'https://example.org/?a=1&b="2"', 'External'], ['bad', 'hyperlink', 'javascript:alert(1)', 'External']]);
-  return { worksheet: readDocx(bytes, DOMParser), marks, blanks, mathBlanks, emptyCells, random, below, pick };
+  const trace = {} as Trace;
+  return { bytes, trace, worksheet: readDocx(bytes, DOMParser, trace), marks, blanks, mathBlanks, emptyCells, random, below, pick };
+}
+
+/** Something a teacher could do to this worksheet, anywhere in it. */
+function anyFix(worksheet: Worksheet, { below, pick }: Pick<ReturnType<typeof sheet>, 'below' | 'pick'>): { path: Path; fix: Fix } {
+  const spots: { path: Path; fix: Fix }[] = [];
+  const visit = (blocks: Block[], base: Path) => blocks.forEach((block, i) => {
+    const path = [...base, i];
+    if (block.kind === 'table') return spots.push({ path, fix: { kind: 'header-row' } }), block.rows.forEach((row, r) => row.forEach((cell, c) => visit(cell, [...path, r, c])));
+    spots.push({ path, fix: { kind: 'heading', level: 1 + below(6) } }, { path, fix: { kind: 'answer-space', lines: pick([0, 1, 3] as const) } });
+    block.parts.forEach((q, part) => {
+      if (q.type === 'text') spots.push({ path, fix: { kind: 'reword', part, text: `${pick(HOSTILE)} ____ new` } });
+      if (q.type === 'image') spots.push({ path, fix: { kind: 'describe', part, text: pick(HOSTILE) } }, { path, fix: { kind: 'decorative', part } });
+      if (q.type !== 'blank') spots.push({ path, fix: { kind: 'equation', part, mathml: '<mfrac><mi>d</mi><mi>t</mi></mfrac>' } });
+    });
+  });
+  visit(worksheet.blocks, []);
+  return pick(spots);
 }
 
 const freeze = <T>(value: T): T => {
@@ -147,19 +167,7 @@ test(`${RUNS} random worksheets: hostile text, descriptions, names and links sta
 
 test(`${RUNS} random worksheets: one fix changes one block and nothing else, and what is fixed can be read and exported`, () => {
   each(({ worksheet, random, below, pick }) => {
-    const spots: { path: Path; fix: Fix }[] = [];
-    const visit = (blocks: Block[], base: Path) => blocks.forEach((block, i) => {
-      const path = [...base, i];
-      if (block.kind === 'table') return spots.push({ path, fix: { kind: 'header-row' } }), block.rows.forEach((row, r) => row.forEach((cell, c) => visit(cell, [...path, r, c])));
-      spots.push({ path, fix: { kind: 'heading', level: 1 + below(6) } }, { path, fix: { kind: 'answer-space', lines: pick([0, 1, 3] as const) } });
-      block.parts.forEach((q, part) => {
-        if (q.type === 'text') spots.push({ path, fix: { kind: 'reword', part, text: `${pick(HOSTILE)} ____ new` } });
-        if (q.type === 'image') spots.push({ path, fix: { kind: 'describe', part, text: pick(HOSTILE) } }, { path, fix: { kind: 'decorative', part } });
-        if (q.type !== 'blank') spots.push({ path, fix: { kind: 'equation', part, mathml: '<mfrac><mi>d</mi><mi>t</mi></mfrac>' } });
-      });
-    });
-    visit(worksheet.blocks, []);
-    const { path, fix } = pick(spots);
+    const { path, fix } = anyFix(worksheet, { below, pick });
     const next = applyFix(worksheet, path, fix);
 
     // Walk down both worksheets: everything beside the path is the very same object.
@@ -201,5 +209,39 @@ test(`${RUNS} random equations: every one passes the page's gate unchanged and h
       assert.equal(safeMathml(q.mathml), q.mathml.replace(/<!--.*?-->/g, ''));
       assert.ok(sayMath(q.mathml));
     }
+  });
+});
+
+test(`${RUNS} random worksheets: a copy of the Word file with the fixes in it reads as the fixed worksheet, and nothing else in it changes`, () => {
+  /** What a worksheet says. Ids and what only the student page has are not in the file. */
+  const said = ({ lost: _, ...rest }: Worksheet) => JSON.parse(JSON.stringify(rest, (key, value) => (['id', 'n', 'checked', 'answer'].includes(key) ? undefined : value || undefined)));
+  each(({ bytes, trace, worksheet, below, pick }) => {
+    const after = (steps: ReturnType<typeof anyFix>[]) => steps.reduce((now, { path, fix }) => applyFix(now, path, fix), worksheet);
+    let steps: ReturnType<typeof anyFix>[] = [];
+    for (let n = below(6); n >= 0; n--) steps.push(anyFix(after(steps), { below, pick }));
+    if (below(2)) { // undo takes the last thing done to a line out of the list, wherever it is
+      const [line] = pick(steps).path;
+      steps = steps.toSpliced(steps.findLastIndex(({ path }) => path[0] === line), 1);
+    }
+    const copy = writeDocx(bytes, steps, DOMParser);
+    assert.deepEqual(copy.left, []);
+    const again = readDocx(copy.bytes, DOMParser);
+    assert.deepEqual(said(again), said(after(steps)));
+
+    const [was, now] = [bytes, copy.bytes].map((file) => unzipSync(file));
+    // What cannot be read in an equation leaves the file only with that equation.
+    const missing = worksheet.lost.filter((words) => !again.lost.includes(words));
+    assert.ok(again.lost.length + missing.length === worksheet.lost.length && missing.length <= steps.filter(({ fix }) => fix.kind === 'equation').length);
+    for (const words of missing) assert.ok(!strFromU8(now['word/document.xml']).includes(words));
+    assert.deepEqual(Object.keys(now), Object.keys(was));
+    for (const name of Object.keys(was)) if (!/^word\/(?:document|styles)\.xml$/.test(name)) assert.deepEqual(now[name], was[name]);
+    assert.ok(strFromU8(now['word/styles.xml']).startsWith(strFromU8(was['word/styles.xml']).replace('</w:styles>', '')));
+    const touched = steps.filter(({ fix }) => fix.kind !== 'answer-space').map(({ path }) => blockAt(worksheet, path)).map((b) => (b.kind === 'table' ? trace.tables.get(b.rows)!.t : trace.lines.get(b.parts)!.p));
+    const roots = [trace.root, new DOMParser().parseFromString(strFromU8(now['word/document.xml']), 'text/xml').documentElement as unknown as Element];
+    const [before, next] = roots.map((root) => Array.from(root.getElementsByTagName('w:p')));
+    assert.equal(next.length, before.length);
+    before.forEach((p, i) => { if (!touched.some((n) => n === p || inside(n, (up) => up === p))) assert.equal(String(next[i]), String(p)); });
+    for (const root of roots) for (const n of [...Array.from(root.getElementsByTagName('w:trPr')), ...Array.from(root.getElementsByTagName('w:p'))]) n.parentNode?.removeChild(n);
+    assert.equal(String(roots[1]), String(roots[0]));
   });
 });

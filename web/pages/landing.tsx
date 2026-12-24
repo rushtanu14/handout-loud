@@ -150,7 +150,7 @@ const LIMITS = [
   ["It does not write for you.", "You type each description and each equation, because you know what the question needs. Math typed as plain text is offered as an equation, and you check it."],
   ["It flags some directions that only work by eye, not all of them.", "Read each line once with your eyes off the page."],
   ["It opens Word files ending in .docx, in English.", "It does not read PDFs, scans or photos, and it does not read chemistry, charts or SmartArt."],
-  ["It does not change your Word file.", "You get a separate web page for the student. Your original stays as it was."],
+  ["It does not change your own Word file.", "You get a web page for the student and, if you want it, a copy of the Word file with your fixes in it. The answer boxes are only on the web page. No such copy has been opened in Word itself yet, so look yours over there first."],
 ];
 
 function Limits() {
@@ -171,7 +171,7 @@ function Limits() {
 
 const NEIGHBOURS = [
   ["SunoPaper", "https://debi910.github.io/sunopaper/check.html", "Better for exams. It turns a question paper into a practice exam that can read itself aloud."],
-  ["A11yra", "https://github.com/hxrshx247-creator/A11yra", "Better when you need the Word file back. It repairs the .docx and lets you approve each change."],
+  ["A11yra", "https://github.com/hxrshx247-creator/A11yra", "Better when the Word file is all you need. It repairs the .docx and lets you approve each change."],
   ["ReadableSTEM", "https://readablestem.com", "Better for PDFs and scans full of equations. It turns them into accessible pages."],
   ["Slide X-ray", "https://github.com/NL-Hackerton/slide-xray", "Better for PowerPoint. It plays each slide, helps you fix it and saves a new .pptx."],
   ["Earshot", "https://earshot-ruddy.vercel.app/", "Better for PDF worksheets as they are. It draws the reading path and counts the key presses to each question."],
