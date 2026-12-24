@@ -13,8 +13,8 @@
 @font-face { font-family: Aptos; font-weight: 700; src: local("Aptos Bold"), local("Carlito Bold"), local("Arial Bold"); }
 
 /* Platform concrete, paper, ink, and tactile yellow. Yellow is only in the domes, which mark what a blind student would miss. */
-:root {
-  color-scheme: light dark;
+:root,
+.on-paper {
   --background: #dcdcd8;
   --foreground: #1b1a16;
   --card: #fdfdfb;
@@ -23,7 +23,16 @@
   --destructive: #9b1c10;
   --border: #b4b4ad;
   --press: #3b3932;
-  /* The sheet stays light in the dark, like paper under a lamp, so the colors on it stay true. What lies on it is always ink. */
+}
+/* Paper stays light in the dark, as under a lamp, so the colors on it stay true. What lies on it is always ink. */
+.on-paper {
+  color-scheme: light;
+  background: var(--paper);
+  color: var(--foreground);
+  box-shadow: var(--paper-shadow);
+}
+:root {
+  color-scheme: light dark;
   --paper: #fdfdfb;
   --ink: #1b1a16;
   --paper-shadow: 0 1px 2px #1b1a1626, 0 12px 30px -14px #1b1a164d;

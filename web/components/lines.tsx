@@ -12,7 +12,7 @@ export function Lines({ bench, onFinish }: { bench: Bench; onFinish: () => void 
     if (current !== stops[0]) bringUp(current.id); // back from the end, or from a wide window
   }, []);
   return (
-    <div className="bg-paper px-2 py-5 text-ink shadow-paper max-sm:-mx-2 sm:px-8 sm:py-8" onClick={press}>
+    <div className="on-paper px-2 py-5 max-sm:-mx-2 sm:px-8 sm:py-8" onClick={press}>
       {outside.map((spot) => (
         <button key={spot.key} type="button" data-spot={spot.key} aria-label={nameOf(spot)} aria-expanded={spot === opened} className="spot mb-2 block">
           <span className="domes gap" />
@@ -24,7 +24,7 @@ export function Lines({ bench, onFinish }: { bench: Bench; onFinish: () => void 
         {blocks.map((_, i) => (
           <li key={i} id={`line-${i + 1}`} tabIndex={-1}>
             {stops.filter(({ line }) => line === i).map((stop) => (
-              <p key={stop.id} data-stop={stop.id} aria-current={stop === current || undefined} className="border-l-4 border-transparent py-1.5 pl-2.5 text-xl leading-[1.5] break-words aria-[current]:border-ink">
+              <p key={stop.id} data-stop={stop.id} aria-current={stop === current || undefined} className="border-l-4 border-transparent py-1.5 pl-2.5 text-xl leading-[1.5] break-words aria-[current]:border-foreground">
                 <Heard pieces={stop.pieces} buttons opened={opened?.key} />
               </p>
             ))}

@@ -91,6 +91,9 @@ function Form({ problem, children, action, other, asks = "", onSubmit, onLeave }
     const first = form.current!.querySelector<HTMLElement>("textarea, [type=submit], [data-leave]");
     if (first && !form.current!.querySelector("[data-equation]")) first.focus({ preventScroll: true });
   }, []);
+  useEffect(() => {
+    if (wrong) form.current!.querySelector("[role=alert]")!.scrollIntoView({ block: "nearest" });
+  }, [wrong]);
   return (
     <form
       ref={form}
@@ -233,8 +236,10 @@ function Describe({ block, problem, draft, onDraft, onFix, onLeave }: FormProps)
 
 function Reword({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
   const { parts } = block as TextBlock;
+  /** The words that can be changed. The spaces around them stay, because a blank may come right after. */
+  const [, before, words, after] = /^(\s*)([^]*?)(\s*)$/.exec(flatText(parts.slice(...wordsAround(parts, problem.part!))))!;
   const [first, second] = problem.ready ?? [];
-  const [text, setText] = useState(() => draft?.text ?? first?.line ?? flatText(parts.slice(...wordsAround(parts, problem.part!))));
+  const [text, setText] = useState(() => draft?.text ?? first?.line ?? words);
   const field = useRef<HTMLTextAreaElement>(null);
   const found = problem.found!;
   useEffect(() => {
@@ -264,7 +269,7 @@ function Reword({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
       onSubmit={() => {
         if (!text.trim()) return "Type the new words first.";
         if (text.includes(found)) return `The line still says "${found}". Change those words, or leave the line as it is.`;
-        onFix({ kind: "reword", part: problem.part!, text });
+        onFix({ kind: "reword", part: problem.part!, text: before + text.trim() + after });
       }}
       onLeave={onLeave}
     >
