@@ -16,7 +16,7 @@ const LINES = [
   'In △ABC, m∠A = 40° and AB ⊥ BC.', 'Is AB ∥ CD? Explain how you know.', 'Triangle ABC ~ triangle DEF', 'If ~p is true, then p is false.', 'Write [2, 5) as an inequality.', 'Is {2} a subset of {1, 2, 3}?',
   'π ≈ 3.14, so C ≈ ____ cm.', 'x = 3 ± 2', 'x ≤ 7', '5 > 3 and 2 < 9', 'f(x) = 2x + 1', '-5 + 8 = ____', '5 - 3 = ____', '4 · 3 = ____', '3.5 + .5', '1/2 + 1/4 = ____', '50% of 80', '$4.50 + $2.25 = ____',
   'Add 1¼ cups and ¾ cup.', 'Find the area in cm² and the volume in cm³.', 'Write 5 × 10⁴ as a whole number.', 'H₂O is made of H₂ and O₂.', '2H₂ + O₂ → 2H₂O', 'The tree is 6′ 2″ tall.', '✓ I checked my work',
-  'Read pages 12–18.', '“Who is it?” she asked.', "It's Ana's turn (again).", 'Name | Date | Period', 'Stop! Read this first: it is important.',
+  'The capital of France is ____.', 'The capital of Spain is ____ .', 'Read pages 12–18.', '“Who is it?” she asked.', "It's Ana's turn (again).", 'Name | Date | Period', 'Stop! Read this first: it is important.',
 ];
 const { r, frac, sup, sub, sqrt, paren, func, plain } = M;
 const EQUATIONS = [
