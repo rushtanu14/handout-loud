@@ -389,7 +389,7 @@ const student: Scene = {
       const page = t >= KEYS.page;
       app.el.parentElement!.style.visibility = page ? "" : "hidden";
       desk.camera(path(t, [[0, { x: 800, y: 290, s: 1.6 }], [4.5, { x: 800, y: 290, s: 1.68 }, linear]]));
-      app.camera(path(t, [[KEYS.page, { x: 646, y: 301, s: 1.487 }], [8.6, { x: 640, y: 298, s: 1.52 }, linear], [10.2, { x: 560, y: 300, s: 1.85 }], [13.4, { x: 575, y: 300, s: 1.94 }, linear], [15.2, { x: 646, y: 301, s: 1.487 }]]));
+      app.camera(path(t, [[KEYS.page, { x: 646, y: 240, s: 1.86 }], [8.6, { x: 646, y: 242, s: 1.9 }, linear], [10.2, { x: 600, y: 302, s: 2.3 }], [13.4, { x: 604, y: 302, s: 2.38 }, linear], [15.2, { x: 646, y: 301, s: 1.7 }], [18, { x: 646, y: 301, s: 1.74 }, linear]]));
       const at = KEYS.tab.filter((tab) => t >= tab).length - 1;
       if (at !== focused && at >= 0) {
         focused = at;
