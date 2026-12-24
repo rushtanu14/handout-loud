@@ -22,6 +22,9 @@ export const ONLY_TICKS = new RegExp(`^\\s*(?:${SQUARE})`, 'u');
 /** "1." or "b)" with nothing after it. */
 export const LONE_LABEL = /^\(?(?:\p{L}|\d{1,3}|[ivx]{1,4})[.):]$/iu;
 
+/** What stands before "□ Yes □ No". */
+export const withoutTicks = (text: string) => (TICKS.test(text) ? text.slice(0, text.search(new RegExp(SQUARE, 'u'))) : text);
+
 /** Cuts the answer blanks out of a run of text parts. A blank may be spread over several of them. */
 export function cutBlanks(parts: TextPart[], newBlank: () => number, spots: [start: number, end: number][] = []): Part[] {
   const text = parts.map((p) => p.text).join('');

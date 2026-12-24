@@ -66,7 +66,7 @@ test('answers survive a refresh, are saved into a file, and that file opens with
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(save('sheet.html', toPage(read(BODY), 'Cells.docx')));
-  const names = ['Name', 'Answer to 1. Explain why cells divide.', 'Blank 1, after Speed', 'Equation blank 1, in x equals blank 1 over 2 plus blank 2', 'Equation blank 2, in x equals blank 1 over 2 plus blank 2', 'Answer for table 1, row 2, Iron, Symbol'];
+  const names = ['Name', 'Answer to 1. Explain why cells divide.', 'Speed', 'Equation blank 1, in x equals blank 1 over 2 plus blank 2', 'Equation blank 2, in x equals blank 1 over 2 plus blank 2', 'Symbol where Metal is Iron, table 1, row 2'];
   const typed = ['Ana Díaz', 'To grow.\nSecond "line" <b>&amp;', '</textarea><script>document.title="hacked"</script>', '"><img src=x>', '4', 'Fe'];
   for (const [i, name] of names.entries()) await page.getByRole('textbox', { name, exact: true }).fill(typed[i]);
   await page.reload();
@@ -85,7 +85,7 @@ test('answers survive a refresh, are saved into a file, and that file opens with
   await again.goto(file.url);
   assert.deepEqual(await values(again), typed);
   assert.equal(await again.title(), 'Cells');
-  await again.getByLabel('Blank 1, after Speed').fill('7');
+  await again.getByLabel('Speed').fill('7');
   const second = await download(again, 'done2.html');
   const last = await other.newPage();
   await last.goto(second.url);
@@ -164,7 +164,7 @@ test('a long answer shows in full on the screen and on paper, also in a table wi
   const page = await browser.newPage();
   await page.goto(save('long.html', toPage(read(LONG), 'Long.docx')));
   for (const box of await page.locator('textarea').all()) await box.fill('It was Monday, because the graph shows that the line is lowest there and rises for the rest of the week.');
-  await page.getByLabel('Blank 1, after Speed').fill('about twelve and a half');
+  await page.getByLabel('Speed').fill('about twelve and a half');
   const cut = () => page.evaluate(() => [
     ...[...document.querySelectorAll('input, textarea')].filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.getAttribute('aria-label')),
     ...[...document.querySelectorAll('.wide-table, .equation')].filter((b) => getComputedStyle(b).overflowX === 'visible' && b.scrollWidth > b.clientWidth + 1).map((b) => b.className),
@@ -177,7 +177,7 @@ test('a long answer shows in full on the screen and on paper, also in a table wi
   await page.setViewportSize({ width: 1280, height: 800 });
   assert.ok(await page.locator('.wide-table').evaluate((div) => div.scrollWidth <= div.clientWidth), 'the table uses the room beside the column');
   const long = 'about twelve and a half, because '.repeat(6);
-  await page.getByLabel('Blank 1, after Speed').fill(long);
+  await page.getByLabel('Speed').fill(long);
   await page.emulateMedia({ media: 'print' });
   await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
   for (const width of [718, 640]) { // A4 and Letter between their margins
@@ -204,7 +204,7 @@ test('on a phone a label and its box share a line, and a long answer still fits'
   if (skip) return t.skip(skip);
   const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
   await page.goto(save('phone.html', toPage(fixedSample(), 'Sample.docx')));
-  for (const name of ['Blank 2, after Date', 'Blank 4, after or x =']) {
+  for (const name of ['Date', 'Question 1, blank 2 of 2, after or x =']) {
     const box = page.getByLabel(name, { exact: true });
     assert.ok((await box.evaluate((el) => el.parentElement!.offsetHeight)) < 60, name);
     assert.equal(await box.evaluate((el) => el.parentElement!.textContent), name.endsWith('=') ? 'x = ' : 'Date: ');
@@ -268,8 +268,8 @@ test('Chrome gives assistive technology the labels, headings, column names and m
   await page.goto(save('tree.html', toPage(fixedSample(), 'Sample.docx')));
   const { nodes } = await (await page.context().newCDPSession(page)).send('Accessibility.getFullAXTree');
   const named = (role: string) => nodes.filter((n) => !n.ignored && n.role?.value === role).map((n) => n.name?.value);
-  const boxes = ['Blank 1, after Name', 'Blank 2, after Date', 'Blank 3, after x =', 'Blank 4, after or x =', 'Answer to 2. Find the value of the fraction with numerator x squared plus...', 'Blank 5, after Speed'];
-  const cells = ['Answer for table 1, row 3, 1, Distance (m)', 'Answer for table 1, row 4, 2, Distance (m)'];
+  const boxes = ['Name', 'Date', 'Question 1, blank 1 of 2, after x =', 'Question 1, blank 2 of 2, after or x =', 'Answer to 2. Find the value of the fraction with numerator x squared plus...', 'Question 3, after Speed'];
+  const cells = ['Distance (m) where Time (s) is 1, table 1, row 3', 'Distance (m) where Time (s) is 2, table 1, row 4'];
   assert.deepEqual(named('textbox').toSorted(), [...boxes, ...cells].toSorted()); // Chrome lists the tree level by level; the Tab key below checks the order
   assert.deepEqual(named('columnheader'), ['Time (s)', 'Distance (m)']);
   assert.deepEqual(named('heading'), ['Motion and Quadratics Practice', 'Part A: Solve', 'Part B: Reading a graph']);

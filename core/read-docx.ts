@@ -1,7 +1,7 @@
 // .docx bytes -> a list of blocks. No network, no server. Pass xmldom's DOMParser in Node; browsers use their own.
 import { strFromU8, unzipSync, type Unzipped, zipSync } from 'fflate';
 import { attr, flat, HIDDEN, kid, kids, ommlToMathml, on, tag } from './omml.ts';
-import { asks, markQuestions } from './questions.ts';
+import { asks, asksFor, markQuestions } from './questions.ts';
 import { cutBlanks, flatText, LONE_LABEL, NotReadable, textBlocks, type TextPart } from './text.ts';
 import type { Block, Hue, ListInfo, Part, Picture, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -407,6 +407,13 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     // The column names stand in the last row marked for them, or else under a title that runs across the whole table.
     const plain = rows.findIndex((r) => !on(kid(kid(r, 'trPr'), 'tblHeader')));
     const names = plain > 0 ? plain - 1 : plain ? 0 : content.findIndex((row) => row.length > 1);
+    // A number alone in its cell is a line to write on, as under "Rivers", unless the row has another place for that and the column is not for words.
+    const counts = (cell: Block[] = []) => cell.every((b) => b.kind !== 'table' && /^\W*(?:no|nr|number|question|item)?s?\W*$/i.test(flatText(b.parts)));
+    for (const row of content) {
+      const rest = row.filter(([b]) => !unwritten.has(b));
+      const room = rest.some((cell) => !cell.length);
+      for (const [x, [b]] of row.entries()) if (unwritten.has(b) && (rest.flat().some(asksFor) || (room && counts(content[names]?.[x])))) (b as TextBlock).parts = [];
+    }
     return { kind: 'table', header: plain !== 0, ...(names > 0 && { names }), merged, rows: content, ...(merged && { spans }) };
   }
   function blocksOf(container: Element): Block[] {

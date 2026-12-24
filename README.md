@@ -32,7 +32,7 @@ While you change the code, use `npm run dev`. It refreshes the page when you sav
 | Command | What it checks |
 | --- | --- |
 | `npm test` | The engine, the server's headers, the voice and the words on the page. |
-| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. About 15 seconds. Without Chrome it says so and checks nothing. |
+| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. About 20 seconds. Without Chrome it says so and checks nothing. |
 | `npm run typecheck` | The types. |
 
 ## Put it online
@@ -62,6 +62,14 @@ The browser keeps the worksheet you opened last, with its fixes. They are still 
 
 The student page keeps typed answers in the student's browser only until they are saved into the file to hand in. Answers that were never saved stay there, so on a shared computer the page asks the student to press "Clear my answers". Pictures go out without the details a camera stores, such as the place where a photo was taken.
 
+### The answer boxes
+
+The student page gets a box for each blank, each empty table cell and each open question that is found, also for lines such as "T   F   4. The war began in 1861."
+
+- **Names.** No two boxes have the same name, and the preview says the same ones as the page. A name starts with what a teacher would say out loud: "Question 1, blank 1 of 2, after x equals", "Answer to 4. Why did the war begin?" or "Distance (m) where Time (s) is 1, table 1, row 3".
+- **Choices or parts.** Lines a), b) and c) under a question share one box if they are choices, and get a box each if they are parts. Where the words do not show which, the teacher is asked. One answer can go for all the questions like it.
+- **Ready.** "The student page is ready" only appears when nothing is left. Until then the end of the page lists everything the student would miss: spots that are not fixed, parts of the file that are not on the page, and questions and pictures without a box.
+
 ### How close is it?
 
 Close, and not the same. No real screen reader has been run against it, and nobody blind has tried it yet.
@@ -78,7 +86,7 @@ Other screen readers, settings and voices will say some things differently. Befo
 
 - It does not read PDFs, scans, photos, chemistry, charts, SmartArt or languages other than English.
 - It does not describe pictures for you. It asks, and you type. Where math is typed as plain text it suggests an equation, and you check it.
-- It finds the questions by rules of thumb and misses some. In the After view you can give a line an answer box yourself.
+- It finds the questions by rules of thumb and misses some. In the After view you can give a line or a picture an answer box yourself. Inside a table you cannot, so add an empty cell in Word.
 - It flags some directions that only work by eye, such as "the red line", "the graph on the right" or "the underlined word". It misses others.
 - It does not change your Word file or save one.
 - It is tested in Chrome on a Mac. One walk from the sample to a saved student page was also done in Safari's engine. It has not been tested in Firefox, on a real phone, or with files from Google Docs.

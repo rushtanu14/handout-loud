@@ -21,7 +21,7 @@ student can complete.
   of it, and a switch between before and after. Only voices that are on the device.
 - Checks that give a reason and a fix in place: silent blanks, pictures with no description, math typed as text, pictures
   that are really equations, bold text posing as a heading, directions that rely on colour, position or how words look, tables
-  without a row that names the columns.
+  without a row that names the columns, lines a), b), c) that may be choices or parts.
 - Word's own equations are read from the file. Anything unsure is shown, never hidden. The teacher types every
   replacement. The app suggests an equation for typed math, and never makes up a description.
 - One file for the student: real headings, math a screen reader can say, a named box for every answer, and a button that
@@ -76,7 +76,7 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   mathml.ts     safeMathml(source): the one gate every equation passes before it is part of a page
   read-docx.ts  readDocx(bytes, DOMParser?) -> Worksheet
   text.ts       finds blanks and typed math in the words of a block
-  questions.ts  which lines are open questions, and which question a blank belongs to
+  questions.ts  which lines are open questions, choices or parts, and which question a box belongs to
   boxes.ts      boxesOf(blocks) -> every answer box and its name, the same for the page and the words heard
   listen.ts     startSpeech(), say(block, { level?, boxes? }) -> words, problems(block), review(worksheet)
   fix.ts        applyFix(worksheet, path, fix) -> a new Worksheet, blockAt(worksheet, path)

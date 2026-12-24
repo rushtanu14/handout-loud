@@ -1,6 +1,6 @@
 import { ArrowDownIcon, ArrowUUpLeftIcon, FileTextIcon, PlayIcon, StopIcon, WrenchIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
-import { Fragment, lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { boxesOf } from "../../core/boxes.ts";
 import { applyFix, blockAt } from "../../core/fix.ts";
 import { review, say, sayBox } from "../../core/listen.ts";
@@ -77,9 +77,12 @@ const LineLink = ({ i, onClick }: { i: number; onClick?: () => void }) => (
   </a>
 );
 
-/** Whether the student may have to answer this line, so its box can be changed. The rules that add the boxes miss some. */
+/** Whether the student may have to answer this line, so its box can be changed. The rules that add the boxes miss some. A picture may be a question itself. */
 const mayAsk = (block: Block): block is TextBlock =>
-  block.kind !== "table" && !block.parts.some(({ type }) => type === "blank") && (block.answer !== undefined || block.kind === "paragraph" || block.kind === "list item" || block.kind === "equation" || (block.kind === "heading" && (!!block.list || flatText(block.parts).includes("?"))));
+  block.kind !== "table" && !block.parts.some(({ type }) => type === "blank") && (block.answer !== undefined || (block.kind === "heading" ? !!block.list || flatText(block.parts).includes("?") : block.parts.some((part) => part.type !== "image" || !part.decorative)));
+
+const others = (count: number) => (count === 1 ? "the other one" : `the ${count} others`);
+const fixedToo = (count: number) => `Fixed, and so ${count === 1 ? "is" : "are"} ${others(count)} like it.`;
 
 /** How tall this can be and still show whole, between whatever covers the top and the bottom of the window. */
 function room(part: Element) {
@@ -93,8 +96,8 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
   const reading = useReadingId();
   const [after, setAfter] = useState(steps.length > 0);
   const [opened, setOpened] = useState<{ block: number; key: string }>();
-  /** The line that was fixed last. It stays in view, with the way to the next spot. */
-  const [mended, setMended] = useState<{ block: number; switched: boolean }>();
+  /** The line that was fixed last. It stays in view, with the way to the next spot. `along`: what was fixed the same way with it. */
+  const [mended, setMended] = useState<{ block: number; switched: boolean; along?: Step[] }>();
   const [warned, setWarned] = useState(false); // that something typed is not used yet
   const [all, setAll] = useState(false);
   const [top, setTop] = useState(0);
@@ -133,7 +136,7 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
   // What the student page does by itself, so nothing is asked about it.
   const names = original.blocks.some(({ problems }) => problems.some(({ code }) => code === "blank"));
   const adds = [...textBlocks(worksheet.blocks)].some(({ block }) => block.answer);
-  const noSpace = withoutSpace(sheet.blocks);
+  const noSpace = useMemo(() => withoutSpace(sheet.blocks), [sheet]);
   const readingLine = reading?.startsWith("line ") ? Number(reading.slice(5)) : undefined;
   // An open spot is where the teacher is working, until they scroll well away from it.
   const working = opened ?? mended;
@@ -210,14 +213,16 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
     finish.current!.scrollIntoView({ block: "center", behavior: byKeyboard() ? "instant" : "smooth" });
   }
   /** What to say and where to go once the words have changed. */
-  const change = useRef<{ said: string; block: number; reopen?: Problem; mended?: { switched: boolean } }>(undefined);
+  const change = useRef<{ said: string; block: number; reopen?: Problem; mended?: { switched: boolean; along?: Step[] } }>(undefined);
   function add(step: Step) {
     const [block] = step.path;
     const { fix } = step;
     let said = "Left as it is.";
     if (fix) {
       const { blocks } = applyFix(sheet, step.path, fix);
-      said = fix.kind === "decorative" ? "Fixed. The student's screen reader skips this picture." : `Fixed. The student now hears: ${clip(say(blocks[block], { boxes: boxesOf(blocks) }), 25).replace(/([^.])$/, "$1.")}`;
+      said = `Fixed. The student now hears: ${clip(say(blocks[block], { boxes: boxesOf(blocks) }), 25).replace(/([^.])$/, "$1.")}`;
+      if (fix.kind === "decorative") said = "Fixed. The student's screen reader skips this picture.";
+      if (fix.kind === "letters") said = `Fixed. The student gets ${fix.are === "choices" ? "one box for" : "a box for each of"} ${step.problem!.letters!.range}.`;
       if (!after) said += " The list now shows the student page.";
     }
     change.current = { block, said, mended: fix ? { switched: !after } : undefined };
@@ -228,24 +233,37 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
     setWarned(false);
     setSteps([...steps, step]);
   }
-  function undo(block: number) {
-    const last = steps.findLastIndex(({ path, problem }) => path[0] === block && problem);
-    change.current = { block, said: "Undone.", reopen: steps[last].problem };
+  const lastAt = (block: number) => steps.findLastIndex(({ path, problem }) => path[0] === block && problem);
+  /** A worksheet can have twenty questions with a), b), c) under them. One answer can go for all that look the same. */
+  function alike({ fix, problem }: Step): Step[] {
+    if (fix?.kind !== "letters") return [];
+    return spots.flatMap((problems, i) => problems.filter(({ letters }) => letters?.guess === problem!.letters!.guess).map((problem) => ({ path: problem.at ?? [i], fix, problem })));
+  }
+  function addAlong(block: number, along: Step[]) {
+    change.current = { block, said: fixedToo(along.length), mended: { switched: false, along } };
     hold(block);
     setSaved("");
-    setSteps(steps.toSpliced(last, 1));
+    setSteps([...steps, ...along]);
+  }
+  function undo(block: number) {
+    const along = mended?.block === block ? mended.along : undefined;
+    change.current = { block, said: "Undone.", ...(along ? { mended: { switched: false } } : { reopen: steps[lastAt(block)].problem }) };
+    hold(block);
+    setSaved("");
+    setSteps(along ? steps.filter((step) => !along.includes(step)) : steps.toSpliced(lastAt(block), 1));
   }
   useEffect(() => {
     if (!change.current) return;
     const { said, block, reopen, mended } = change.current;
     change.current = undefined;
-    const next = reopen ?? (mended && spots[block][0]);
+    const offers = mended && (mended.along ?? alike(steps[lastAt(block)])).length > 0;
+    const next = reopen ?? (mended && !offers && spots[block][0]);
     if (next) openSpot(block, next);
     else if (mended) {
       setOpened(undefined);
       setMended({ block, ...mended });
     } else moveOn(block);
-    setNews(`${said} ${count ? `${count} left to fix.` : "Nothing is left to fix."}`);
+    setNews(`${said} ${count ? `${count} left to fix.` : "That was the last spot."}`);
   }, [spots]);
 
   async function playAll() {
@@ -293,7 +311,14 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
     toFinish();
   }
 
-  const silent = [...blocks.flatMap(({ problems }, i) => problems.filter(({ code }) => code !== "blank").map((problem) => ({ i, problem }))), ...file.map((problem) => ({ i: -1, problem }))];
+  /** Everything the student would still miss on the page as it is now. */
+  const missing = [
+    ...blocks.flatMap(({ block, problems }, i) => [
+      ...problems.filter(({ code }) => code !== "blank").map((problem) => ({ i, key: keyOf(i, problem), why: problem.why })),
+      ...(noSpace.includes(i) ? [{ i, key: `${i} no box`, why: `The student has no box to answer in.${block.kind === "table" ? " Add an empty cell for the answer in Word, save, and open the file again." : ""}` }] : []),
+    ]),
+    ...file.map(({ why }, k) => ({ i: -1, key: `file ${k}`, why })),
+  ];
 
   return (
     <div id="worksheet" data-page={showPaper || undefined} className="flex min-h-dvh flex-col">
@@ -375,7 +400,7 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
               </>
             )}
             {!after && (names || adds) && ` The student page ${[names && "names each blank", adds && "adds a box for each open question it finds"].filter(Boolean).join(" and ")}.`}
-            {!count && !steps.length && !file.length && ` Nothing ${names || adds ? "else" : "in it"} needs fixing.`}
+            {!count && !steps.length && !file.length && (noSpace.length ? " Check the lines without a box. They are listed at the end." : ` Nothing ${names || adds ? "else" : "in it"} needs fixing.`)}
           </p>
           {(voice === "none" || unkept) && (
             <p className="mt-2 max-w-[60ch] text-lg font-semibold lg:pl-14">
@@ -407,7 +432,9 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
           {/* A held Enter must not run through the spots, which open with their button ready. */}
           <ol ref={list} className="mt-4 grid gap-1 [overflow-anchor:none]" onKeyDown={(event) => event.repeat && event.key === "Enter" && !(event.target instanceof HTMLTextAreaElement) && event.preventDefault()}>
             {blocks.map(({ block }, i) => {
-              const done = steps.filter(({ path, problem }) => path[0] === i && problem);
+              const done: Step | undefined = steps[lastAt(i)];
+              const here = mended?.block === i ? mended : undefined;
+              const same = here && done ? alike(done) : []; // right after an undo there is nothing done
               return (
                 <li key={i} id={`line-${i + 1}`} className={showPaper ? "" : "scroll-mb-[20vh]"}>
                   <Line
@@ -435,20 +462,21 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
                       )
                     }
                   >
-                    {done.length > 0 && (
-                      <p className="mt-1 flex flex-wrap items-center gap-x-3 text-lg text-muted-foreground">
-                        {done.at(-1)!.fix ? "Fixed." : "Left as it is."}
-                        {mended?.block === i && mended.switched && " The list now shows the student page."}
-                        <Button variant="link" aria-label={`Undo the last change to line ${i + 1}`} onClick={() => undo(i)}>
+                    {done && (
+                      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2 text-lg text-muted-foreground">
+                        {here?.along ? fixedToo(here.along.length) : done.fix ? "Fixed." : "Left as it is."}
+                        {here?.switched && " The list now shows the student page."}
+                        <Button variant="link" aria-label={here?.along ? undefined : `Undo the last change to line ${i + 1}`} onClick={() => undo(i)}>
                           <ArrowUUpLeftIcon />
-                          Undo
+                          Undo{here?.along && ` ${others(here.along.length)}`}
                         </Button>
-                        {mended?.block === i && (
-                          <Button autoFocus variant="primary" onClick={() => moveOn(i)}>
+                        {here && (
+                          <Button key={here.along ? "all" : "one"} autoFocus variant="primary" onClick={() => moveOn(i)}>
                             {count ? "Next spot" : "Finish"}
                             <ArrowDownIcon weight="bold" />
                           </Button>
                         )}
+                        {same.length > 0 && <Button onClick={() => addAlong(i, same)}>Same for {others(same.length)} like it</Button>}
                       </p>
                     )}
                     {spots[i].map((problem) => {
@@ -491,22 +519,38 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
 
           <section aria-labelledby="finish" className="mt-14 lg:pl-14">
             <h2 id="finish" ref={finish} tabIndex={-1} className="text-3xl font-bold">
-              {count ? `${count === 1 ? "1 spot is" : `${count} spots are`} not fixed yet` : "The student page is ready"}
+              {count ? `${count === 1 ? "1 spot is" : `${count} spots are`} not fixed yet` : missing.length ? `Ready, except for ${missing.length === 1 ? "1 thing" : `${missing.length} things`}` : "The student page is ready"}
             </h2>
-            <p className="mt-3 max-w-[60ch] text-lg">The student page is one web page in one file. The student opens it in a browser, types the answers and saves a copy to hand in.</p>
-            {noSpace.length > 0 && (
-              <p className="mt-3 max-w-[60ch] text-lg">
-                {noSpace.length === 1 ? "This line has" : "These lines have"} no box to answer in:{" "}
-                {noSpace.map((i, k) => (
-                  <Fragment key={i}>
-                    {k > 0 && ", "}
-                    <LineLink i={i} onClick={() => setAfter(true)} />
-                  </Fragment>
+            {missing.length > 0 && (
+              <ul className="mt-3 grid max-w-[65ch] list-disc gap-2 pl-5 text-lg">
+                {missing.map(({ i, key, why }) => (
+                  <li key={key}>
+                    {i >= 0 && (
+                      <>
+                        <LineLink i={i} onClick={() => setAfter(true)} />
+                        {`, "${clip(say(blocks[i].block), 6)}": `}
+                      </>
+                    )}
+                    {why}
+                  </li>
                 ))}
-                . If the student should answer there, change "No box" on that line.
-                {noSpace.some((i) => sheet.blocks[i].kind === "table") && " In a table, add an empty cell for the answer in Word, save, and open the file again."}
-              </p>
+              </ul>
             )}
+            {noSpace.length > 0 && (
+              <div className="mt-4 flex max-w-[60ch] flex-wrap items-center gap-3 text-lg">
+                {noSpace.some((i) => sheet.blocks[i].kind !== "table") && <p>If the student should answer on a line without a box, change "No box" on that line.</p>}
+                <Button
+                  onClick={() => {
+                    setSteps([...steps, ...noSpace.map((i): Step => ({ path: [i], fix: { kind: "answer-space", lines: 0 } }))]);
+                    toFinish();
+                  }}
+                >
+                  {noSpace.length === 1 ? "This line needs" : `These ${noSpace.length} lines need`} no box
+                </Button>
+              </div>
+            )}
+            <p className="mt-4 max-w-[60ch] text-lg">Handout Loud flags some directions that only work by eye, not all of them. Listen to the page once yourself before you hand it out.</p>
+            <p className="mt-3 max-w-[60ch] text-lg">The student page is one web page in one file. The student opens it in a browser, types the answers and saves a copy to hand in.</p>
             <div className="mt-5 flex flex-wrap gap-3">
               <Button variant={count ? "secondary" : "primary"} onClick={save}>
                 Get the student page
@@ -514,25 +558,6 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
               <Button onClick={() => window.open(URL.createObjectURL(page()), "_blank", "noopener")}>See it as the student</Button>
             </div>
             {saved && <p className="mt-4 max-w-[60ch] text-lg font-semibold">Saved as {saved}. Look in your downloads, then send that file to the student.</p>}
-            <h3 className="mt-10 text-xl font-bold">Still silent or unclear</h3>
-            {silent.length ? (
-              <ul className="mt-3 grid max-w-[65ch] list-disc gap-2 pl-5 text-lg">
-                {silent.map(({ i, problem }) => (
-                  <li key={keyOf(i, problem)}>
-                    {i >= 0 && (
-                      <>
-                        <LineLink i={i} />
-                        {`, "${clip(say(blocks[i].block), 6)}": `}
-                      </>
-                    )}
-                    {problem.why}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 max-w-[60ch] text-lg">Nothing that Handout Loud can find.</p>
-            )}
-            <p className="mt-2 max-w-[60ch] text-lg">Handout Loud flags some directions that only work by eye, not all of them. Listen to the page once yourself before you hand it out.</p>
             <h3 className="mt-10 text-xl font-bold">When you are done</h3>
             <p className="mt-2 max-w-[60ch] text-lg">{unkept ? "This browser is not keeping what you do on this page, so closing it loses your fixes." : "This worksheet and your fixes stay in this browser until you forget them or open another file."}</p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
