@@ -37,7 +37,6 @@ const LOOK = `
   .docx-wrapper { background: none; padding: 0; gap: 28px; align-items: start; }
   .docx-wrapper > section.docx { box-sizing: content-box; margin: 0; padding: 36px ${SIDE}px 44px !important; background: var(--paper); box-shadow: var(--paper-shadow); }
   .docx { hyphens: manual; }
-  .docx table { max-width: 100%; }
   .docx > header, .docx > footer { margin: 0 !important; min-height: 0 !important; }
   .docx > header { padding-bottom: 14px; }
   .docx > footer { padding-top: 14px; }
@@ -175,6 +174,8 @@ export async function draw(file: Open["bytes"], steps: Step[], sheet: Worksheet)
     style.width = `${words}px`;
     wide = Math.max(wide, words + 2 * SIDE);
     for (const picture of section.querySelectorAll("img")) frame(picture, words);
+    // A table that is too wide gets smaller. Safari, and Chrome for a table in a cell, would not go by a max-width.
+    for (const { style } of section.querySelectorAll("table")) if (parseFloat(style.width)) style.width = `min(${style.width}, 100%)`;
   }
 
   const words = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);

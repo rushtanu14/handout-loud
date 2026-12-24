@@ -32,7 +32,7 @@ export function LineWork({ bench, line, onFinish }: Props) {
     <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-lg">
       {last && (
         <>
-          <p>{last.boxes ? "Every place to answer has its box now." : !last.fix ? "Left as it is." : now.length > 1 ? `${now.length} lines are fixed.` : last.path[0] === line ? "Fixed." : `Line ${last.path[0] + 1} is fixed too.`}</p>
+          <p>{last.boxes ? bench.boxNews : !last.fix ? "Left as it is." : now.length > 1 ? `${now.length} lines are fixed.` : last.path[0] === line ? "Fixed." : `Line ${last.path[0] + 1} is fixed too.`}</p>
           {now.length > 0 && (
             <Button key={now.map(({ path }) => path).join(" ")} autoFocus variant="primary" onClick={spots.length ? openNext : onFinish}>
               {spots.length ? "Next spot" : "Finish"}
@@ -77,9 +77,8 @@ function AnswerBox({ bench: { open }, line, block }: { bench: Bench; line: numbe
 
 /** The form of the spot that is open. Escape closes it, and what was typed is kept. */
 function OpenSpot({ bench, spot }: { bench: Bench; spot: Spot }) {
-  const { open, sheet, boxes, add, close } = bench;
+  const { open, sheet, count, add, close } = bench;
   const { key, path, problem, box, said } = spot;
-  const count = [...boxes.values()].flat().length;
   return (
     <div onKeyDown={(event) => event.key === "Escape" && !event.defaultPrevented && close()}>
       {problem ? (

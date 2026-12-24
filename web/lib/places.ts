@@ -81,9 +81,13 @@ function startOf(element: Element, scale: number): number {
 export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element) {
   const zero = sheet.getBoundingClientRect();
   const scale = zero.width / wide;
-  const at = (left: number, top: number, width: number, height: number): Rect => ({ left: Math.round(left - zero.left), top: Math.round(top - zero.top), width: Math.round(width), height: Math.round(height) });
-  /** Covers a picture or words completely, with a pixel more on every side. */
-  const whole = (parts: DOMRect[]): Strip => ({ look: "whole", rects: parts.map(({ left, top, width, height }) => at(left - 1, top - 1, width + 2, height + 2)) });
+  /** On whole pixels. To the sides it is never less than asked for, or the end of a line to write on would look out. */
+  function at(left: number, top: number, width: number, height: number): Rect {
+    const from = Math.floor(left - zero.left);
+    return { left: from, top: Math.round(top - zero.top), width: Math.ceil(left - zero.left + width) - from, height: Math.round(height) };
+  }
+  /** Covers a picture or words completely. */
+  const whole = (parts: DOMRect[]): Strip => ({ look: "whole", rects: parts.map(({ left, top, width, height }) => at(left, top - 1, width, height + 2)) });
   /** How many strips stand beside a line already, so the next one gets a place of its own. */
   const beside = new Map<string, number>();
 
