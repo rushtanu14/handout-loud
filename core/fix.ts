@@ -77,3 +77,12 @@ export function sameBlocks(was: Block[], now: Block[]): Map<number, number> {
     return at === undefined ? [] : [[i, at]];
   }));
 }
+
+/** The new id of each picture and equation in those blocks. Adding something higher up changes them all. */
+export function sameParts(was: Block[], now: Block[]): Map<number, number> {
+  const ids = (block: Block) => Array.from(textBlocks([block]), (b) => b.block.parts).flat().flatMap((part) => ('id' in part && part.id !== undefined ? [part.id] : []));
+  return new Map(Array.from(sameBlocks(was, now), ([i, at]) => {
+    const later = ids(now[at]);
+    return ids(was[i]).map((id, k): [number, number] => [id, later[k]]);
+  }).flat());
+}

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { strToU8, zipSync } from 'fflate';
-import { applyFix, blockAt, sameBlocks } from './fix.ts';
+import { applyFix, blockAt, sameBlocks, sameParts } from './fix.ts';
 import { boxesOf } from './boxes.ts';
 import { MOST, problems, review, say, sayMath, startSpeech } from './listen.ts';
 import { safeMathml } from './mathml.ts';
@@ -313,6 +313,9 @@ test('after the file is changed in Word, each line that stayed the same is found
   const picture = p(image(1, 'Graph', 4, 3));
   const table = (text: string) => tbl([cell(p(run('A'))), cell(p(run('B')))], [cell(p(run(text))), cell(p(''))]);
   assert.deepEqual([...sameBlocks(read(a + b + picture + c + table('1')).blocks, read(p(run('New first ____')) + a + b + picture + c + table('2')).blocks)], [[0, 1], [1, 2], [2, 3], [3, 4]]);
+  // A picture that was left as it is stays that one, though a new picture above takes its id.
+  const two = p(image(1, 'Graph', 4, 3) + image(2, 'Graph', 4, 3)) + tbl([cell(p(image(3, 'Map', 4, 3)))]);
+  assert.deepEqual([...sameParts(read(two).blocks, read(p(image(4, 'New', 4, 3)) + two).blocks)], [[0, 1], [1, 2], [2, 3]]);
 });
 
 test('files made to be slow or huge are read quickly or refused', () => {

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { NotReadable } from "../../core/text.ts";
 import type { Fix, Path, Problem, Worksheet } from "../../core/types.ts";
+import type { Draft } from "../components/fix.tsx";
 import { go } from "./route.ts";
 
 /** One thing the teacher did. `fix: null` means "leave it as it is". */
@@ -26,6 +27,8 @@ interface Work {
 
 export interface Open extends Kept, Work {
   worksheet: Worksheet;
+  /** What was typed into a spot and not used yet, by spot. */
+  drafts: Map<string, Draft>;
   /** What happened to the fixes of an earlier visit, in words for the teacher. */
   note?: string;
 }
@@ -128,7 +131,7 @@ export async function openFile(file: File, startOver = false) {
     const work: Work = { id: newId(), lines: linesOf(worksheet), steps };
     await cutPictures(worksheet);
     if (mine !== newest) return;
-    set({ open: { name: file.name, bytes, worksheet, note, ...work }, unkept: undefined });
+    set({ open: { name: file.name, bytes, worksheet, drafts: new Map(), note, ...work }, unkept: undefined });
     go("/worksheet");
     await shelf("readwrite", (store) => {
       store.put({ name: file.name, bytes } satisfies Kept, "file");
@@ -187,7 +190,7 @@ export async function restore() {
     }
     await cutPictures(worksheet);
     if (mine !== newest) return;
-    set({ open: { name: kept.name, bytes: kept.bytes, worksheet, note, ...work }, unkept: undefined });
+    set({ open: { name: kept.name, bytes: kept.bytes, worksheet, drafts: new Map(), note, ...work }, unkept: undefined });
     remember(work.id);
     // What is kept is this tab's from here on. An older tab with the same worksheet can no longer write over it.
     await changeKept(kept.id, (store) => store.put(work, "steps")).catch(notKept);
@@ -199,7 +202,7 @@ export async function restore() {
 }
 
 /** `why` is empty when changeKept stopped by itself. */
-const notKept = (why: unknown) => set({ unkept: why ? "This browser is not keeping your work" : "A worksheet was opened in another tab after this one, so this browser no longer keeps your work here" });
+const notKept = (why: unknown) => set({ unkept: why ? "This browser is not keeping your work" : "Another tab opened a worksheet or forgot this one, so this browser no longer keeps your work here" });
 
 export function setSteps(steps: Step[]) {
   const { id, lines } = desk.open!;
@@ -207,9 +210,18 @@ export function setSteps(steps: Step[]) {
   if (!desk.unkept) void changeKept(id, (store) => store.put({ id, lines, steps } satisfies Work, "steps")).catch(notKept);
 }
 
+/** Gives false when this browser would not let go of the worksheet. */
 export async function forget() {
+  const { name, bytes } = desk.open!;
+  // Another tab may have opened the same worksheet since, so this goes by the file and not by the tab.
+  const same = (file?: Kept) => file?.name === name && file.bytes.length === bytes.length && file.bytes.every((byte, i) => byte === bytes[i]);
+  await shelf("readwrite", (store) => {
+    const file = store.get("file");
+    file.onsuccess = () => same(file.result) && store.clear();
+    return () => {};
+  }).catch(() => undefined);
   // The start page comes up once it is gone, so a tab closed right after that leaves nothing behind.
-  await changeKept(desk.open!.id, (store) => store.clear()).catch(() => undefined);
+  if (same(await stored())) return false;
   try {
     // Answers typed into "See it as the student" are kept by that page, under names that start like this.
     for (const key of Object.keys(localStorage)) if (key.startsWith("worksheet ")) localStorage.removeItem(key);
@@ -218,4 +230,5 @@ export async function forget() {
   }
   set({ open: undefined, kept: undefined });
   go("/");
+  return true;
 }

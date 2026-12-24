@@ -312,6 +312,16 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
       await second.getByRole("heading", { name: "The student page is ready" }).waitFor();
       await first.reload();
       await first.getByRole("alert").filter({ hasText: "The worksheet that was open here was not kept" }).waitFor();
+
+      // Forgotten in one tab is forgotten, also when another tab has the same worksheet open since.
+      await first.getByRole("link", { name: "Go back to History.docx" }).click();
+      await first.reload();
+      await first.getByRole("heading", { name: "The student page is ready" }).waitFor();
+      await button(second, "Forget this worksheet").click();
+      await button(second, "Yes, forget it").click();
+      await second.getByRole("heading", { name: "Hear your Word worksheet" }).waitFor();
+      await first.reload();
+      await first.getByRole("heading", { name: "No worksheet is open" }).waitFor();
     }));
 
   test("a fix belongs to one line of one file, and comes back when that file is opened again", () =>
@@ -341,7 +351,8 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
 
   test("leaving one picture leaves only that one, and typed words are kept until they are used", () =>
     visit({}, async (page) => {
-      await openFile(page, "Two.docx", Buffer.from(makeDocx(p(words("Compare these.") + image(1, "Picture 1", 4, 3) + image(2, "Picture 2", 4, 3)))));
+      const two = p(words("Compare these.") + image(1, "Picture 1", 4, 3) + image(2, "Picture 2", 4, 3));
+      await openFile(page, "Two.docx", Buffer.from(makeDocx(two)));
       await button(page, "Picture with no description").first().click();
       await button(page, "Leave it as it is").click();
       const field = page.getByLabel("What does the picture show?");
@@ -350,13 +361,28 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
       await button(page, "1 spot to fix").click();
       assert.equal(await field.inputValue(), "Two lines from zero.");
 
+      await page.getByRole("link", { name: "Handout Loud, start page" }).click();
+      await page.getByRole("link", { name: "Go back to Two.docx" }).click();
+      await button(page, "1 spot to fix").click();
+      assert.equal(await field.inputValue(), "Two lines from zero.");
+      const asked = page.waitForEvent("dialog"); // before a refresh throws the words away
+      await page.evaluate(() => void setTimeout(() => location.reload()));
+      await (await asked).dismiss();
+
       let files = 0;
       page.on("download", () => files++);
+      await button(page, "Get the student page").first().click();
+      await page.getByText("What you typed here is not used yet.").last().waitFor();
+      await field.fill("Two lines, both from zero."); // typed after the warning, so it takes a new one
       await button(page, "Get the student page").first().click();
       await page.getByText("What you typed here is not used yet.").last().waitFor();
       assert.equal(files, 0);
       await button(page, "Use this description").click();
       await Promise.all([page.waitForEvent("download"), button(page, "Get the student page").first().click()]);
+
+      await openFile(page, "Two.docx", Buffer.from(makeDocx(PICTURE + two))); // a picture added above
+      await page.getByText("Everything you did is put back.").last().waitFor();
+      await button(page, "1 spot to fix").waitFor();
     }));
 
   test("a file it cannot read gets a plain reason, and a page without voice or storage says so", () =>

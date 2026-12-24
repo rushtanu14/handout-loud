@@ -1,6 +1,6 @@
 import base from "speech-rule-engine/lib/mathmaps/base.json";
 import en from "speech-rule-engine/lib/mathmaps/en.json";
-import { applyFix, sameBlocks } from "../../core/fix.ts";
+import { applyFix, sameBlocks, sameParts } from "../../core/fix.ts";
 import { startSpeech } from "../../core/listen.ts";
 import { readDocx } from "../../core/read-docx.ts";
 import type { Path, Worksheet } from "../../core/types.ts";
@@ -22,11 +22,13 @@ export const withSteps = (worksheet: Worksheet, steps: Step[]) => steps.reduce((
 
 /** What the teacher did to an earlier copy of this file, for the lines that are still the same, at the place they are now. */
 export function stepsFor(bytes: Uint8Array, before: Step[], now: Worksheet): { steps: Step[]; note: string } {
-  const places = sameBlocks(readDocx(bytes).blocks, now.blocks);
+  const was = readDocx(bytes).blocks;
+  const places = sameBlocks(was, now.blocks);
+  const parts = sameParts(was, now.blocks);
   const moved = ([block, ...rest]: Path): Path => [places.get(block)!, ...rest];
   const steps = before
     .filter(({ path }) => places.has(path[0]))
-    .map(({ path, fix, problem }) => ({ path: moved(path), fix, ...(problem && { problem: { ...problem, ...(problem.at && { at: moved(problem.at) }) } }) }));
+    .map(({ path, fix, problem }) => ({ path: moved(path), fix, ...(problem && { problem: { ...problem, id: parts.get(problem.id!), ...(problem.at && { at: moved(problem.at) }) } }) }));
   const all = steps.length === before.length;
   return { steps, note: `You had this file open before. ${all ? "Everything you did is put back." : `${steps.length} of the ${before.length} things you did are put back. The other lines have changed.`}` };
 }

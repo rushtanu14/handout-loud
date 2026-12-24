@@ -9,7 +9,7 @@ import { withoutSpace } from "../../core/questions.ts";
 import { clip, flatText } from "../../core/text.ts";
 import type { Block, Fix, Problem, TextBlock } from "../../core/types.ts";
 import { Drop } from "@/components/drop";
-import { type Draft, FixForm, SPOT } from "@/components/fix";
+import { FixForm, SPOT } from "@/components/fix";
 import { Heard, PlayButton } from "@/components/heard";
 import { PageLink, SiteHeader, ThemeToggle } from "@/components/site";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -87,7 +87,7 @@ function room(part: Element) {
   return innerHeight - parseFloat(scrollMarginTop) - parseFloat(scrollMarginBottom);
 }
 
-function Sheet({ name, bytes, worksheet, steps, note }: Open) {
+function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
   const { unkept } = useDesk();
   const voice = useVoiceState();
   const reading = useReadingId();
@@ -95,7 +95,6 @@ function Sheet({ name, bytes, worksheet, steps, note }: Open) {
   const [opened, setOpened] = useState<{ block: number; key: string }>();
   /** The line that was fixed last. It stays in view, with the way to the next spot. */
   const [mended, setMended] = useState<{ block: number; switched: boolean }>();
-  const drafts = useRef(new Map<string, Draft>());
   const [warned, setWarned] = useState(false); // that something typed is not used yet
   const [all, setAll] = useState(false);
   const [top, setTop] = useState(0);
@@ -103,6 +102,7 @@ function Sheet({ name, bytes, worksheet, steps, note }: Open) {
   const [news, setNews] = useState("");
   const [saved, setSaved] = useState("");
   const [leaving, setLeaving] = useState<boolean>(); // undefined until asked, so "Keep it" can give the focus back
+  const [stuck, setStuck] = useState(false); // the browser would not forget the worksheet
   const title = useRef<HTMLHeadingElement>(null);
   const finish = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -266,9 +266,17 @@ function Sheet({ name, bytes, worksheet, steps, note }: Open) {
     setAll(false);
   }
 
+  const findUnused = () => spots.flatMap((problems, i) => problems.map((problem) => ({ i, problem }))).find(({ i, problem }) => drafts.has(keyOf(i, problem)));
+  useEffect(() => {
+    // Fixes come back after a refresh. What is still being typed does not.
+    const ask = (event: BeforeUnloadEvent) => findUnused() && event.preventDefault();
+    addEventListener("beforeunload", ask);
+    return () => removeEventListener("beforeunload", ask);
+  }, [spots]);
+
   const page = () => new Blob([toPage(sheet, name)], { type: "text/html" });
   function save() {
-    const unused = spots.flatMap((problems, i) => problems.map((problem) => ({ i, problem }))).find(({ i, problem }) => drafts.current.has(keyOf(i, problem)));
+    const unused = findUnused();
     if (unused && !warned) {
       setWarned(true);
       setNews("What you typed here is not used yet.");
@@ -445,7 +453,7 @@ function Sheet({ name, bytes, worksheet, steps, note }: Open) {
                     )}
                     {spots[i].map((problem) => {
                       const key = keyOf(i, problem);
-                      const draft = drafts.current.get(key);
+                      const draft = drafts.get(key);
                       const at = problem.at ?? [i];
                       return (
                         <div key={key} className={cn("mt-2", opened?.key === key && "not-last:mb-6")}>
@@ -457,8 +465,9 @@ function Sheet({ name, bytes, worksheet, steps, note }: Open) {
                                 problem={problem}
                                 draft={draft}
                                 onDraft={(draft) => {
-                                  if (draft.text.trim()) drafts.current.set(key, draft);
-                                  else drafts.current.delete(key);
+                                  setWarned(false);
+                                  if (draft.text.trim()) drafts.set(key, draft);
+                                  else drafts.delete(key);
                                 }}
                                 onFix={(fix: Fix) => add({ path: at, fix, problem })}
                                 onLeave={() => add({ path: at, fix: null, problem })}
@@ -531,7 +540,7 @@ function Sheet({ name, bytes, worksheet, steps, note }: Open) {
               </PageLink>
               {leaving ? (
                 <>
-                  <Button autoFocus onClick={() => (stop(), forget())}>
+                  <Button autoFocus onClick={async () => (stop(), setStuck(!(await forget())))}>
                     Yes, forget it
                   </Button>
                   <Button variant="link" onClick={() => setLeaving(false)}>
@@ -544,6 +553,11 @@ function Sheet({ name, bytes, worksheet, steps, note }: Open) {
                 </Button>
               )}
             </div>
+            {stuck && (
+              <p role="alert" className="mt-4 max-w-[60ch] text-lg font-semibold">
+                This browser did not let go of the worksheet. Clear the data of this site in your browser's settings.
+              </p>
+            )}
           </section>
         </main>
       </div>
