@@ -25,6 +25,7 @@ export const SPOT: Record<Exclude<ProblemCode, "blank" | "not-read" | "outside-p
   "table-merged": "Joined cells",
   "text-box": "Floating text box",
   "choices-or-parts": "Choices or parts?",
+  sign: "Sign that is not said",
 };
 
 /** What to ask for when a line needs new words. */
@@ -33,6 +34,7 @@ const ASK: Partial<Record<ProblemCode, string>> = {
   "needs-position": "Say it without pointing at the page",
   "needs-look": "Say it without relying on how the words look",
   "needs-pen": "Say what to type instead",
+  sign: "Say the sign in words",
 };
 
 const LEVELS = ["the title", "a main part", "inside a part", "", "", ""];
@@ -242,17 +244,34 @@ function Describe({ block, problem, draft, onDraft, onFix, onLeave }: FormProps)
 
 function Reword({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
   const { parts } = block as TextBlock;
-  const [text, setText] = useState(() => draft?.text ?? flatText(parts.slice(...wordsAround(parts, problem.part!))));
+  const [first, second] = problem.ready ?? [];
+  const [text, setText] = useState(() => draft?.text ?? first?.line ?? flatText(parts.slice(...wordsAround(parts, problem.part!))));
   const field = useRef<HTMLTextAreaElement>(null);
   const found = problem.found!;
   useEffect(() => {
     const at = text.indexOf(found);
     if (at >= 0) field.current!.setSelectionRange(at, at + found.length);
   }, []);
+  const write = (text: string) => {
+    setText(text);
+    onDraft({ text });
+  };
   return (
     <Form
       problem={problem}
       action="Use these words"
+      other={
+        second && (
+          <Button
+            onClick={() => {
+              write((text === second.line ? first : second).line);
+              field.current!.focus();
+            }}
+          >
+            {`Here it means "${(text === second.line ? first : second).means}"`}
+          </Button>
+        )
+      }
       onSubmit={() => {
         if (!text.trim()) return "Type the new words first.";
         if (text.includes(found)) return `The line still says "${found}". Change those words, or leave the line as it is.`;
@@ -274,10 +293,7 @@ function Reword({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
               event.preventDefault(); // it is one line of the worksheet, so there is no new line to start
               event.currentTarget.form!.requestSubmit();
             }}
-            onChange={({ target }) => {
-              setText(target.value);
-              onDraft({ text: target.value });
-            }}
+            onChange={({ target }) => write(target.value)}
           />
         </label>
       )}
@@ -295,7 +311,7 @@ function Equation({ block, problem, typed, other, draft, onDraft, onFix, onLeave
       other={other}
       onSubmit={() => {
         try {
-          onFix({ kind: "equation", part: problem.part!, mathml: field.current?.mathml() ?? "" });
+          onFix({ kind: "equation", part: problem.part!, mathml: field.current?.mathml() ?? "", found: problem.found });
         } catch (reason) {
           if (!(reason instanceof NotReadable)) throw reason;
           return reason.message;
@@ -311,7 +327,7 @@ function Equation({ block, problem, typed, other, draft, onDraft, onFix, onLeave
               {problem.code === "equation-picture" ? "If it is an equation, type it here" : "Type it as an equation"}
             </p>
             <Suspense fallback={<p className="min-h-58 text-lg sm:min-h-45">Getting the formula field.</p>}>
-              <EquationField ref={field} typed={typed} draft={draft?.text} describedBy={`${id} ${wrong ?? ""}`} invalid={!!wrong} onWrite={(text) => onDraft({ text })} />
+              <EquationField ref={field} typed={typed} found={problem.found} draft={draft?.text} describedBy={`${id} ${wrong ?? ""}`} invalid={!!wrong} onWrite={(text) => onDraft({ text })} />
             </Suspense>
           </div>
         </>

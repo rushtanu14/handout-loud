@@ -5,39 +5,45 @@ import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
 import { CHOOSE } from './omml.ts';
 import { columnOf, isFrame, isGrid, label, listsOf, namedBy, numberBlanks, unclearLetters } from './questions.ts';
-import { canShow, clip, flatText, textBlocks, typedMath } from './text.ts';
+import { inWords } from './signs.ts';
+import { canShow, clip, clipAround, flatText, lostIn, placeOf, startOf, textBlocks, type TypedMath, typedMath, wordsAround } from './text.ts';
 import type { Block, Part, Path, Picture, Problem, ProblemCode, Sound, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 const DEFAULT = 1; // NVDA punctuation level "some" (its default)
 export const MOST = 2;
 
-// character: [spoken name, level at which it is spoken] (facts checked in NVDA source/locale/en/symbols.dic)
+// sign: [spoken name, level at which it is spoken]. The signs that school worksheets use (facts checked in NVDA source/locale/en/symbols.dic).
 const SYMBOL: Record<string, [name: string, level: number]> = {
-  '=': ['equals', 1], '+': ['plus', 1], '−': ['minus', 1], '×': ['times', 1], '÷': ['divide by', 1], '*': ['star', 1], '/': ['slash', 1], '%': ['percent', 1], '#': ['number', 1], '&': ['and', 1], '°': ['degrees', 1], '<': ['less', 1], '>': ['greater', 1], '→': ['right arrow', 1], '²': ['superscript 2', 1], '³': ['superscript 3', 1], '□': ['white square', 1],
-  '≤': ['less-than or equal to', 0], '≥': ['greater-than or equal to', 0], '≠': ['not equal to', 0], '√': ['square root', 0], '½': ['one half', 0],
-  '_': ['line', 2], '^': ['caret', 2], '-': ['dash', 2], '(': ['left paren', 2], ')': ['right paren', 2], '|': ['bar', 2], '[': ['left bracket', 2], ']': ['right bracket', 2], '~': ['tilda', 2],
+  '=': ['equals', 1], '+': ['plus', 1], '−': ['minus', 1], '×': ['times', 1], '⋅': ['times', 1], '÷': ['divide by', 1], '*': ['star', 1], '/': ['slash', 1], '%': ['percent', 1], '#': ['number', 1], '&': ['and', 1], '@': ['at', 1], '°': ['degrees', 1], '<': ['less', 1], '>': ['greater', 1], '□': ['white square', 1], '•': ['bullet', 1], '✓': ['check', 1],
+  '±': ['plus or minus', 1], '≈': ['almost equal to', 1], '≅': ['approximately equal to', 1], '∼': ['similar to', 1], '∞': ['infinity', 1], '△': ['triangle', 1], '∠': ['angle', 1], '⊥': ['perpendicular to', 1], '∥': ['parallel to', 1], '∪': ['union', 1], '∩': ['intersection', 1], '∈': ['element of', 1], '⊂': ['subset of', 1], '⊆': ['subset of or equal to', 1], '∅': ['empty set', 1], '¬': ['not', 1], '∧': ['and', 1], '∨': ['or', 1], '′': ['prime', 1], '″': ['double prime', 1],
+  '←': ['left arrow', 1], '→': ['right arrow', 1], '↑': ['up arrow', 1], '↓': ['down arrow', 1], '¼': ['one quarter', 1], '½': ['one half', 0], '¾': ['three quarters', 1], '⅓': ['one third', 1], '⅔': ['two thirds', 1], '⅛': ['one eighth', 1],
+  '≤': ['less-than or equal to', 0], '≥': ['greater-than or equal to', 0], '≠': ['not equal to', 0], '√': ['square root', 0],
+  '_': ['line', 2], '^': ['caret', 2], '-': ['dash', 2], '(': ['left paren', 2], ')': ['right paren', 2], '|': ['bar', 2], '[': ['left bracket', 2], ']': ['right bracket', 2], '{': ['left brace', 2], '}': ['right brace', 2], '~': ['tilda', 2], '·': ['middle dot', 2], '\\': ['backslash', 2], '●': ['black circle', 2], '○': ['white circle', 2],
 };
+const SMALL = /[⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉₊₋]/u; // raised and lowered digits that are signs of their own
 // Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
 const PASSED_ON = new Set(['-', '(', ')']);
-const SIGNS = /((?<![\p{L}\p{N}_])[-−](?=[$£€]?\.?\d))|(.)\2{3,}|./gsu; // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted.
+const SIGNS = /((?<![\p{L}\p{N}_])[-−](?=[$£€]?\.?\d))|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N}))|./gsu; // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu".
 
 /** What is said for one letter or sign, or for a row of the same one. Nothing when the voice leaves it out. */
 function saySign(match: string, repeated: string | undefined, level: number): string | undefined {
+  if (SMALL.test(match)) return ` ${/[₀-₋]/.test(match) ? 'sub' : 'super'}script ${saySign(match.normalize('NFKD'), undefined, level)!.trim()} `;
   const [name, needs] = SYMBOL[repeated ?? match] ?? [];
   if (!name) return match;
   if (level < needs) return PASSED_ON.has(match) ? match : undefined;
   return ` ${repeated ? `${match.length} ` : ''}${name} `;
 }
 
-/** The words of a text, cut wherever letters stand that nobody hears. */
-function hearText(text: string, level: number): { text: string; from: number; to: number; silent?: true }[] {
+/** The words of a text, cut wherever a sign stands that is lost on the listener. A sign that is left out and means nothing there, as in "[3 points]", is no loss. */
+function hearText(text: string, level: number, isLost = (_at: number) => false): { text: string; from: number; to: number; silent?: true }[] {
   const out: ReturnType<typeof hearText> = [];
-  for (const { 0: match, 1: minus, 2: repeated, index: from } of text.matchAll(SIGNS)) {
-    const said = minus ? 'minus ' : saySign(match, repeated, level);
+  for (const { 0: match, 1: minus, 2: repeated, 3: dot, index: from } of text.matchAll(SIGNS)) {
+    const said = minus ? 'minus ' : dot ? ' dot ' : saySign(match, repeated, level);
+    const silent = said === undefined && isLost(from);
     const last = out.at(-1);
     const to = from + match.length;
-    if (last && !last.silent === (said !== undefined)) (last.text += said ?? ''), (last.to = to);
-    else out.push(said === undefined ? { text: ' ', from, to, silent: true } : { text: said, from, to });
+    if (last && !last.silent === !silent) (last.text += said ?? ' '), (last.to = to);
+    else out.push({ text: said ?? ' ', from, to, ...(silent && { silent }) });
   }
   return out;
 }
@@ -90,16 +96,21 @@ export const sayBox = ({ name, rows }: Box, level = DEFAULT) => join(tidy([{ tex
 
 /**
  * One block as the pieces a student hears, in order: what is said, and which letters of the file it stands for.
- * What stands in the file and is not said is a silent piece. Everything the tool shows as missing comes from here.
+ * What stands in the file, means something and is not said is a silent piece. Everything the tool shows as missing comes from here.
  */
 export function hear(block: Block, { level = DEFAULT, boxes }: Hearing = {}): Sound[] {
   if (block.kind === 'table') return hearTable(block, { level, boxes });
   const boxesAt = (key: object, at?: { part: number }): Sound[] => (boxes?.get(key) ?? []).map((box) => ({ text: ` ${sayBox(box, level)} `, ...at, box }));
+  const lost = lostIn(block.parts);
   const partOf = (i: Part, part: number): Sound[] => {
     const whole = (text: string): Sound => ({ text, part, ...(!text.trim() && { silent: true }) });
     if (i.type === 'math') return [whole(` ${sayMath(boxes ? numberBlanks(i.mathml) : i.mathml).replace(/ (?=(?:Case|Line) \d+: )/g, LINE_BREAK)} `), ...boxesAt(i, { part })];
     if (i.type === 'blank') return boxes ? boxesAt(i, { part }) : [whole(sayText(i.raw, level).replace(/[▢⬜⬚☐]/gu, ' '))];
-    if (i.type === 'text') return [{ text: i.href ? ' link ' : '' }, ...hearText(i.text, level).map((sound) => ({ ...sound, part }))];
+    if (i.type === 'text') {
+      const start = startOf(block.parts, part);
+      const isLost = (at: number) => lost.some(({ from, to }) => start + at >= from && start + at < to);
+      return [{ text: i.href ? ' link ' : '' }, ...hearText(i.text, level, isLost).map((sound) => ({ ...sound, part }))];
+    }
     if (i.decorative) return [];
     if (boxes && !canShow(i)) return [whole(i.alt ? ` Picture: ${i.alt} ` : ' Picture not included ')];
     return [whole(` graphic${i.alt || boxes ? `, ${i.alt || NO_DESCRIPTION}` : ''} `)];
@@ -239,7 +250,7 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
   }
   const { parts } = block;
   const text = flatText(parts);
-  const partAt = (offset: number) => parts.findIndex((_, k) => flatText(parts.slice(0, k + 1)).length > offset);
+  const partAt = (offset: number) => placeOf(parts, offset)[0];
   const blanks = parts.filter((i) => i.type === 'blank');
   if (blanks.length) {
     const heard = clip(say(block));
@@ -283,11 +294,38 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
     flag('needs-look', `"${clip(found)}" is crossed out, but the student hears it like any other words.`, { part: struck, found });
   }
   const typed = typedMath(parts);
-  if (typed) {
-    const heard = say({ ...block, kind: 'paragraph', list: null, parts: [{ type: 'text', text: typed.text }] });
-    flag('typed-math', `The student hears "${clip(heard)}", because this math is typed as plain text and ${/\|/.test(typed.text) ? 'its bars are silent' : /√/.test(typed.text) ? 'nobody hears where the root ends' : 'its powers or roots are lost'}.`, { part: typed.from[0], found: typed.text });
-  }
+  for (const { text: found, from } of typed)
+    flag('typed-math', `The student hears "${clip(sayWords(found))}", because this math is typed as plain text and ${/\|/.test(found) ? 'its bars are silent' : /√/.test(found) ? 'nobody hears where the root ends' : 'its powers or roots are lost'}.`, { part: from[0], found });
+  for (const { why, ...more } of lostWords(block, typed)) flag('sign', why, more);
   return out;
+}
+
+const sayWords = (text: string) => say({ kind: 'paragraph', level: 0, list: null, title: false, parts: [{ type: 'text', text }] });
+
+/** One spot for the signs nobody hears in words that are replaced together, with the same words said in full. Typed math has a spot of its own. */
+function lostWords(block: TextBlock, typed: TypedMath[]): Pick<Problem, 'why' | 'part' | 'found' | 'ready'>[] {
+  const { parts } = block;
+  const text = flatText(parts);
+  const lost = lostIn(parts).filter(({ from, to }) => !typed.some(({ start, end }) => from >= start && to <= end));
+  if (!lost.length) return [];
+  const unheard = hear(block).flatMap(({ silent, part = 0, from, to }) => (silent && from !== undefined ? [{ at: startOf(parts, part) + from, signs: flatText([parts[part]]).slice(from, to) }] : []));
+  return Array.from(Map.groupBy(lost, ({ from }) => wordsAround(parts, placeOf(parts, from)[0])[0]).values(), (here) => {
+    const [{ from, to }] = here;
+    const part = placeOf(parts, from)[0];
+    const [start, end] = wordsAround(parts, part).map((k) => startOf(parts, k));
+    const signs = [...new Set(unheard.filter(({ at }) => here.some((sign) => at >= sign.from && at < sign.to)).flatMap(({ signs }) => [...signs]))];
+    const heard = clip(sayWords(clipAround(text, from).replaceAll('\uFFFC', ' ')));
+    const meanings = here.map(({ words }) => words).reduce((most, words) => (words.length > most.length ? words : most));
+    return {
+      why: `The student hears "${heard}"${/[.?!]$/.test(heard) ? '' : '.'} The sign${signs.length > 1 ? `s ${signs.slice(0, -1).join(', ')} and ${signs.at(-1)} are` : ` ${signs[0]} is`} not said.`,
+      part,
+      found: text.slice(from, to),
+      ready: meanings.map((means, k) => {
+        const all = inWords(text, here, k);
+        return { means, line: all.slice(start, all.length - (text.length - end)) };
+      }),
+    };
+  });
 }
 
 /** Lines a), b), c) under a question that may be choices or parts. It takes the blocks around the question to see that. */
