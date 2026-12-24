@@ -27,8 +27,8 @@ interface Props {
   tried?: boolean;
   /** The words ran along without a sound. */
   silent?: boolean;
-  /** Something waits below that is worth a glance, so the first view leaves a little room for it. */
-  more?: boolean;
+  /** Worksheets to go on with wait below the first view, where nobody would look for them. */
+  kept?: boolean;
   scene?: Ref<HTMLDivElement>;
   onOpen?: () => void;
   onSample?: () => void;
@@ -44,12 +44,18 @@ const shares = Object.fromEntries(
   Object.entries(places).flatMap(([view, points]) => (["blank", "from", "to"] as const).flatMap((point) => [[`--${view}-${point}-x`, points[point][0]], [`--${view}-${point}-y`, points[point][1]]])),
 ) as CSSProperties;
 
-export function FirstView({ light = "first", still, at = -1, over, reading, tried, silent, more, scene, onOpen, onSample, onPlay, onLight, notes, children }: Props) {
+export function FirstView({ light = "first", still, at = -1, over, reading, tried, silent, kept, scene, onOpen, onSample, onPlay, onLight, notes, children }: Props) {
   const loud = light === "loud";
   const paper = light === "paper"; // whoever listens hears about the domes from the start, and not that the light changed by itself
   return (
-    <div className="lamp" data-light={light} data-still={still || undefined} data-over={over || undefined} data-more={more || undefined} style={shares}>
-      <SiteHeader />
+    <div className="lamp" data-light={light} data-still={still || undefined} data-over={over || undefined} style={shares}>
+      <SiteHeader>
+        {kept && (
+          <a href="#kept" className="inline-flex min-h-11 items-center underline underline-offset-4">
+            Your worksheets
+          </a>
+        )}
+      </SiteHeader>
       <main>
         <section className="lamp-view">
           <div className="lamp-say">
@@ -128,7 +134,9 @@ export function FirstView({ light = "first", still, at = -1, over, reading, trie
             <PageLink to="/about">What it does not do</PageLink>
           </div>
         </section>
-        <div className="lamp-more page">{children}</div>
+        <div id="kept" className="lamp-more page">
+          {children}
+        </div>
       </main>
     </div>
   );
@@ -138,6 +146,6 @@ export function FirstView({ light = "first", still, at = -1, over, reading, trie
 const Picture = ({ light }: { light: "paper" | "loud" }) => (
   <picture>
     <source media={WIDE} srcSet={[1800, 2880, 3780].map((width) => `/lamp/wide-${light}-${width}.avif ${width}w`).join(", ")} sizes="max(108vw, (100vh - 7rem) * 2.093)" />
-    <img src={`/lamp/tall-${light}-1560.avif`} alt="" decoding="sync" fetchPriority={light === "paper" ? "high" : "low"} />
+    <img srcSet={[1170, 1560].map((width) => `/lamp/tall-${light}-${width}.avif ${width}w`).join(", ")} sizes="100vw" src={`/lamp/tall-${light}-1560.avif`} alt="" decoding="sync" fetchPriority={light === "paper" ? "high" : "low"} />
   </picture>
 );
