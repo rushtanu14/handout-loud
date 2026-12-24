@@ -91,9 +91,10 @@ export function toPlain(latex: string): string {
   return !latex || comesBack(text) ? text : latex;
 }
 
-/** The math a teacher typed as text, with its raised and lowered letters written as ^ and _. */
-export function typedPlain(parts: Part[]): string {
-  const typed = typedMath(parts);
+/** The math a teacher typed as text, with its raised and lowered letters written as ^ and _. `found` says which, when a line has more than one. */
+export function typedPlain(parts: Part[], found?: string): string {
+  const all = typedMath(parts);
+  const typed = all.find(({ text }) => text === found) ?? all[0];
   if (!typed) return "";
   const [first, start] = typed.from;
   const [last, end] = typed.to;

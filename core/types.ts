@@ -72,7 +72,7 @@ export type Block = TextBlock | TableBlock;
 export type ProblemCode =
   | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
   | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
-  | 'choices-or-parts'
+  | 'choices-or-parts' | 'sign'
   | 'not-read' | 'outside-page';
 
 export interface Problem {
@@ -85,8 +85,10 @@ export interface Problem {
   id?: number;
   /** Where it is, for problems inside a table cell. Defaults to the block itself. */
   at?: Path;
-  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. */
+  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign': the sign, or the words between two of them. */
   found?: string;
+  /** 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. */
+  ready?: { means: string; line: string }[];
   /** 'fake-heading': the level to suggest. */
   suggest?: number;
   /** 'choices-or-parts': the lines it is about, as in "a) to d)", and what they are taken for until the teacher says. */
@@ -118,7 +120,8 @@ export type Fix =
   | { kind: 'header-row'; row?: number }
   | { kind: 'describe'; part: number; text: string }
   | { kind: 'decorative'; part: number }
-  | { kind: 'equation'; part: number; mathml: string }
+  /** `found` says which words, when more than one piece of math is typed in the same part. */
+  | { kind: 'equation'; part: number; mathml: string; found?: string }
   | { kind: 'reword'; part: number; text: string }
   | { kind: 'letters'; are: Letters }
   | { kind: 'answer-space'; lines: 0 | 1 | 3 };

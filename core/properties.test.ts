@@ -5,20 +5,20 @@ import { DOMParser } from '@xmldom/xmldom';
 import { strFromU8, unzipSync } from 'fflate';
 import { boxesOf } from './boxes.ts';
 import { applyFix, blockAt } from './fix.ts';
-import { review, say, sayBox, sayMath, startSpeech } from './listen.ts';
+import { hear, problems, review, say, sayBox, sayMath, startSpeech } from './listen.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
 import { inside, readDocx, type Trace } from './read-docx.ts';
 import { image, M, makeDocx, p, run, style } from './sample.ts';
-import { flatText, textBlocks, wordsAround } from './text.ts';
-import type { Block, Fix, Path, Worksheet } from './types.ts';
+import { flatText, startOf, textBlocks, typedMath, wordsAround } from './text.ts';
+import type { Block, Fix, Part, Path, TextBlock, Worksheet } from './types.ts';
 import { writeDocx } from './write-docx.ts';
 
 const RUNS = 300;
 before(() => startSpeech());
 
 const HOSTILE = ['<script>alert(1)</script>', '"><img src=x onerror=alert(1)>', '</textarea></main><h1>', "' onfocus='alert(1)", '<!--', ']]>', '&lt;b&gt;', 'javascript:alert(1)', '${alert(1)}', '</style><style>*{}', '<math><mi>', '\\u003cb>', 'data-name'];
-const WORDS = ['What', 'Explain', 'why', 'the', 'river', 'x', '=', '12', 'cell?', 'Name:', '1.', 'a)', 'B.', 'Solve', 'speed.', 'red line', 'true or false', '(', '-'];
+const WORDS = ['What', 'Explain', 'why', 'the', 'river', 'x', '=', '12', 'cell?', 'Name:', '1.', 'a)', 'B.', 'Solve', 'speed.', 'red line', 'true or false', '(', '-', '~p', '4 · 3', '[2, 5)', '{1, 2}', 'x^2', '|y|', '|', '[3]'];
 
 function sheet(seed: number) {
   let state = seed + 1;
@@ -146,6 +146,27 @@ test(`${RUNS} random worksheets: the preview says every box by the name it has o
       const at = heard.indexOf(sayBox(box), from);
       assert.ok(at >= 0, `${sayBox(box)} is not heard after the box before it`);
       from = at + sayBox(box).length;
+    }
+  });
+});
+
+test(`${RUNS} random worksheets: a sign nobody hears belongs to one spot, and with the words offered there it is heard`, () => {
+  each(({ worksheet }) => {
+    for (const { block, path } of textBlocks(worksheet.blocks)) {
+      const { parts } = block;
+      const unheard = (parts: Part[]) => hear({ ...block, parts }).flatMap(({ silent, part = 0, from, to }) => (silent && from !== undefined ? [{ part, at: startOf(parts, part) + from, signs: flatText([parts[part]]).slice(from, to) }] : []));
+      const spots = problems(block).filter(({ code }) => code === 'sign');
+      const math = typedMath(parts);
+      assert.deepEqual(problems(block).filter(({ code }) => code === 'typed-math').map(({ found }) => found), math.map(({ text }) => text));
+      for (const { part, at } of unheard(parts)) {
+        const mine = spots.filter((spot) => wordsAround(parts, spot.part!)[0] === wordsAround(parts, part)[0]);
+        if (!math.some(({ start, end }) => at >= start && at < end)) assert.equal(mine.length, 1, flatText(parts));
+      }
+      for (const { part, ready } of spots) for (const { line } of ready!) {
+        const next = blockAt(applyFix(worksheet, path, { kind: 'reword', part: part!, text: line }), path) as TextBlock;
+        assert.ok(unheard(next.parts).length < unheard(parts).length, line);
+        assert.ok(!problems(next).some((spot) => spot.code === 'sign' && wordsAround(next.parts, spot.part!)[0] === wordsAround(parts, part!)[0]), line);
+      }
     }
   });
 });
