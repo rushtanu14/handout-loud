@@ -76,14 +76,12 @@ export const SCRIPT = `(() => {
     const now = [noName, ...empty.map((b) => b.id)].join();
     if (now === shown) return; // so a link that has the focus stays
     shown = now;
-    const names = empty.slice(0, 8).map((b) => b.dataset.q.replace(/^(Question|Name|Date|Blank)\\b/, (word) => word.toLowerCase()));
+    const names = empty.slice(0, 8).map((b) => b.dataset.q.replace(/^(Question|Blank|Equation blank)\\b/, (word) => word.toLowerCase()).replace(/\\.+$/, ''));
     const comma = names.join().split(',').length > names.length ? '; ' : ', '; // "question 1, blank 1 of 2; question 3"
     const links = names.flatMap((name, i) => [i ? comma : ' Empty: ', linkTo(empty[i], name)]);
-    count.replaceChildren(
-      own.length ? 'Answered: ' + (own.length - empty.length) + ' of ' + own.length + '.' : '',
-      ...links, empty.length > 8 ? ' and ' + (empty.length - 8) + ' more.' : links.length ? '.' : '',
-      ...(noName ? [' ', linkTo(at('name'), 'Your name'), ' is not filled in.'] : []),
-    );
+    if (empty.length > 8) links.push(' and ' + (empty.length - 8) + ' more');
+    if (own.length) links.unshift('Answered: ' + (own.length - empty.length) + ' of ' + own.length + '.');
+    count.replaceChildren(...links, empty.length ? '.' : '', ...(noName ? [' ', linkTo(at('name'), 'Your name'), ' is not filled in.'] : []));
   };
   const asText = () => {
     const lines = (old) => boxes().filter((b) => earlier.contains(b) === old && (!old || b.value.trim())).map((b) => b.dataset.q + (/[.?!]$/.test(b.dataset.q) ? ' ' : ': ') + (b.value.trim() || '(empty)'));
@@ -156,6 +154,8 @@ export const SCRIPT = `(() => {
   });
   reach();
   addEventListener('resize', reach);
+  // In a table that scrolls, the browser brings only the start of a box into view.
+  document.addEventListener('focusin', (e) => { if (e.target.closest('td')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
 
   at('hand-in').hidden = false;
   const refresh = () => {
@@ -178,19 +178,25 @@ export const STYLE = `
 body { font: 1.125rem/1.6 "Atkinson Hyperlegible Next", system-ui, sans-serif; margin: 0; padding: clamp(0rem, 5vw - 1.25rem, 2.5rem); color: var(--ink); overflow-wrap: break-word; }
 /* A sheet of paper, as wide as its text. Only a wide table makes it wider. */
 main { width: fit-content; min-width: min(50rem, 100%); max-width: 100%; margin: 0 auto; padding: clamp(1.25rem, 5vw, 3.5rem); background: var(--paper); border-radius: 4px; box-shadow: 0 1px 2px #0003, 0 12px 32px #0001; }
-main > * { max-width: 43rem; }
+main > *, main > textarea { max-width: 43rem; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.2; margin: 2.75rem 0 1rem; }
 h1 { font-size: 2.125rem; letter-spacing: -.01em; }
 main > :first-child { margin-top: 0; }
 ol, ul { padding-left: 2.25rem; }
 li::marker { font-weight: 700; }
 a { color: light-dark(#0b4fb3, #9cc4ff); }
-input, textarea, button { font: inherit; color: inherit; background: var(--paper); border: 2px solid var(--edge); border-radius: 4px; padding: .3rem .6rem; max-width: 100%; min-height: 2.75rem; }
+input, textarea, button { font: inherit; color: inherit; background: var(--paper); border: 2px solid var(--edge); border-radius: 4px; padding: .3rem .6rem; max-width: 100%; min-height: 2.75rem; scroll-margin: .5rem; }
 input, textarea { field-sizing: content; }
-input { margin: .25rem 0; min-width: min(11rem, 100%); }
+input { margin: .25rem .2rem .25rem 0; min-width: min(11rem, 100%); }
+/* A word never stands at the end of one line with its box on the next. */
+.with-box:not(td *) { display: inline-flex; align-items: baseline; max-width: 100%; white-space: pre; }
+.with-box:not(td *) > input { min-width: 11rem; }
+@media (max-width: 30rem) { .with-box:not(td *) { flex-wrap: wrap; } .with-box:not(td *) > input { min-width: 8rem; } }
 textarea { display: block; width: 100%; margin: .5rem 0; resize: none; }
 ${Array.from({ length: MOST_ROWS - 1 }, (_, i) => `[rows="${i + 2}"] { min-height: ${(i + 2) * 1.8 + 0.85}rem; }`).join('\n')}
 td :is(input, textarea) { min-width: 9rem; margin: 0; }
+td input { max-width: 16rem; }
+td textarea { contain: inline-size; } /* so no column moves while somebody types */
 tr:has(> :nth-child(6)) :is(input, textarea) { min-width: 5rem; }
 button { padding: .3rem 1rem; margin: 0 .5rem .5rem 0; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--paper); }
@@ -207,8 +213,10 @@ button { padding: .3rem 1rem; margin: 0 .5rem .5rem 0; cursor: pointer; }
 dialog { color: inherit; background: var(--paper); border: 2px solid var(--ink); border-radius: 4px; padding: 1.25rem 1.5rem .75rem; max-width: min(28rem, 100% - 2rem); }
 dialog p { margin: 0 0 1rem; font-weight: 700; }
 dialog::backdrop { background: #0009; }
-@media (pointer: coarse) { #count a { display: inline-block; line-height: 2.75rem; } }
+@media (pointer: coarse) { #count { line-height: 2.75rem; } #count a { padding-block: .65rem; } }
 .wide-table { overflow-x: auto; margin: 1rem 0; width: fit-content; max-width: 100%; }
+.wide-table:has(textarea) { width: auto; }
+.wide-table:has(textarea) table { width: 100%; }
 table { border-collapse: collapse; }
 th { background: var(--desk); }
 th, td { border: 1px solid var(--edge); padding: .4rem .8rem; text-align: left; vertical-align: top; overflow-wrap: normal; }
@@ -220,13 +228,10 @@ span.equation { display: inline-block; max-width: 100%; vertical-align: middle; 
 .equation label { display: inline-block; margin-top: .75rem; }
 .frame { border: 1px solid var(--edge); padding: .3rem .8rem; margin: 1rem 0; }
 img { max-width: 100%; height: auto; background: #fff; forced-color-adjust: none; }
+td img { max-width: calc(100vw - 5rem); }
 .ink { color: light-dark(oklch(.47 var(--c, .16) var(--h)), oklch(.82 var(--c, .12) var(--h))); }
 mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), oklch(.4 var(--c, .08) var(--h))); }
 .red { --h: 27; } .orange { --h: 60; } .brown { --h: 55; --c: .06; } .yellow { --h: 100; } .green { --h: 145; } .blue { --h: 255; } .purple { --h: 300; } .pink { --h: 350; } .grey { --h: 0; --c: 0; }
-@media (max-width: 30rem) {
-  main > p > .with-box, main > :is(ol, ul) > li > .with-box { display: inline-block; max-width: 100%; }
-  main > p > .with-box > input, main > :is(ol, ul) > li > .with-box > input { min-width: 11rem; }
-}
 @media (forced-colors: active) { mark { color: MarkText; background: Mark; } #get { color: ButtonText; background: ButtonFace; } }
 @media print {
   :root { color-scheme: light; background: none; }
@@ -238,6 +243,7 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
   :focus-visible { outline: none; }
   li, tr, img { break-inside: avoid; }
   .wide-table, .equation { overflow: visible; width: auto; max-width: none; }
+  td img { max-width: 100%; }
   th, td { padding: .2rem .35rem; }
   td textarea { overflow-wrap: anywhere; }
   td :is(input, textarea), tr:has(> :nth-child(6)) :is(input, textarea) { min-width: 0; padding: .2rem; }
@@ -246,5 +252,5 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 `;
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
-export const SCRIPT_HASH = '2qwHFwwPUvt/e7WYvXNammZQ84LDleIqlKHwInfSxiE=';
-export const STYLE_HASH = '5JKhDx6T1o4fXgFWSR9QJBf1BpBQ/WIb0Dus381ylkM=';
+export const SCRIPT_HASH = 'iMJGSZeGdH/mvBSj5XY6sefaFoTVkCUOmL4FcBzeUUw=';
+export const STYLE_HASH = 'nIsVkmFivqkw67Qhg7xcSnkPfUVV80xa2paEIGsgxBA=';

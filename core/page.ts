@@ -12,8 +12,8 @@ import type { Block, Part, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 const LIST_TYPE = new Map([['decimal', '1'], ['lowerLetter', 'a'], ['upperLetter', 'A'], ['lowerRoman', 'i'], ['upperRoman', 'I']]);
 
-/** A box with the word before it, or the word and a sign as in "x =", so a phone can keep them on one line. */
-const BOX_AND_LABEL = /(?<![^\s<>])[^\s<>]+(?:\s[^\s<>\p{L}\d]+)?\s?<input [^>]*>[.,;:?!)]*/gu;
+/** A box with the word before it, or the word and a sign as in "x =", so the page can keep them on one line. */
+const BOX_AND_LABEL = /(?<![^\s<>])([^\s<>]{1,24}(?:\s[^\s<>\p{L}\d]{1,3})?)\s?(<input [^>]*>[.,;:?!)]*)/gu;
 
 /** What the boxes are called in the list of answers: "Question 2" for "Answer to 2. Find the speed.", or the whole name where two would be the same. */
 export function shortNames(names: string[]): string[] {
@@ -75,7 +75,7 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
       if (i.colour) html = `<span class="ink ${i.colour}">${html}</span>`;
       if (i.mark) html = `<mark class="${i.mark}">${html}</mark>`;
       return i.href ? `<a href="${esc(i.href)}">${html}</a>` : html;
-    }).join('').replace(BOX_AND_LABEL, '<span class="with-box">$&</span>');
+    }).join('').replace(BOX_AND_LABEL, '<span class="with-box">$1 $2</span>');
   }
   /** The block's own words, then the space for its answer. */
   const answers = (block: TextBlock) => boxesFor(block).map(box).join('');
@@ -137,10 +137,12 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
   }
 
   const { title, heading, nameBox } = opening(worksheet, file, boxes);
-  const content = `${heading ? `<h1>${esc(title)}</h1>\n` : ''}${nameBox ? '<p><label>Name <input type="text" id="name" data-q="Name" autocomplete="off"></label></p>\n' : ''}${render(blocks)}`;
+  // The title comes first, also when it is the worksheet's own. Then what the page adds.
+  const [, first = '', rest] = /^(<h1>.*?<\/h1>)?(.*)$/s.exec(render(blocks))!;
+  const top = heading ? `<h1>${esc(title)}</h1>` : first;
   const english = /^en\b/i.test(lang) ? '' : ' lang="en"'; // for the page's own words
   return `<!DOCTYPE html>
-<html lang="${esc(lang)}" data-sheet="${fingerprint(id || title + content)}">
+<html lang="${esc(lang)}" data-sheet="${fingerprint(id || top + rest)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
@@ -150,7 +152,9 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
 </head>
 <body>
 <main>
-${content.replace(/^(?:<h1>.*?<\/h1>)?/s, (title) => `${title}\n<p id="note" role="status"${english}>This view cannot keep your answers. Download this file, then open it in a web browser.</p>\n`)}
+${top}
+<p id="note" role="status"${english}>This view cannot keep your answers. Download this file, then open it in a web browser.</p>
+${nameBox ? '<p><label class="with-box">Name <input type="text" id="name" data-q="Name" autocomplete="off"></label></p>\n' : ''}${rest}
 <section id="earlier" aria-label="Earlier answers"${english} hidden>
 <h2>From an earlier version of this worksheet</h2>
 <p>These questions have changed or are gone. What you wrote is still here, so you can copy it.</p>

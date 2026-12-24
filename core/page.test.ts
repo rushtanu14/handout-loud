@@ -151,7 +151,7 @@ test('"Hand in" counts the boxes, leads to the empty ones, and gives every answe
   const page = await browser.newPage();
   await page.goto(save('hand-in.html', toPage(fixedSample(), 'Sample.docx')));
   const count = page.locator('#count');
-  assert.equal(await count.innerText(), 'Answered: 0 of 8. Empty: name; date; question 1, blank 1 of 2; question 1, blank 2 of 2; question 2; question 3; Distance (m) where Time (s) is 1; Distance (m) where Time (s) is 2.');
+  assert.equal(await count.innerText(), 'Answered: 0 of 8. Empty: Name; Date; question 1, blank 1 of 2; question 1, blank 2 of 2; question 2; question 3; Distance (m) where Time (s) is 1; Distance (m) where Time (s) is 2.');
   for (const [name, answer] of [['Name', 'Ana'], ['Date', 'Monday'], ['Question 1, blank 1 of 2, after x =', '2'], ['Question 3, after Speed', ' '], ['Distance (m) where Time (s) is 1, table 1, row 3', '1.5'], ['Distance (m) where Time (s) is 2, table 1, row 4', '3\nor so']]) await page.getByLabel(name, { exact: true }).fill(answer);
   assert.equal(await count.innerText(), 'Answered: 5 of 8. Empty: question 1, blank 2 of 2; question 2; question 3.');
   await page.getByRole('link', { name: 'question 2' }).press('Enter');
@@ -174,7 +174,7 @@ test('"Hand in" counts the boxes, leads to the empty ones, and gives every answe
 
   // A name that ends a sentence needs no colon, and the page's own box for the name is not one of the worksheet.
   await page.goto(save('own.html', pageOf(['Why is the sky blue?', 'Name a color: ____'])));
-  assert.equal(await count.innerText(), 'Answered: 0 of 2. Empty: Why is the sky blue?, name a color. Your name is not filled in.');
+  assert.equal(await count.innerText(), 'Answered: 0 of 2. Empty: Why is the sky blue?, Name a color. Your name is not filled in.');
   await page.getByLabel('Answer to Why is the sky blue?').fill('The air.');
   await page.getByLabel('Name a color').fill('Red');
   await page.getByRole('link', { name: 'Your name' }).click();
@@ -417,6 +417,27 @@ test('on a phone a label and its box share a line, and a long answer still fits'
     await box.fill('a long answer '.repeat(8));
   }
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+  await page.close();
+});
+
+test('in a table no column moves while somebody types, and Tab brings every box into view as a whole', async (t: TestContext) => {
+  if (skip) return t.skip(skip);
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 } }); // a small phone, or 400% zoom
+  const row = (...cells: string[]) => `<w:tr>${cells.map(cell).join('')}</w:tr>`;
+  await page.goto(save('columns.html', toPage(read(`<w:tbl>${row('Side', 'Surface area', 'Volume')}${row('1', '', '')}${row('2', '', '')}</w:tbl>`), 'Columns.docx')));
+  const columns = () => page.$$eval('tr:first-child > *', (cells) => cells.map((c) => c.getBoundingClientRect().width));
+  const empty = await columns();
+  await page.locator('.wide-table').focus();
+  for (const box of await page.locator('td textarea').all()) {
+    await page.keyboard.press('Tab');
+    const { left, right } = await box.evaluate((b) => {
+      const [at, view] = [b, b.closest('.wide-table')!].map((e) => e.getBoundingClientRect());
+      return { left: document.activeElement === b && at.left >= view.left, right: at.right <= view.right };
+    });
+    assert.deepEqual([left, right], [true, true], (await box.getAttribute('aria-label'))!);
+    await page.keyboard.type('Water moves to the side with more salt.');
+  }
+  assert.deepEqual(await columns(), empty);
   await page.close();
 });
 
