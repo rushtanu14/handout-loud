@@ -273,6 +273,17 @@
     border-radius: 2px;
     background: var(--paper);
   }
+  /* What the teacher answered with the light off, in blue ink. */
+  .pen {
+    color: #1f3d99;
+    font-weight: 600;
+  }
+  .strip.pen {
+    z-index: 2;
+    padding-inline: 4px;
+    line-height: 1.25;
+    white-space: pre-wrap;
+  }
   .rise {
     animation: rise 200ms var(--ease-out) var(--wait) backwards;
   }
