@@ -31,7 +31,7 @@ While you change the code, use `npm run dev`. It refreshes the page when you sav
 
 | Command | What it checks |
 | --- | --- |
-| `npm test` | The engine, the server's headers, the voice, the words on the page, and which fixes come back with a file. |
+| `npm test` | The engine, the server's headers, the voice, the words on the page, and which fixes come back with a file. It skips one test until NVDA has read the pages in [proof](proof). |
 | `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, saves a Word file with the fixes in it and opens that again, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. About 15 seconds. Without Chrome it says so and checks nothing. |
 | `npm run typecheck` | The types. |
 
@@ -97,6 +97,14 @@ git clone https://github.com/NSoiffer/MathCAT ../MathCAT
 git clone https://github.com/jgm/texmath ../texmath
 node core/compare.ts ../MathCAT ../texmath
 ```
+
+**Asking NVDA itself.** That needs Windows, and GitHub lends a Windows machine to public projects. The folder [proof](proof) has everything for it, but it has never run, so there is no result yet. Once the project is public:
+
+1. On its GitHub page, open **Actions**, choose **NVDA reads along** and press **Run workflow**.
+2. NVDA reads two pages in Chrome: one with school lines, signs and equations, and the finished sample. The run then offers a file, `nvda.json`. Put it into `proof`.
+3. `node proof/compare.ts` prints how many lines are the same, word for word, and shows the others side by side.
+
+Whoever repairs a line after that should give both numbers, the one of the first run and the new one. Tables and lines with faults are left out, because a browser reads those in its own way and the preview is about Word.
 
 Other screen readers, settings and voices will say some things differently. Before a page matters, listen to it with the screen reader the student uses.
 

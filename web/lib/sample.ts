@@ -27,6 +27,7 @@ export function prepare(bytes: Uint8Array) {
   });
   const boxes = boxesOf(after.blocks);
   return {
+    after,
     page: toPage(after, "Sample worksheet.docx"),
     rows: rows.map(({ code, done, at, why }) => {
       const { block, problems } = review(before).blocks[at];

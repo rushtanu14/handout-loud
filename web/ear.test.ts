@@ -13,7 +13,7 @@ const browser = await chromium.launch({ channel: "chrome" }).catch((problem) => 
   if (!/is not found|doesn't exist/.test(String(problem))) throw problem;
 });
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
-const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
+const button = (page: Page, name: string) => page.getByRole("button", { name });
 
 describe("in Chrome", { skip: !browser && "Google Chrome is not installed, so nothing was checked in a browser." }, () => {
   let server: ReturnType<typeof serve>;
@@ -29,18 +29,18 @@ describe("in Chrome", { skip: !browser && "Google Chrome is not installed, so no
     server.close();
   });
 
-  /** Opens a worksheet with this in it, and the form of its first spot. */
-  async function openSpot(body: string, { colorScheme, width = 1280 }: { colorScheme?: "light" | "dark"; width?: number } = {}) {
+  /** Opens a worksheet with this in it, and the form of the first spot with this name. */
+  async function openSpot(spot: string, body: string, { colorScheme, width = 1280 }: { colorScheme?: "light" | "dark"; width?: number } = {}) {
     const page = await browser!.newPage({ colorScheme, viewport: { width, height: 800 }, reducedMotion: "reduce" });
     page.setDefaultTimeout(10_000);
     await page.goto(`http://localhost:${(server.address() as { port: number }).port}`);
     await page.locator("input[type=file]").setInputFiles({ name: "Shapes.docx", buffer: Buffer.from(makeDocx(body)), mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
-    await button(page, /spots? to fix/).click();
+    await button(page, spot).first().click();
     return page;
   }
 
   test("a sign that is not said comes with its words, and one with two meanings offers both", async () => {
-    const page = await openSpot(p(run("Triangle ABC ~ triangle DEF.")) + p(run("If ~p is true, then p is false.")));
+    const page = await openSpot("Sign that is not said", p(run("Triangle ABC ~ triangle DEF.")) + p(run("If ~p is true, then p is false.")));
     const line = page.getByLabel("Say the sign in words");
     assert.equal(await line.inputValue(), "Triangle ABC is similar to triangle DEF.");
     await button(page, 'Here it means "not"').click();
@@ -61,16 +61,18 @@ describe("in Chrome", { skip: !browser && "Google Chrome is not installed, so no
   test("a table with a title across the top offers the row under it", async () => {
     const cell = (text: string, wide = 1) => `<w:tc><w:tcPr><w:gridSpan w:val="${wide}"/></w:tcPr>${p(run(text))}</w:tc>`;
     const rows = [cell("Summer 1914", 2), cell("Month") + cell("Event"), cell("June") + cell("Two shots in Sarajevo")];
-    const page = await openSpot(`<w:tbl>${rows.map((cells) => `<w:tr>${cells}</w:tr>`).join("")}</w:tbl>${p("")}`);
-    assert.equal(await page.getByLabel("Which row names the columns?").locator("option:checked").textContent(), "Row 2: Month, Event");
+    const page = await openSpot("Table with no column names", `<w:tbl>${rows.map((cells) => `<w:tr>${cells}</w:tr>`).join("")}</w:tbl>${p("")}`);
+    const row = page.getByLabel("Which row names the columns?");
+    assert.equal(await row.locator("option:checked").textContent(), "Row 2: Month, Event");
     await button(page, "Use these column names").click();
-    await page.getByText("row 3, Month, column 1, June, Event, column 2, Two shots in Sarajevo").first().waitFor();
+    await row.waitFor({ state: "detached" });
+    assert.equal(await button(page, "Table with no column names").count(), 0);
     await page.close();
   });
 
   for (const colorScheme of ["light", "dark"] as const) {
     test(`axe finds nothing wrong with the form for a sign in ${colorScheme}, and nothing runs off a narrow screen`, async () => {
-      const page = await openSpot(p(run("Triangle ABC ~ triangle DEF.")), { colorScheme, width: 320 });
+      const page = await openSpot("Sign that is not said", p(run("Triangle ABC ~ triangle DEF.")), { colorScheme, width: 320 });
       await page.getByLabel("Say the sign in words").waitFor();
       await page.evaluate(axe);
       const wrong = await page.evaluate(async () => (await (window as unknown as { axe: typeof import("axe-core") }).axe.run()).violations.flatMap(({ id, nodes }) => nodes.map(({ html }) => `${id}: ${html.slice(0, 160)}`)));
