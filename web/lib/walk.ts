@@ -20,14 +20,23 @@ export const boxesIn = ({ pieces }: Stop) => pieces.flatMap(({ box }) => box ?? 
 /** What is read, from the first line to the last. Where nothing is said, such as at a picture for decoration, there is nothing to stop at. */
 export const stopsOf = (blocks: Block[], boxes: Boxes) => blocks.flatMap((block, line) => listen(line, block, [], boxes, true)).filter(({ pieces }) => spoken(pieces).trim());
 
-/** The next line, or the one before. The first and the last line lead to themselves. */
-export const nextLine = (stops: Stop[], { stop }: Place, step: 1 | -1): Place => ({ stop: stops[Math.min(Math.max(stops.indexOf(stop) + step, 0), stops.length - 1)] });
+/** The line before. Before the first one there is nothing, so it leads to itself. */
+export const lineBefore = (stops: Stop[], { stop }: Place): Place => ({ stop: stops[Math.max(stops.indexOf(stop) - 1, 0)] });
 
-/** The next box, or the one before. After the last one there is nothing but the light. */
-export function nextBox(stops: Stop[], at: Place, step: 1 | -1): Place | undefined {
-  const places = stops.flatMap((stop): Place[] => [{ stop }, ...boxesIn(stop).map((box) => ({ stop, box }))]);
-  const here = places.findIndex(({ stop, box }) => stop === at.stop && box === at.box);
-  return step > 0 ? places.slice(here + 1).find(({ box }) => box) : places.slice(0, here).findLast(({ box }) => box);
+/** Reading on: first through the boxes of this line, then to the next line. The last line leads to itself. */
+export function readOn(stops: Stop[], { stop, box }: Place): Place {
+  const boxes = boxesIn(stop);
+  const next = boxes[box ? boxes.indexOf(box) + 1 : 0];
+  return next ? { stop, box: next } : { stop: stops[stops.indexOf(stop) + 1] ?? stop };
+}
+
+/** Where Tab goes: on a line to the next box there is, and in a box to the next one of its question, or the one before. Nowhere, when that was the last. */
+export function nextBox(stops: Stop[], questions: Question[], { stop, box }: Place, step: 1 | -1): Place | undefined {
+  const places = stops.flatMap((stop) => boxesIn(stop).map((box) => ({ stop, box })));
+  if (!box) return step > 0 ? places.find((place) => stops.indexOf(place.stop) >= stops.indexOf(stop)) : undefined;
+  const its = questions.find(({ boxes }) => boxes.includes(box))?.boxes ?? [];
+  const next = its[its.indexOf(box) + step];
+  return places.find((place) => place.box === next);
 }
 
 /** A voice says nothing for these when they stand alone. The other signs have their names in core/listen.ts. */
