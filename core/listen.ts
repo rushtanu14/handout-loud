@@ -4,9 +4,9 @@
 import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
 import { CHOOSE } from './omml.ts';
-import { columnOf, isFrame, isGrid, namedBy, numberBlanks, unclearLetters } from './questions.ts';
+import { columnOf, isFrame, isGrid, label, listsOf, namedBy, numberBlanks, unclearLetters } from './questions.ts';
 import { canShow, clip, flatText, textBlocks, typedMath } from './text.ts';
-import type { Block, Part, Path, Picture, Problem, ProblemCode, TableBlock, Worksheet } from './types.ts';
+import type { Block, Part, Path, Picture, Problem, ProblemCode, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 const DEFAULT = 1; // NVDA punctuation level "some" (its default)
 export const MOST = 2;
@@ -196,7 +196,8 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
     const values = (block.names ?? 0) + 1;
     if (!block.header && block.rows.length > values && !isGrid(block)) flag('table-no-header', `Word names the columns by itself, but on a web page the student hears only "${clip(say(block, { boxes: new Map() }).split('\n')[values + 1])}".`);
     if (block.merged) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
-    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { above, path: [...path, r, c, k], hues, looks }), ...lettersProblem(cell, k, [...path, r, c, k]));
+    const lists = listsOf(block);
+    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { above, path: [...path, r, c, k], hues, looks }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
     return out;
   }
   const { parts } = block;
@@ -256,9 +257,12 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
 function lettersProblem(blocks: Block[], i: number, at?: Path): Problem[] {
   const letters = unclearLetters(blocks, i);
   if (!letters) return [];
+  // The spots of a table stand together under it, so each says which question it is about.
+  const question = blocks[i] as TextBlock;
+  if (at) letters.range += ` of ${label(question) ? `question ${label(question)}` : `"${clip(flatText(question.parts), 4)}"`}`;
   const why = letters.guess === 'choices'
-    ? `The student gets one box for ${letters.range}, because they look like choices, but they may be parts to answer one by one.`
-    : `The student gets a box for each of ${letters.range}, because they look like parts to answer one by one, but they may be choices.`;
+    ? `The student gets one box for ${letters.range}, because they look like choices, but may be parts to answer one by one.`
+    : `The student gets a box for each of ${letters.range}, because they look like parts to answer one by one, but may be choices.`;
   return [{ code: 'choices-or-parts', why, letters, ...(at && { at }) }];
 }
 
