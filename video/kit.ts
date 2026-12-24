@@ -1,4 +1,6 @@
 // The few tools every scene uses. A scene is a function of time, so any frame can be drawn on its own.
+import { type Camera, deskStage, develop, type Light, type Mat } from "../scripts/lamp-stage.ts";
+import type { Paper } from "./paper.ts";
 import voice from "./voice/lines.json";
 import { stage3d, type Shot } from "./stage3d.ts";
 
@@ -98,21 +100,41 @@ export function heard(stage: HTMLElement, clip: Clip, at: number, until: number,
   };
 }
 
-/** A real place seen through a lens. It is drawn 30 times a second, like film. */
-export function lens(stage: HTMLElement, sheet?: Parameters<typeof stage3d>[1]) {
+/** What a camera sees is drawn 30 times a second, like film. Between two of those the picture stays. */
+function camera<View extends object>(stage: HTMLElement, open: (canvas: HTMLCanvasElement) => (view: View, frame: number) => void) {
   const canvas = add(stage, `<canvas class="fill" width="1920" height="1080"></canvas>`) as HTMLCanvasElement;
-  const drawShot = stage3d(canvas, sheet);
+  const take = open(canvas);
   let last = "";
-  return (t: number, shot: (t: number) => Omit<Shot, "focus"> & { focus?: number }) => {
+  return (t: number, view: (t: number) => View | null) => {
     const frame = Math.floor(t * 30 + 1e-6);
-    const now = shot(frame / 30);
-    // Sharp where the camera points, unless the shot says otherwise.
-    const full = { focus: Math.hypot(...now.at.map((v, i) => v - now.eye[i])), ...now };
-    if (last === (last = JSON.stringify([frame, full]))) return;
-    canvas.style.visibility = full.lamp ? "" : "hidden";
-    if (full.lamp) drawShot(full, frame % 11);
+    const now = view(frame / 30);
+    canvas.style.visibility = now ? "" : "hidden";
+    if (now && last !== (last = JSON.stringify([frame, now]))) take(now, frame);
   };
 }
+
+/** The edge of a platform at night. */
+export const platform = (stage: HTMLElement) => camera<Shot>(stage, (canvas) => {
+  const draw = stage3d(canvas);
+  return (shot, frame) => draw(shot, frame % 11);
+});
+
+/** Where the camera stands and where on the paper it looks. It is sharp there, unless the view says otherwise. */
+export interface View { eye: [x: number, y: number, z: number]; at: [x: number, z: number]; zoom: number; blur: number; light: Light; mats: Mat[] }
+
+/** The worksheet on a table, under one lamp. */
+export const table = (stage: HTMLElement, sheet: Paper) => camera<View>(stage, (canvas) => {
+  const [width, height] = [canvas.width, canvas.height];
+  const draw = deskStage(Object.assign(document.createElement("canvas"), { width, height }), sheet);
+  const brush = canvas.getContext("2d")!;
+  return ({ eye, at: [x, z], zoom, blur, light, mats }, frame) => {
+    const [right, up, back] = [eye[0] - x, eye[1], eye[2] - z];
+    const far = Math.hypot(right, up, back);
+    const degrees = 180 / Math.PI;
+    const place: Camera = { x, z, far, pitch: Math.asin(up / far) * degrees, yaw: Math.atan2(right, back) * degrees, zoom, shift: [0, 0], blur, focus: far };
+    brush.putImageData(develop(draw(place, light, mats, 1, frame % 11), width, height), 0, 0);
+  };
+});
 
 /** Scrolls the app by the film's clock. The browser would use the computer's. */
 export function glide(win: Window & typeof globalThis) {

@@ -1,8 +1,8 @@
 // The scenes without the app: a question in the dark, the lamp over the paper, the light at the end, and the name.
 import icon from "../public/icon.svg?raw";
-import { add, captions, heard, lens, linear, look, path, ramp, type Scene } from "./kit.ts";
-import { paper, slabs, type Paper } from "./paper.ts";
-import type { Shot } from "./stage3d.ts";
+import type { Light, Mat } from "../scripts/lamp-stage.ts";
+import { add, captions, heard, inOut, linear, look, path, platform, ramp, type Scene, table } from "./kit.ts";
+import { paper } from "./paper.ts";
 
 /** Small at the start, because some contests ask for it. Set it with VITE_DIVISION="..." when filming. */
 const DIVISION: string = import.meta.env.VITE_DIVISION ?? "";
@@ -39,13 +39,18 @@ export const black: Scene = {
   },
 };
 
-/** When each run of slabs starts to come up, and how many a second. The sounds use these too. */
-export const RISES = [["speed", 3.5, 3], ["red", 6.3, 7], ["right", 6.7, 14]] as const;
-/** From the desk to the station. */
+/** One lamp over the paper, as on the start page. It points at a place, and `on` goes from 0 to 1. */
+const lampAt = (on: number, x: number, z: number, wide: number): Light => ({
+  lamp: [-150, 140, 10], tint: [1.84 * on, 1.73 * on, 1.535 * on], fill: [0.3 * on, 0.29 * on, 0.285 * on], hard: 5, table: 0.55, pool: [x, z, wide],
+});
+
+const NAMES = { speed: /^Blank.*line 11$/, red: /^red line/, right: /^graph on the right/, graph: /^graphic.*line 9$/ };
+/** When strips come up out of the paper, and how long each one takes. The sounds use these too. */
+export const RISES = { speed: [3.4, 1.1], red: [6.1, 0.8], right: [6.5, 1.3], others: [7.7, 0.7], apart: 0.15 } as const;
+/** How many others there are, next to those three and the graph. */
+export const OTHERS = 10;
+/** From the table to the station. */
 export const CUT = 11.6;
-/** The words are something the voice does say, so only half a line of slabs lies along them. */
-const HALF = 1.5;
-const under = ([x, z, wide, deep]: Paper["places"]["red"]): Paper["places"]["red"] => [x, z + deep - HALF * 0.55, wide, HALF];
 
 export const lamp: Scene = {
   name: "lamp",
@@ -53,39 +58,39 @@ export const lamp: Scene = {
   async build(stage) {
     stage.className = "night";
     const sheet = await paper("before");
-    const { graph, red, right, speed } = sheet.places;
-    const see = lens(stage, sheet);
-    const platform = add(stage, `<div class="fill"></div>`);
-    const edge = lens(platform);
+    const [speed, red, right, graph] = [NAMES.speed, NAMES.red, NAMES.right, NAMES.graph].map((name) => sheet.mats.find(([said]) => name.test(said))![1]);
+    const others = sheet.mats.map(([, mat]) => mat).filter((mat) => ![speed, red, right, graph].includes(mat));
+    if (others.length !== OTHERS) throw new Error(`The sample has ${others.length} other strips now, and the sounds know of ${OTHERS}.`);
+    const see = table(stage, sheet);
+    const edge = platform(stage);
     add(stage, `<div class="scrim"></div>`);
     const low = captions(stage, [
       [0.9, 3.2, "On paper, it was all there."],
       [7.4, 11.3, "Yellow marks what a blind student would miss."],
       [CUT + 0.3, 14.8, "Stations do this at the edge of a platform."],
     ]);
+    const near = { x: speed.x + 5, z: speed.z + 2 };
+    const words = { x: right.x + 1, z: right.z };
     return (t) => {
-      platform.style.visibility = t < CUT ? "hidden" : "visible";
-      if (t < CUT) see(t, (t) => {
+      see(t, (t) => {
+        if (t >= CUT || t < 0.35) return null;
         const c = path(t, [
-          [0, { ex: 14, ey: 9, ez: 139, ax: 24, ay: 0, az: 119, zoom: 1.6, blur: 0.36 }],
-          [4.6, { ex: 17, ey: 9, ez: 138, ax: 26, ay: 0, az: 118.5, zoom: 1.6, blur: 0.36 }, linear],
-          [6.2, { ex: 33, ey: 10, ez: 137, ax: 39, ay: 0, az: 117, zoom: 1.6, blur: 0.34 }],
-          [7.2, { ex: 36, ey: 10, ez: 137, ax: 42, ay: 0, az: 117, zoom: 1.6, blur: 0.34 }, linear],
-          [9.6, { ex: 56, ey: 66, ez: 168, ax: 63, ay: 0, az: 108, zoom: 1.5, blur: 0.04 }],
-          [12, { ex: 59.5, ey: 69, ez: 166, ax: 64, ay: 0, az: 107, zoom: 1.5, blur: 0.04 }, linear],
+          [0, { ex: near.x - 10, ey: 10, ez: near.z + 21, ax: near.x - 1, az: near.z, zoom: 1.6, blur: 0.3, wide: 42 }],
+          [4.8, { ex: near.x - 7, ey: 10, ez: near.z + 20, ax: near.x + 1, az: near.z, zoom: 1.6, blur: 0.3, wide: 42 }, linear],
+          [6.2, { ex: words.x - 6, ey: 12, ez: words.z + 22, ax: words.x, az: words.z, zoom: 1.6, blur: 0.28, wide: 46 }],
+          [7.3, { ex: words.x - 3, ey: 12, ez: words.z + 22, ax: words.x + 3, az: words.z, zoom: 1.6, blur: 0.28, wide: 46 }, linear],
+          [9.8, { ex: 74, ey: 118, ez: 196, ax: 62, az: 84, zoom: 1.62, blur: 0.05, wide: 92 }],
+          [12, { ex: 80, ey: 120, ez: 193, ax: 62, az: 83, zoom: 1.62, blur: 0.05, wide: 92 }, linear],
         ]);
-        const up = (name: (typeof RISES)[number][0]) => {
-          const [, at, pace] = RISES.find(([n]) => n === name)!;
-          return (t - at) * pace;
-        };
+        const rising = (mat: Mat, [from, seconds]: readonly [number, number], later = 0) => ({ ...mat, up: ramp(t, from + later, seconds, inOut) });
         return {
-          eye: [c.ex, c.ey, c.ez], at: [c.ax, c.ay, c.az], zoom: c.zoom, blur: c.blur, lamp: catches(t, 0.35),
-          slabs: [slabs(graph, 99, 9), slabs(speed, up("speed")), slabs(under(red), up("red"), HALF), slabs(under(right), up("right"), HALF)],
+          eye: [c.ex, c.ey, c.ez], at: [c.ax, c.az], zoom: c.zoom, blur: c.blur, light: lampAt(catches(t, 0.35), c.ax, c.az, c.wide),
+          mats: [graph, rising(speed, RISES.speed), rising(red, RISES.red), rising(right, RISES.right), ...others.map((mat, i) => rising(mat, RISES.others, i * RISES.apart))].filter((mat) => mat.up !== 0),
         };
       });
-      else edge(t, (t) => {
+      edge(t, (t) => {
         const s = t - CUT;
-        return { eye: [4 + s * 0.55, 1.05, -1.05], at: [12, 0, 0.5], zoom: 1.5, blur: 0.05, focus: 5, lamp: 0.42, train: 44 - s * 15 } satisfies Shot;
+        return s < 0 ? null : { eye: [4 + s * 0.55, 1.05, -1.05], at: [12, 0, 0.5], zoom: 1.5, blur: 0.05, focus: 5, lamp: 0.42, train: 44 - s * 15 };
       });
       low(t);
     };
@@ -100,18 +105,19 @@ export const light: Scene = {
   length: 9,
   async build(stage) {
     stage.className = "night";
-    const see = lens(stage, await paper("after"));
+    const see = table(stage, await paper("after"));
     add(stage, `<div class="scrim"></div>`);
     const low = captions(stage, [[2.4, 5, "That was the graph."], [5.4, 8.8, "You read it without seeing it."]]);
     return (t) => {
       see(t, (t) => {
+        if (t < LIT) return null;
         const c = path(t, [
-          [0, { ex: 80, ey: 72, ez: 152, ax: 84, ay: 0, az: 99, zoom: 1.6, blur: 0.06 }],
-          [3.6, { ex: 82, ey: 67, ez: 149, ax: 84, ay: 0, az: 98, zoom: 1.6, blur: 0.06 }, linear],
-          [6.2, { ex: 17, ey: 13, ez: 139, ax: 22, ay: 0, az: 119, zoom: 1.6, blur: 0.25 }],
-          [9, { ex: 19, ey: 13, ez: 138.5, ax: 24, ay: 0, az: 119, zoom: 1.6, blur: 0.25 }, linear],
+          [0, { ex: 92, ey: 88, ez: 158, ax: 84, az: 84, zoom: 1.6, blur: 0.06, wide: 62 }],
+          [3.6, { ex: 90, ey: 82, ez: 154, ax: 84, az: 83, zoom: 1.6, blur: 0.06, wide: 62 }, linear],
+          [6.2, { ex: 13, ey: 12, ez: 130, ax: 20, az: 110, zoom: 1.6, blur: 0.22, wide: 46 }],
+          [9, { ex: 15, ey: 12, ez: 129.5, ax: 21, az: 110, zoom: 1.6, blur: 0.22, wide: 46 }, linear],
         ]);
-        return { eye: [c.ex, c.ey, c.ez], at: [c.ax, c.ay, c.az], zoom: c.zoom, blur: c.blur, lamp: catches(t, LIT) };
+        return { eye: [c.ex, c.ey, c.ez], at: [c.ax, c.az], zoom: c.zoom, blur: c.blur, light: lampAt(catches(t, LIT), c.ax, c.az, c.wide), mats: [] };
       });
       low(t);
     };
