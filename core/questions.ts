@@ -118,8 +118,9 @@ function startsIn(row: Block[][]): number[] {
 }
 const startsOf = new WeakMap<Block[][], number[]>(); // every empty cell of the row asks again
 const pairInRow = (row: Block[][]) => row.some(([first]) => !!first && isPair(first));
+const isSentence = ([first]: Block[]) => !!first && first.kind !== 'table' && /[.?!]["”’)]*$/.test(words(first));
 /** A row that asks something itself, so it names no columns: "4. Name a river.", "5 + 7 =", or "The sun is a star." next to "T   F". */
-const asksItself = (row: Block[][]) => row.some(isProblem) || (pairInRow(row) && row.some(([first]) => !!first && first.kind !== 'table' && /[.?!]["”’)]*$/.test(words(first))));
+const asksItself = (row: Block[][]) => row.some(isProblem) || (pairInRow(row) && row.some(isSentence));
 
 /** A row with nothing but places to write: empty cells, "____", or "Answer" next to one. */
 const isSpace = (table: TableBlock, r: number) => !!table.rows[r]?.some((cell, c) => isEmptyCell(table, r, c) || cell.some(hasBlank)) && table.rows[r].every((cell, c) => isEmptyCell(table, r, c) || isLeftOver(table, r, c) || (cell.length > 0 && cell.every(isPlace)));
@@ -131,8 +132,9 @@ const onlyAsks = (row: Block[][]) => {
 /** A table that only sets out questions or lines side by side or one under the other, so its first row names no columns. */
 export function isGrid(table: TableBlock): boolean {
   const { rows, names = 0 } = table;
-  const both = [rows[names], rows.find((_, r) => r > names && !isSpace(table, r))];
-  return isLines(table) || [asksItself, onlyAsks].some((asked) => both.every((row) => !!row && asked(row)));
+  const [first, next] = [rows[names], rows.find((_, r) => r > names && !isSpace(table, r))];
+  if (isLines(table)) return true;
+  return !!next && ((asksItself(first) && asksItself(next)) || (onlyAsks(first) && (onlyAsks(next) || (first.length > 1 && isAsking(next[0]))))); // the last question may stand alone in its row
 }
 
 /** For every row, the one that says what its cells are for: the names of the columns, or what a row of places to write stands under. */
@@ -197,8 +199,11 @@ function isByLetters({ rows }: TableBlock, row: number, column: number): boolean
 }
 /** A cell a student is meant to fill in: nothing in it, not the leftover of a joined cell, of a grid or of lettered lines, not the corner between the names of the rows and the columns. */
 export function isEmptyCell(table: TableBlock, row: number, column: number): boolean {
-  const corner = column === 0 && row <= (table.names ?? 0) && table.rows.length > 1 && table.rows[row].some((cell) => cell.length) && !(table.rows[row].some(isProblem) && table.rows.every(([first]) => !first?.length));
-  return table.rows[row][column].length === 0 && table.spans?.[row][column][1] !== 0 && !corner && !isByLetters(table, row, column) && !isLeftOver(table, row, column);
+  const { rows, names = 0, spans } = table;
+  // Where every row starts empty before a question or a sentence, the first cell is a place like the others.
+  const placeFirst = () => rows.slice(names).every((cells) => !cells[0]?.length && cells.some((cell) => isProblem(cell) || isSentence(cell)));
+  const corner = column === 0 && row <= names && rows.length > 1 && rows[row].some((cell) => cell.length) && !placeFirst();
+  return rows[row][column].length === 0 && spans?.[row][column][1] !== 0 && !corner && !isByLetters(table, row, column) && !isLeftOver(table, row, column);
 }
 
 const isAsking = ([first]: Block[]) => !!first && first.kind !== 'table' && (numbered(first) || (asks(words(first)) && !/^answers?\b/i.test(words(first))));

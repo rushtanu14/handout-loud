@@ -6,7 +6,7 @@ import { boxesOf } from './boxes.ts';
 import { review, say, startSpeech } from './listen.ts';
 import { applyFix } from './fix.ts';
 import { toPage } from './page.ts';
-import { withoutSpace } from './questions.ts';
+import { isEmptyCell, withoutSpace } from './questions.ts';
 import { readDocx } from './read-docx.ts';
 import { image, M, makeDocx, p, run, style } from './sample.ts';
 import type { TableBlock, TextBlock, Worksheet } from './types.ts';
@@ -692,7 +692,7 @@ const TABLES: [above: string, rows: string[], names: string[]][] = [
   // One place after a) and b) is for their question, and what names a column leaves nothing over.
   ['', ['1. Add. | a) 5 + 7 = | b) 3 + 4 = |'], ['Answer to 1. Add.']],
   ['', ['Question | What do you think? | Why?', 'Is water wet? | |'], ['What do you think? for Is water wet?, table 1, row 2', 'Why? for Is water wet?, table 1, row 2']],
-  ['', ['What do you see? | Why?', 'Is water wet? |'], ['Answer to Is water wet?']],
+  ['', ['What do you see? | Why?', 'Is water wet? |'], ['Answer to What do you see?', 'Answer to Why?', 'Answer to Is water wet?']], // as three questions in two columns: better a box too many than none
   ['', ['Cell 1 | Cell 2 | Difference', '1. osmosis | 2. diffusion |'], ['Answer to 1. osmosis']],
 ];
 test('tables: a box is named after the question it stands next to or under, and every question has one', () => {
@@ -837,6 +837,28 @@ test('questions side by side in a table get one box each, and what is left over 
     const name = (sum: string, i: number) => (cells.some((text) => text.includes('_')) ? `Question ${i + 1}, after ${sum}` : `Answer to ${i + 1}. ${sum}`);
     assert.deepEqual([labels(w), withoutSpace(w.blocks)], [SUMS.slice(0, many).map(name), []], rows.map((row) => row.join(' | ')).join(' // '));
   }
+  // Without numbers. The first cell is a place as well, unless the first row holds names of columns.
+  const answers = (...lines: string[]) => lines.map((line) => `Answer to ${line}`);
+  for (const [rows, names] of [
+    [[['', 'What is iron?'], ['', 'What is air?']], answers('What is iron?', 'What is air?')],
+    [[['', 'The sun is hot.'], ['', 'Ice is cold.']], answers('The sun is hot.', 'Ice is cold.')],
+    [[['', 'What is iron?', '', 'What is air?'], ['', 'Where is Lima?', '', 'Who was Cleopatra?']], answers('What is iron?', 'What is air?', 'Where is Lima?', 'Who was Cleopatra?')],
+    [[['', 'Question'], ['', 'What is iron?'], ['', 'What is air?']], answers('What is iron?', 'What is air?')],
+    [[['Unit 4'], ['', 'What is iron?'], ['', 'What is air?']], answers('What is iron?', 'What is air?')],
+    [[['', 'What is it?'], ['iron', '']], ['What is it? for iron, table 1, row 2']],
+    [[['', 'What is it?'], ['', '']], ['Table 1, row 2, column 1', 'Answer to What is it?']],
+    [[['', 'What is it?'], ['iron', 'It is a metal.']], []],
+    [[['What is iron?'], ['What is air?']], answers('What is iron?', 'What is air?')],
+    [[['What is iron?', 'What is air?'], ['Where is Lima?', '']], answers('What is iron?', 'What is air?', 'Where is Lima?')],
+    [[['What is iron?', 'What is air?'], ['', ''], ['Where is Lima?', '']], answers('What is iron?', 'What is air?', 'Where is Lima?')],
+    [[['What is iron?', 'What is air?'], ['tin', '']], ['What is air? where What is iron? is tin, table 1, row 2']],
+    [[['What is iron?', ''], ['What is air?', '']], answers('What is iron?', 'What is air?')],
+  ] as [string[][], string[]][]) {
+    const w = read(words(rows));
+    assert.deepEqual([labels(w), withoutSpace(w.blocks)], [names, []], rows.map((row) => row.join(' | ')).join(' // '));
+  }
+  const [sums] = read(words([['', '1. 5 + 7 ='], ['', '2. 3 + 4 =']])).blocks as TableBlock[];
+  assert.deepEqual(sums.rows.map((_, r) => isEmptyCell(sums, r, 0)), [true, true]); // and not after the sum in the first row alone
 });
 
 test('the teacher says what a) to d) are, for one question at a time, and only the boxes of that question change', () => {
