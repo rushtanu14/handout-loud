@@ -227,7 +227,7 @@
   }
   .strip.foot {
     --foot: 9px;
-    mix-blend-mode: multiply; /* so the feet of the letters stay readable */
+    mix-blend-mode: darken; /* so the feet of the letters stay readable */
   }
   .strip.whole {
     container-type: size;
@@ -254,8 +254,9 @@
     background: none;
     box-shadow: 0 0 0 4px #fdc90a;
   }
-  .strip.whole[aria-expanded="true"] .word {
-    display: none;
+  .strip.whole[aria-expanded="true"] .word,
+  .line:has(.whole[aria-expanded="true"])::before {
+    display: none; /* the frame marks the line well enough */
   }
   .strip[aria-expanded="true"]:not(.whole) {
     outline: 2px solid var(--ink);
