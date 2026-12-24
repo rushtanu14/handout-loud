@@ -1,7 +1,8 @@
 import { MotionConfig } from "motion/react";
-import { Component, lazy, type ReactNode, StrictMode, Suspense, useDeferredValue, useLayoutEffect, useRef } from "react";
+import { Component, lazy, type ReactNode, StrictMode, Suspense, useDeferredValue, useLayoutEffect, useRef, ViewTransition } from "react";
 import { createRoot } from "react-dom/client";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { byKeyboard } from "@/lib/motion";
 import { useRoute } from "@/lib/route";
 import { About } from "@/pages/about";
 import { Landing } from "@/pages/landing";
@@ -21,10 +22,13 @@ function App() {
     title.tabIndex = -1;
     title.focus({ preventScroll: true }); // so a screen reader reads out the new page
   }, [route]);
-  if (route === "/") return <Landing />;
-  if (route === "/worksheet") return <Workspace />;
-  if (route === "/about") return <About />;
-  return <NotFound />;
+  // Opening a worksheet turns the light on. lamp.css has the movement.
+  const lightOn = shown.current === "/" && route === "/worksheet" && !byKeyboard();
+  return (
+    <ViewTransition key={route} default="none" enter={lightOn ? "light-on" : "none"} exit={route === "/" ? "lamp-off" : "none"}>
+      {route === "/" ? <Landing /> : route === "/worksheet" ? <Workspace /> : route === "/about" ? <About /> : <NotFound />}
+    </ViewTransition>
+  );
 }
 
 /** Shown when a part of the page fails, or cannot be fetched on a bad connection. */

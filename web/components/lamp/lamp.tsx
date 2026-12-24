@@ -13,13 +13,14 @@ let crossed = false; // the lamp comes by itself once, not again when the teache
 
 /** The first view of the start page. `children` come below it. */
 export function Lamp({ children }: { children?: ReactNode }) {
-  const { reading } = useDesk();
+  const { reading, kept } = useDesk();
   const { over, tried, choose, picker } = useDrop();
   const at = useReadingAt("lamp");
   const voice = useVoiceState();
   const scene = useRef<HTMLDivElement>(null);
   const [{ light, still }, setLight] = useState<{ light: Light; still: boolean }>(() => ({ light: crossed || byKeyboard() ? "loud" : "first", still: byKeyboard() }));
   const [played, setPlayed] = useState(false);
+  const [more] = useState(kept.length > 0); // known at once only on the way back from a worksheet. Later it would make the page jump
   const turn = (light: Light) => setLight({ light, still: byKeyboard() });
 
   // The lamp waits for both pictures, so it never crosses an empty table.
@@ -47,6 +48,7 @@ export function Lamp({ children }: { children?: ReactNode }) {
       reading={reading}
       tried={tried}
       silent={voice === "none" && (played || at >= 0)}
+      more={more}
       scene={scene}
       onOpen={choose}
       onSample={openSample}

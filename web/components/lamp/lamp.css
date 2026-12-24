@@ -11,27 +11,35 @@
   --destructive: #ff9c8a;
   --border: #4a4940;
   --press: #d9d8d0;
+  font-size: clamp(100%, 0.7vw + 0.37rem, 150%); /* the table grows with the window, so everything on it does too */
 }
 
 .lamp {
   --loud: 0;
   --clock: 1250ms cubic-bezier(0.45, 0.1, 0.3, 1);
-  --side: clamp(1rem, 4.45vw, 7.2rem);
+  --side: max(clamp(1rem, 4.45vw, 7.2rem), env(safe-area-inset-left), env(safe-area-inset-right));
+  --tall: 100svh;
   /* The pictures for a phone. The wide ones are further down. */
-  --shape: 1.3356;
+  --shape: 1.1017;
+  --least: 100cqw;
+  --rest-x: 31cqw;
+  --rest-y: 43cqh;
   --x: var(--tall-blank-x);
   --y: var(--tall-blank-y);
   --from-x: var(--tall-from-x);
   --from-y: var(--tall-from-y);
   --to-x: var(--tall-to-x);
   --to-y: var(--tall-to-y);
-  --pool: 86cqw 56cqw;
-  --spot: 40cqw 26cqw;
+  --pool: 94cqw 62cqw;
+  --spot: 35cqw 23cqw;
   position: relative;
-  min-height: 100svh;
+  background: var(--background); /* its own, so the room is still dark while the light goes on */
 }
 .lamp[data-light="loud"] {
   --loud: 1;
+}
+.lamp[data-more]:has(.lamp-more > section) {
+  --tall: calc(100svh - 5.5rem);
 }
 @media (prefers-reduced-motion: reduce) {
   .lamp[data-light="first"] {
@@ -59,6 +67,8 @@
 .lamp-view {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(clamp(9rem, 30svh, 12.5rem), 1fr) auto; /* the table takes what is left of the window */
+  min-height: var(--tall);
   container-type: inline-size;
 }
 .lamp-say {
@@ -105,7 +115,8 @@
 }
 .lamp-do > button {
   max-width: 100%;
-  padding-inline: 0.75rem;
+  padding-inline: min(0.75rem, 2.5vw);
+  font-size: clamp(0.9375rem, 4.2vw, 1rem); /* both fit beside each other from 360 pixels on */
   text-shadow: none;
 }
 .lamp-do > button + button {
@@ -125,12 +136,11 @@
   scale: none; /* a key press moves nothing */
 }
 
-/* The table. The picture fills the scene and is cut where it is calm, and all that lies in it counts in shares of the picture. */
+/* The table. The picture fills the scene, and all that lies in it counts in shares of the picture. */
 .lamp-scene {
   position: relative;
   container-type: size;
   overflow: clip;
-  height: clamp(15.5rem, 65vw, 28rem);
   margin-top: -0.75rem;
   background: #1d1914;
 }
@@ -138,16 +148,18 @@
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: 4.5rem;
+  height: min(4.5rem, 20cqh);
   background: linear-gradient(var(--background), transparent);
 }
+/* A window of another shape cuts something off. The blank keeps its place then, and no edge of the picture comes into view. */
 .lamp-table {
-  --wide: max(100cqw, 100cqh * var(--shape));
+  --wide: max(var(--least), 100cqh * var(--shape));
+  --high: calc(var(--wide) / var(--shape));
   position: absolute;
-  left: calc((100cqw - var(--wide)) * 0.35);
-  top: calc((100cqh - var(--wide) / var(--shape)) * 0.62);
+  left: clamp(100cqw - var(--wide), var(--rest-x) - var(--x) * var(--wide), 0px);
+  top: clamp(100cqh - var(--high), var(--rest-y) - var(--y) * var(--high), 0px);
   width: var(--wide);
-  aspect-ratio: var(--shape);
+  height: var(--high);
   container-type: size;
 }
 .lamp-table img {
@@ -189,8 +201,8 @@
   position: absolute;
   left: -104cqw;
   top: -102cqh;
-  width: 190cqw;
-  height: 220cqh;
+  width: 208cqw;
+  height: 240cqh;
   background: radial-gradient(var(--pool) at 104cqw 102cqh, #0b0b0900, #0b0b0905 19%, #0b0b090c 38%, #0b0b0912 44%, #0b0b092b 50%, #0b0b0950 56%, #0b0b097a 62%, #0b0b09a1 69%, #0b0b09c1 75%, #0b0b09d4 81%, #0b0b09d6 88%);
   will-change: translate;
 }
@@ -223,7 +235,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0.625rem 0.875rem;
-  padding: 0.875rem var(--side);
+  padding: 0.875rem var(--side) max(0.875rem, env(safe-area-inset-bottom));
   background: var(--band);
   color: var(--band-foreground);
 }
@@ -248,6 +260,8 @@
   font-size: clamp(1rem, 5.9vw, 1.75rem);
   font-weight: 500;
   line-height: 1.5;
+}
+.lamp-words > p {
   white-space: nowrap;
 }
 .lamp-words > [aria-hidden] {
@@ -272,7 +286,7 @@
   border-bottom: max(2px, 0.06em) solid;
   vertical-align: -0.18em;
 }
-.lamp-silent {
+.lamp-words > .lamp-silent {
   font-size: 1rem;
   font-weight: 400;
   line-height: 1.35;
@@ -309,22 +323,22 @@
   }
 }
 
-.lamp-more {
-  padding-block: 0.75rem 1.75rem;
-}
-.lamp-more > a {
+.lamp-band > a {
   display: inline-flex;
+  grid-column: 1 / -1;
+  justify-self: center;
   align-items: center;
   min-height: 2.75rem;
-  color: var(--muted-foreground);
+  color: var(--band-muted);
   text-decoration: underline;
   text-underline-offset: 0.25em;
 }
-.lamp-more > a:hover {
-  color: var(--foreground);
+.lamp-band > a:hover {
+  color: var(--band-foreground);
 }
-.lamp-more > section + a {
-  margin-top: 1.5rem;
+
+.lamp-more:not(:empty) {
+  padding-bottom: 3rem;
 }
 
 .lamp[data-still] :is(.lamp-scene, .lamp-band) * {
@@ -335,6 +349,10 @@
 @media (min-width: 56.25em) and (min-aspect-ratio: 5/4) {
   .lamp {
     --shape: 2.093;
+    /* A low window moves the paper away from the words, and a high one brings more of the graph into view. */
+    --least: 108cqw;
+    --rest-x: max(30rem, clamp(46cqw, 62cqw - 29cqh, 52cqw));
+    --rest-y: 72cqh;
     --x: var(--wide-blank-x);
     --y: var(--wide-blank-y);
     --from-x: var(--wide-from-x);
@@ -346,7 +364,7 @@
   }
   .lamp-view {
     grid-template-rows: 1fr auto;
-    min-height: max(35rem, min(100svh, max(50rem, 100svh - 6.25rem)));
+    min-height: max(35rem, var(--tall));
   }
   .lamp-say {
     grid-area: 1 / 1;
@@ -354,7 +372,7 @@
     padding-bottom: 1.5rem;
   }
   .lamp h1 {
-    font-size: clamp(3rem, 4.45vw, 6rem);
+    font-size: clamp(2.5rem, 4.45vw, 7rem);
   }
   .lamp-line {
     max-width: 27em;
@@ -366,20 +384,19 @@
     margin-top: 2rem;
   }
   .lamp-do > button {
-    min-height: 3.25rem;
-    padding-inline: 1.5rem;
-    font-size: 1.125rem;
+    min-height: clamp(2.75rem, 3.6vw, 3.25rem);
+    padding-inline: clamp(0.875rem, 1.7vw, 1.5rem);
+    font-size: clamp(1rem, 1.25vw, 1.125rem);
   }
   .lamp-scene {
     grid-area: 1 / 1;
-    height: auto;
     margin: 0;
   }
   .lamp-scene::after {
     content: none;
   }
   .lamp-band {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     gap: 1.5rem;
     min-height: 7rem;
     padding-block: 0;
@@ -390,17 +407,44 @@
   }
   .lamp-words {
     position: relative;
-    font-size: clamp(2rem, 2.92vw, 3.25rem);
+    font-size: clamp(1.5rem, 2.92vw, 3.25rem);
   }
-  .lamp-silent {
+  .lamp-words > .lamp-silent {
     position: absolute;
     top: 86%;
     white-space: nowrap;
   }
-  .lamp-switch {
+  .lamp-switch,
+  .lamp-band > a {
     grid-column: auto;
   }
-  .lamp-more {
-    padding-top: 1.5rem;
+  .lamp-band > a {
+    margin-left: 0.5rem;
+  }
+}
+
+/* Opening a worksheet: the circle of light grows from the blank until the whole room is bright. After a key press nothing moves. */
+::view-transition-old(root) {
+  display: none;
+}
+::view-transition-old(.lamp-off) {
+  animation: none;
+}
+::view-transition-new(.light-on) {
+  --lamp: 31vw 55vh;
+  background: var(--background);
+  animation: light-on 600ms cubic-bezier(0.5, 0, 0.3, 1);
+}
+@media (min-width: 56.25em) and (min-aspect-ratio: 5/4) {
+  ::view-transition-new(.light-on) {
+    --lamp: 47vw 63vh;
+  }
+}
+@keyframes light-on {
+  from {
+    clip-path: circle(0 at var(--lamp));
+  }
+  to {
+    clip-path: circle(120vmax at var(--lamp));
   }
 }
