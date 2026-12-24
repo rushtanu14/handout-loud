@@ -13,29 +13,41 @@ export interface Rect {
 export interface Strip {
   /**
    * `over`: nothing is said for what stands there, and it is covered. `beside`: nothing stands there, so the strip is next to
-   * the words. `foot`: something is said that does not help, so the words stay and stand on domes. `picture`: covered whole.
+   * the words. `foot`: something is said that does not help, so the words stay and stand on domes. `whole`: a picture or
+   * words of which nothing useful is heard, covered until their form is open.
    * `box`: nothing is missing any more, and the student types there.
    */
-  look: "over" | "beside" | "foot" | "picture" | "box";
+  look: "over" | "beside" | "foot" | "whole" | "box";
   rects: Rect[];
 }
 
 const STRIP = 18;
 const SHORT = 36; // a strip that stands beside the words, not on them
+const LEAST = 14; // a minus is only 5 wide, which nobody can hit
 const ROOM = 3; // a box is a little higher than the strip it takes the place of
 
-/** One rectangle for each row of words. The browser gives one for each piece of them. */
+/** What the browser drew for a node, piece by piece. An equation or a picture is one piece. */
+function piecesOf(node: Node): DOMRect[] {
+  if (node instanceof Element && /^(?:math|img|svg)$/.test(node.localName)) return [node.getBoundingClientRect()];
+  if (node.hasChildNodes()) return [...node.childNodes].flatMap(piecesOf);
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  return [...range.getClientRects()];
+}
+
+/** One rectangle for each row of words. A range gives some of its pieces twice, so each one goes to the row it lies in. */
 function rowsOf(what: Range | Element): DOMRect[] {
-  const range = what instanceof Range ? what : document.createRange();
-  if (what instanceof Element) range.selectNodeContents(what);
   const rows: DOMRect[] = [];
-  for (const { left, top, right, bottom, width, height } of range.getClientRects()) {
-    const last = rows.at(-1);
+  for (const piece of what instanceof Range ? what.getClientRects() : piecesOf(what)) {
+    const { left, top, right, bottom, width, height } = piece;
     if (!width) continue;
-    if (last && left < last.right + height && right > last.left - height && Math.min(bottom, last.bottom) - Math.max(top, last.top) > Math.min(height, last.height) / 2) {
-      const [x, y] = [Math.min(left, last.left), Math.min(top, last.top)];
-      rows[rows.length - 1] = new DOMRect(x, y, Math.max(right, last.right) - x, Math.max(bottom, last.bottom) - y);
-    } else rows.push(new DOMRect(left, top, width, height));
+    const at = rows.findIndex((row) => left < row.right + height && right > row.left - height && Math.min(bottom, row.bottom) - Math.max(top, row.top) > Math.min(height, row.height) / 2);
+    if (at < 0) {
+      rows.push(piece);
+      continue;
+    }
+    const [x, y] = [Math.min(left, rows[at].left), Math.min(top, rows[at].top)];
+    rows[at] = new DOMRect(x, y, Math.max(right, rows[at].right) - x, Math.max(bottom, rows[at].bottom) - y);
   }
   return rows;
 }
@@ -83,14 +95,15 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
   function stripFor({ path, problem, part, nth, letters, said }: Spot, given: boolean): Strip {
     const beside = (rect: Rect): Strip => ({ look: given ? "box" : "beside", rects: [rect] });
     const over = (rows: DOMRect[]): Strip => {
-      if (!given) return { look: said ? "foot" : "over", rects: rows.map(({ left, top, bottom, width, height }) => (said ? at(left, top, width, height + 5) : at(left, bottom - STRIP - 2, width, STRIP + 2))) };
+      if (!given && said) return { look: "foot", rects: rows.map(({ left, top, width, height }) => at(left, top, width, height + 5)) };
+      if (!given) return { look: "over", rects: rows.map(({ left, bottom, width }) => at(left - Math.max(LEAST - width, 0) / 2, bottom - STRIP - 2, Math.max(width, LEAST), STRIP + 2)) };
       const [left, top, right, bottom] = [Math.min(...rows.map((row) => row.left)), Math.min(...rows.map((row) => row.bottom)), Math.max(...rows.map((row) => row.right)), Math.max(...rows.map((row) => row.bottom))];
       return { look: "box", rects: [at(left, top - STRIP - ROOM, right - left, bottom - top + STRIP + 2 * ROOM)] };
     };
     if (!path.length) {
       const words = problem!.found!.replace(/\s/g, "");
       const rows = outside.filter((element) => words.includes(element.textContent.replace(/\s/g, ""))).flatMap(rowsOf);
-      return rows.length ? over(rows) : beside(at(zero.left - SHORT / 2, zero.top + STRIP, SHORT, STRIP));
+      return rows.length ? { look: "whole", rects: rows.map(({ left, top, width, height }) => at(left, top, width, height)) } : beside(at(zero.left - SHORT / 2, zero.top + STRIP, SHORT, STRIP));
     }
     const cell = cells.get(path.join())?.getBoundingClientRect();
     if (cell) return { look: given ? "box" : "foot", rects: [at(cell.left + ROOM, cell.top + ROOM, cell.width - 2 * ROOM, cell.height - 2 * ROOM)] };
@@ -101,7 +114,7 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
       const thing = line.things.get(part)!;
       const blank = nth !== undefined && [...thing.querySelectorAll("mtext")].filter(({ textContent }) => /^_+$/.test(textContent))[nth];
       const { left, top, width, height } = (blank || thing).getBoundingClientRect();
-      return thing.localName === "math" ? over([new DOMRect(left, top, width, height)]) : { look: "picture", rects: [at(left, top, width, height)] };
+      return thing.localName === "math" ? over([new DOMRect(left, top, width, height)]) : { look: "whole", rects: [at(left, top, width, height)] };
     }
     if (problem) return beside(margin(path.join(), line.elements[0]));
     // Room for an answer, which comes after the last word.

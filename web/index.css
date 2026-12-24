@@ -227,13 +227,13 @@
     --foot: 9px;
     mix-blend-mode: multiply; /* so the feet of the letters stay readable */
   }
-  .strip.picture {
+  .strip.whole {
     display: grid;
     align-items: center;
     justify-content: center;
     container-type: size;
   }
-  .strip.picture .word {
+  .strip.whole .word {
     display: grid;
     align-content: center;
     height: calc(200% / var(--rows)); /* two whole rows, so no dome is cut */
@@ -244,19 +244,20 @@
     font-weight: 600;
   }
   @container (max-width: 8rem) {
-    .strip.picture .word {
+    .strip.whole .word {
       display: none;
     }
   }
-  /* While its form is open the slab is lifted, because the teacher has to see the picture to describe it. */
-  .strip.picture[aria-expanded="true"] {
+  /* While its form is open it is lifted, because the teacher has to see the picture to describe it. */
+  .strip.whole[aria-expanded="true"],
+  [aria-expanded="true"] > .strip.whole {
     background: none;
     box-shadow: 0 0 0 4px #fdc90a;
   }
-  .strip.picture[aria-expanded="true"] .word {
+  .strip.whole[aria-expanded="true"] .word {
     display: none;
   }
-  .strip[aria-expanded="true"]:not(.picture) {
+  .strip[aria-expanded="true"]:not(.whole) {
     outline: 2px solid var(--ink);
     outline-offset: 1px;
   }

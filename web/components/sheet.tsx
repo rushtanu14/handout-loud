@@ -91,7 +91,7 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
         className={cn("strip domes", look, motion === "rise" && "rise")}
         style={{ ...style, "--rows": rowsIn(look, rects[0]), "--wait": `${500 + Math.min(40 * nth++, 1500)}ms` } as CSSProperties}
       >
-        {look === "picture" && <span className="word">{/^[^,]*/.exec(spot.said.trim())}</span>}
+        {look === "whole" && spot.said && <span className="word">{/^[^,]*/.exec(spot.said.trim())}</span>}
         {more.map((style, i) => (
           <span key={i} className={cn("strip domes", look)} style={style} />
         ))}
@@ -100,7 +100,7 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
   };
 
   return (
-    <div className="relative isolate w-[760px] bg-paper shadow-paper [overflow-anchor:none]" style={{ height: shown?.high ?? "60vh" }} onClick={pressed}>
+    <div className={cn("relative isolate w-[760px] [overflow-anchor:none]", !shown && "bg-paper shadow-paper")} style={{ height: shown?.high ?? "60vh" }} onClick={pressed}>
       <div ref={host} aria-hidden inert />
       {outside.map((spot) => (
         <span key={spot.key}>{strip(spot)}</span>
@@ -127,8 +127,8 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
 }
 
 const boxStyle = ({ left, top, width, height }: Rect, from: Pick<Rect, "left" | "top"> = { left: 0, top: 0 }): CSSProperties => ({ left: left - from.left, top: top - from.top, width, height });
-/** A picture gets as many rows of domes as it is high. */
-const rowsIn = (look: Strip["look"], { height }: Rect) => (look === "picture" ? 2 * Math.max(1, Math.round(height / 55)) : 2);
+/** What is covered whole gets as many rows of domes as fit. */
+const rowsIn = (look: Strip["look"], { height }: Rect) => (look === "whole" ? 2 * Math.max(1, Math.round(height / 55)) : 2);
 
 /** Takes a page away, with the pictures that were made for it. */
 function discard(page: Element) {
