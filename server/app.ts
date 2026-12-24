@@ -8,11 +8,13 @@ import { POLICY } from "./policy.ts";
 
 /** Serves the built page and nothing else. No worksheet ever reaches this server. */
 export function createApp(dist: string, publicUrl = "") {
-  // Sites that show link previews need the picture's full address.
-  const html = readFileSync(join(dist, "index.html"), "utf8").replaceAll('"/social.png"', `"${publicUrl}/social.png"`);
-  const page = (status: 200 | 404) => (c: Context) => {
-    c.header("Cache-Control", "no-cache");
-    return c.html(html, status);
+  const page = (file: string, status: 200 | 404 = 200) => {
+    // Sites that show link previews need the picture's full address.
+    const html = readFileSync(join(dist, file), "utf8").replaceAll('"/social.png"', `"${publicUrl}/social.png"`);
+    return (c: Context) => {
+      c.header("Cache-Control", "no-cache");
+      return c.html(html, status);
+    };
   };
 
   const app = new Hono();
@@ -32,12 +34,15 @@ export function createApp(dist: string, publicUrl = "") {
   });
 
   app.get("/health", (c) => c.json({ ok: true }));
-  for (const path of ["/", "/worksheet"]) app.get(path, page(200));
+  // Two pages come with their words in them. The others are filled in by the script.
+  app.get("/", page("index.html"));
+  app.get("/about", page("about.html"));
+  app.get("/worksheet", page("app.html"));
   app.use("/assets/*", async (c, next) => {
     await next();
     if (c.res.ok) c.header("Cache-Control", "public, max-age=31536000, immutable"); // these names change with their contents
   });
   app.use(serveStatic({ root: dist, onFound: (_, c) => c.header("Cache-Control", "no-cache") }));
-  app.notFound(page(404));
+  app.notFound(page("app.html", 404));
   return app;
 }

@@ -113,10 +113,13 @@ for (const [name, { size, camera }] of Object.entries(VIEWS)) {
       { size, camera, how, mats: light === "loud" ? mats : [], deep: high * unit, wide: WIDE },
     );
     const png = join(work, `${name}-${light}.png`);
-    const avif = join(out, `${name}-${light}.avif`);
     writeFileSync(png, Buffer.from(picture, "base64"));
-    execFileSync("sips", ["-s", "format", "avif", "-s", "formatOptions", "68", png, "--out", avif], { stdio: "ignore" });
-    console.log(`${avif}: ${Math.round(statSync(avif).size / 1024)} KB`);
+    // Laptops with a simple screen get half the width, which is ready a good deal sooner on a slow connection.
+    for (const width of name === "wide" ? [size[0], size[0] / 2] : [size[0]]) {
+      const avif = join(out, `${name}-${light}-${width}.avif`);
+      execFileSync("sips", ["-s", "format", "avif", "-s", "formatOptions", width > 2000 ? "55" : "68", "--resampleWidth", String(width), png, "--out", avif], { stdio: "ignore" });
+      console.log(`${avif}: ${Math.round(statSync(avif).size / 1024)} KB`);
+    }
   }
 }
 await browser.close();
