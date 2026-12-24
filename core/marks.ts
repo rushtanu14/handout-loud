@@ -95,7 +95,7 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
         const over = since.filter((line) => line.sort !== own);
         if (over.length) lead = over.map(({ words }) => words);
         [since, sort] = [[], own];
-        begin(parseInt(number), clip(withoutNumber(written(b.parts)), 12));
+        begin(parseInt(number), clip(withoutNumber(written(b.parts)).replace(/(?<=[.?!:])(?: blank)+$/, ''), 12));
       } else if (!own && !line.boxes.length && (b.kind === 'heading' || ((sectionTitle(b) || b.title || !line.above) && !/[.?!:]["”’)\]]*$/.test(text)))) {
         [title, lead, since, sort] = [line.words, [], [], undefined];
         begin();
