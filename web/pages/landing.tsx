@@ -91,7 +91,7 @@ function Hero() {
           {labelled ? "Take the labels off" : "Label the blanks"}
         </Button>
         <p className="basis-full text-lg md:basis-auto" aria-live="polite">
-          {labelled ? "Now each blank is an answer box with a name." : "The domes mark what the student would miss."}
+          {labelled ? "Now each blank is an answer box with a name." : "Yellow domes, like the ones on a train platform, mark what the student would miss."}
           {!labelled && <span className="sr-only"> They are read here as "silent".</span>}
           {voice === "none" && (heard || reading) && " This browser has no English voice of its own, so the words show without sound."}
         </p>
@@ -148,7 +148,7 @@ function Examples() {
 const LIMITS = [
   ["It is a close preview, not a screen reader.", "The words come close to NVDA at its default settings. It has not been checked against a real screen reader yet, and nobody blind has tried it yet."],
   ["It does not write for you.", "You type each description and each equation, because you know what the question needs. Math typed as plain text is offered as an equation, and you check it."],
-  ["It flags some directions that only work by eye, not all of them.", "Read each line once with your eyes off the page."],
+  ["It flags many directions that need sight or a pen, not all of them.", "Read each line once with your eyes off the page."],
   ["It opens Word files ending in .docx, in English.", "It does not read PDFs, scans or photos, and it does not read chemistry, charts or SmartArt."],
   ["It does not change your Word file.", "You get a separate web page for the student. Your original stays as it was."],
 ];
@@ -170,8 +170,9 @@ function Limits() {
 }
 
 const NEIGHBOURS = [
+  ["Word's own checker", "https://support.microsoft.com/en-us/office/rules-for-the-accessibility-checker-651e08f2-0fc3-4e10-aaca-74b4a67101c1", "Start there. It is already in Word, and it finds pictures with no description and tables with no header row. Its list of rules does not mention silent blanks or math typed as text, and you do not hear the page."],
   ["SunoPaper", "https://debi910.github.io/sunopaper/check.html", "Better for exams. It turns a question paper into a practice exam that can read itself aloud."],
-  ["A11yra", "https://github.com/hxrshx247-creator/A11yra", "Better when you need the Word file back. It repairs the .docx and lets you approve each change."],
+  ["A11yra", "https://github.com/hxrshx247-creator/A11yra", "Better for handouts that are only read. It checks headings, pictures, tables and links, gives back the repaired Word file, and makes a page with settings for low vision and dyslexia."],
   ["ReadableSTEM", "https://readablestem.com", "Better for PDFs and scans full of equations. It turns them into accessible pages."],
   ["Slide X-ray", "https://github.com/NL-Hackerton/slide-xray", "Better for PowerPoint. It plays each slide, helps you fix it and saves a new .pptx."],
   ["Earshot", "https://earshot-ruddy.vercel.app/", "Better for PDF worksheets as they are. It draws the reading path and counts the key presses to each question."],

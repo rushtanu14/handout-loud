@@ -130,6 +130,7 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
   }, [sheet, name, boxes]);
   const count = spots.flat().length;
   const gaps = lines.flat().filter((piece) => piece.kind === "gap");
+  const own = gaps.filter(({ silent }) => silent).length; // blanks and open questions, which the student page takes care of
   // What the student page does by itself, so nothing is asked about it.
   const names = original.blocks.some(({ problems }) => problems.some(({ code }) => code === "blank"));
   const adds = [...textBlocks(worksheet.blocks)].some(({ block }) => block.answer);
@@ -374,7 +375,8 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
                 {after && "still "}miss.<span className="sr-only"> They are read here as "silent" or "needs fixing".</span>
               </>
             )}
-            {!after && (names || adds) && ` The student page ${[names && "names each blank", adds && "adds a box for each open question it finds"].filter(Boolean).join(" and ")}.`}
+            {!after && own > 0 && ` The student page takes care of ${own === 1 ? "one" : own} by itself: it ${[names && "names each blank", adds && "adds a box for each open question it finds"].filter(Boolean).join(" and ")}.`}
+            {!after && own > 0 && count > 0 && ` That leaves ${count} for you.`}
             {!count && !steps.length && !file.length && ` Nothing ${names || adds ? "else" : "in it"} needs fixing.`}
           </p>
           {(voice === "none" || unkept) && (

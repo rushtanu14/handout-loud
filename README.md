@@ -67,10 +67,16 @@ The student page keeps typed answers in the student's browser only until they ar
 Close, and not the same. No real screen reader has been run against it, and nobody blind has tried it yet.
 
 - The rules for text follow NVDA's published defaults.
-- For equations, the words were compared with the test phrases of MathCAT, which NVDA uses for math. 67 of 101 matched exactly. On average, 91% of the words were the same.
-- Out of 59 equations from another project's tests, 55 were read from Word's format correctly. The other 4 were flagged as unsure, not guessed.
+- For equations, the words were compared with the test phrases of MathCAT, which NVDA uses for math. 68 of 101 matched exactly. On average, 91% of the words were the same.
+- Out of 59 equations from the tests of texmath, 55 were read from Word's format correctly. The other 4 were flagged as unsure, not guessed.
 
-Both comparisons were made once, in December 2026, with test files that belong to those projects and are not in here.
+Both numbers are from December 2026. The test files belong to those projects and are not in here. To count again, get them and run the script:
+
+```sh
+git clone https://github.com/NSoiffer/MathCAT ../MathCAT
+git clone https://github.com/jgm/texmath ../texmath
+node core/compare.ts ../MathCAT ../texmath
+```
 
 Other screen readers, settings and voices will say some things differently. Before a page matters, listen to it with the screen reader the student uses.
 
@@ -79,7 +85,7 @@ Other screen readers, settings and voices will say some things differently. Befo
 - It does not read PDFs, scans, photos, chemistry, charts, SmartArt or languages other than English.
 - It does not describe pictures for you. It asks, and you type. Where math is typed as plain text it suggests an equation, and you check it.
 - It finds the questions by rules of thumb and misses some. In the After view you can give a line an answer box yourself.
-- It flags some directions that only work by eye, such as "the red line", "the graph on the right" or "the underlined word". It misses others.
+- It flags many directions that only work by eye, such as "the red line", "the graph on the right" or "the underlined word", and ones that need a pen, such as "circle the verb". It misses others.
 - It does not change your Word file or save one.
 - It is tested in Chrome on a Mac. One walk from the sample to a saved student page was also done in Safari's engine. It has not been tested in Firefox, on a real phone, or with files from Google Docs.
 
@@ -109,10 +115,11 @@ npm run film
 
 ## Credits
 
-These projects each do part of this, and may suit you better:
+These each do part of this, and may suit you better:
 
+- [Word's own accessibility checker](https://support.microsoft.com/en-us/office/rules-for-the-accessibility-checker-651e08f2-0fc3-4e10-aaca-74b4a67101c1) first of all. It is already in Word and finds pictures with no description and tables with no header row. Its list of rules does not mention silent blanks or math typed as text.
 - [SunoPaper](https://debi910.github.io/sunopaper/check.html) for exam papers
-- [A11yra](https://github.com/hxrshx247-creator/A11yra) for repairing the Word file itself
+- [A11yra](https://github.com/hxrshx247-creator/A11yra) for handouts that are only read: it checks six things, previews the reading order, and gives back the repaired Word file and a reading page
 - [ReadableSTEM](https://readablestem.com) for PDFs and scans full of equations
 - [Slide X-ray](https://github.com/NL-Hackerton/slide-xray) for PowerPoint
 - [Earshot](https://earshot-ruddy.vercel.app/) for PDF worksheets
@@ -121,4 +128,4 @@ Built with [speech-rule-engine](https://github.com/zorkow/speech-rule-engine) an
 
 **AI use.** The code, the texts, the film and its music were made with Claude Code. The app itself uses no language model.
 
-[MIT licence](LICENSE).
+[MIT license](LICENSE).

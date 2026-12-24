@@ -20,8 +20,8 @@ student can complete.
 - The page as it looks on one side, the words that are heard on the other, with a play button for each line, one for all
   of it, and a switch between before and after. Only voices that are on the device.
 - Checks that give a reason and a fix in place: silent blanks, pictures with no description, math typed as text, pictures
-  that are really equations, bold text posing as a heading, directions that rely on colour, position or how words look, tables
-  without a row that names the columns.
+  that are really equations, bold text posing as a heading, directions that rely on color, position, how words look or a
+  pen, tables without a row that names the columns.
 - Word's own equations are read from the file. Anything unsure is shown, never hidden. The teacher types every
   replacement. The app suggests an equation for typed math, and never makes up a description.
 - One file for the student: real headings, math a screen reader can say, a named box for every answer, and a button that
@@ -44,7 +44,7 @@ student can complete.
 - That it helps blind students. Nobody blind has tried it yet. That is the first thing to do next.
 - That it finds every direction that only works by eye. It finds some.
 - That it works with Google Docs files. Nobody has tested one.
-- That it is the first of its kind. The README links five others.
+- That it is the first of its kind. The README links six others.
 
 ## How it looks
 
@@ -53,8 +53,8 @@ Handout Loud uses the same mark for the same reason. Wherever the worksheet goes
 domes. When the spot is fixed, the strip becomes words or a named answer box. That strip is the one thing to remember, so
 everything around it stays plain.
 
-- **Colours:** concrete grey behind, paper for how it looks, ink for text, and one tactile yellow that always means
-  "something is here" or "press this". Yellow is never text on a light surface. Nothing is said by colour alone. The values are in
+- **Colors:** concrete gray behind, paper for how it looks, ink for text, and one tactile yellow that always means
+  "something is here" or "press this". Yellow is never text on a light surface. Nothing is said by color alone. The values are in
   `web/index.css`, for light and dark.
 - **Type:** Atkinson Hyperlegible Next, drawn by the Braille Institute for readers with low vision. The spoken words are
   the largest thing on the page.
@@ -83,6 +83,7 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   page.ts       toPage(worksheet, fileName) -> one html file for the student
   student.ts    the script and the styles of that file
   sample.ts     builds the sample worksheet as a real .docx
+  compare.ts    counts how many equations match what MathCAT says and texmath reads
 web/      React, Tailwind, shadcn/ui on Base UI, Motion, Phosphor icons
 server/   a small Hono server: the built page, strict headers, /health. It stores nothing. The rules in policy.ts are also
           written into the page when it is built.
