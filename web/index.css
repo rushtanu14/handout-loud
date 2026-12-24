@@ -228,19 +228,17 @@
     mix-blend-mode: multiply; /* so the feet of the letters stay readable */
   }
   .strip.whole {
-    display: grid;
-    align-items: center;
-    justify-content: center;
     container-type: size;
   }
   .strip.whole .word {
+    position: absolute;
+    inset: calc(50% - 100% / var(--rows)) 0; /* two whole rows, so no dome is cut */
     display: grid;
-    align-content: center;
-    height: calc(200% / var(--rows)); /* two whole rows, so no dome is cut */
-    padding: 0 0.6em 0.15em;
+    place-content: center;
+    padding-bottom: 0.15em;
     background: #fdc90a;
     color: var(--ink);
-    font-size: min(1.75rem, 40cqh);
+    font-size: min(1.75rem, 150cqh / var(--rows));
     font-weight: 600;
   }
   @container (max-width: 8rem) {

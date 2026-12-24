@@ -35,7 +35,7 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
       host.current!.append(page);
       page.getBoundingClientRect(); // from here on the browser knows which typefaces the page needs
       await Promise.allSettled([document.fonts.ready, ...Array.from(page.shadowRoot!.querySelectorAll("img"), (picture) => picture.decode())]);
-      if (!newest) return discard(page);
+      if (!newest) return page.remove();
 
       const { stripFor, stopAt } = measure(drawing, host.current!);
       const places = new Map(stops.map((stop) => [stop, stopAt(stop)]));
@@ -43,7 +43,7 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
       for (const { spot, box } of stops.flatMap(({ pieces }) => pieces)) if (spot && box) strips.set(spot, stripFor(spot, true));
       const left = new Set(spots.map(({ key }) => key));
       inPlace(current.id, () => {
-        for (const old of [...host.current!.children]) if (old !== page) discard(old);
+        host.current!.replaceChildren(page);
         page.style.visibility = "visible";
         setShown((last) => ({
           high: page.getBoundingClientRect().height,
@@ -58,10 +58,6 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
     redraw().catch(() => newest && onFail());
     return () => void (newest = false);
   }, [stops]);
-  useEffect(() => {
-    const paper = host.current!;
-    return () => [...paper.children].forEach(discard);
-  }, []);
 
   /** The strip closest to a finger counts, also when the finger is a little beside it. */
   function pressed(event: MouseEvent) {
@@ -149,11 +145,5 @@ function Domes({ spot, strip: { look, rects }, from, open, motion }: DomesProps)
 }
 
 const rectStyle = ({ left, top, width, height }: Rect, from: Pick<Rect, "left" | "top"> = { left: 0, top: 0 }): CSSProperties => ({ left: left - from.left, top: top - from.top, width, height });
-/** What is covered whole gets as many rows of domes as fit. */
-const stripStyle = (look: Strip["look"], rect: Rect, from?: Rect) => ({ ...rectStyle(rect, from), "--rows": look === "whole" ? 2 * Math.max(1, Math.round(rect.height / 55)) : 2 }) as CSSProperties;
-
-/** Takes a page away, with the pictures that were made for it. */
-function discard(page: Element) {
-  for (const { src } of page.shadowRoot!.querySelectorAll("img")) if (src.startsWith("blob:")) URL.revokeObjectURL(src);
-  page.remove();
-}
+/** What is covered whole gets as many rows of domes as fit, and two of them hold the word. */
+const stripStyle = (look: Strip["look"], rect: Rect, from?: Rect) => ({ ...rectStyle(rect, from), "--rows": look === "whole" ? 2 * Math.max(2, Math.round(rect.height / 55)) : 2 }) as CSSProperties;
