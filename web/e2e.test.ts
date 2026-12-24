@@ -114,6 +114,15 @@ async function describePicture(page: Page, text: string) {
   await button(page, "Use this description").click();
 }
 
+/** Reloads once the last change is kept. That takes the browser a few milliseconds, and only a test is faster. */
+async function reload(page: Page) {
+  await page.evaluate(() => new Promise<void>((kept) => {
+    const request = indexedDB.open("handout-loud");
+    request.onsuccess = () => (request.result.transaction("desk").objectStore("desk").get("steps").onsuccess = () => kept()); // it waits for the ones before it
+  }));
+  await page.reload();
+}
+
 async function openStudentPage(page: Page, press = () => button(page, "See it as the student").click()) {
   const [student] = await Promise.all([page.context().waitForEvent("page"), press()]);
   await student.waitForLoadState();
@@ -221,7 +230,7 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
       await keyboard.press("Enter");
       await hasFocus(button(page, "Finish"));
 
-      await page.reload();
+      await reload(page);
       await ready.waitFor();
       await page.goto(base); // as if the teacher came back tomorrow
       await tabTo(page.getByRole("link", { name: "Go back to Sample worksheet.docx" }));
@@ -340,14 +349,15 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
       await second.getByRole("heading", { name: "History.docx" }).waitFor();
       await button(second, "1 spot to fix").waitFor();
       await describePicture(second, "A map of Europe.");
-      await second.reload();
+      await reload(second);
       await second.getByRole("heading", { name: "The student page is ready" }).waitFor();
       await first.reload();
       await first.getByRole("alert").filter({ hasText: "The worksheet that was open here was not kept" }).waitFor();
 
       // Forgotten in one tab is forgotten, also when another tab has the same worksheet open since.
       await first.getByRole("link", { name: "Go back to History.docx" }).click();
-      await first.reload();
+      await first.getByRole("heading", { name: "History.docx" }).waitFor();
+      await reload(first);
       await first.getByRole("heading", { name: "The student page is ready" }).waitFor();
       await button(second, "Forget this worksheet").click();
       await button(second, "Yes, forget it").click();
@@ -377,7 +387,7 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
       await button(page, "2 spots to fix").waitFor();
       await openFile(page, "Lakes.docx", sheet(...file));
       await button(page, "3 spots to fix").waitFor();
-      await page.reload();
+      await reload(page);
       await button(page, "3 spots to fix").waitFor();
     }));
 
@@ -474,7 +484,7 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
       assert.equal(await student.locator("img").evaluate((picture) => picture.parentElement!.nextElementSibling!.getAttribute("aria-label")), "Answer to picture 1");
       await button(page, "This line needs no box").click();
       await hasFocus(end("Ready, except for 1 thing"));
-      await page.reload();
+      await reload(page);
       await end("Ready, except for 1 thing").waitFor();
       await button(page, "Undo the last change to line 12").click();
       await button(page, "It is only decoration").click();

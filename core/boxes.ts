@@ -1,6 +1,6 @@
 // Every answer box on the student page, and the name it is heard by. The page writes the boxes and the preview says them, so the two cannot differ.
 import { ownWords, sayMath } from './listen.ts';
-import { ANSWER, asks, columnOf, even, FORM_LINE, hasBlank, headsOf, HOUSEKEEPING, isEmptyCell, isFrame, isLine, isLines, isOption, isPair, isRoom, isSign, isSum, label, MATH_BLANK, namedBy, numberBlanks, OPEN, POINTS, questionFor, questionsIn, sectionTitle, typedLabel, withoutMatches, withoutPair } from './questions.ts';
+import { ANSWER, asks, columnOf, even, FORM_LINE, hasBlank, headsOf, HOUSEKEEPING, isEmptyCell, isFrame, isLine, isLines, isOption, isPair, isRoom, isSign, isSum, label, MATH_BLANK, namedBy, numberBlanks, OPEN, placesFirst, POINTS, questionFor, questionsIn, sectionTitle, typedLabel, withoutMatches, withoutPair } from './questions.ts';
 import { MOST_ROWS } from './student.ts';
 import { clip, flatText, ONLY_TICKS, withoutTicks } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock } from './types.ts';
@@ -31,7 +31,7 @@ const withNumber = (b: TextBlock) => `${b.list && b.list.format !== 'bullet' ? `
 function asked(text: string): string {
   const all = withoutTicks(withoutPair(text));
   const sign = typedLabel(all)?.[0] ?? '';
-  const question = withoutPair(all.slice(sign.length)).replace(/(?<=\S)\s+\(?a[.)]\s.{1,80}?\s\(?b[.)]\s.*$/i, '').replace(/(?<![.?!:])\t\(?[a-z][.)]\s.*$/i, '').replace(POINTS, '').replace(/,$/, '');
+  const question = withoutPair(all.slice(sign.length)).replace(/(?<=\S)\s+\(?(?:a[.)]\s.{1,80}?\s\(?b|1\)\s.{1,80}?\s\(?2)[.)]\s.*$/i, '').replace(/(?<![.?!:])\t\(?[a-z][.)]\s.*$/i, '').replace(POINTS, '').replace(/,$/, '');
   return clip(SAYS.test(question) ? `${sign.trim()} ${question}`.trim() : text, 12);
 }
 const short = (text: string) => clip(text, 6).replace(/(?<![.:,;])[.:,;]$/, '');
@@ -74,11 +74,12 @@ export function boxesOf(blocks: Block[]): Boxes {
 
   const follows = (label: string) => /^(?:a|\d+)$/i.test(label) || (!!cell && !!at.main && !at.letter) || label.charCodeAt(0) === at.letter.charCodeAt(0) + 1;
   /** Goes on to the question with this number or letter. */
-  function start(label: string): void {
+  function start(label: string, sub = false): void {
     const digits = /\d+(?:\.\d+)*[a-z]?$/i.exec(label)?.[0];
-    if (digits) at = { number: digits, main: digits, letter: '' };
+    if (sub) at = { ...at, number: `${at.main} part ${label}` };
+    else if (digits) at = { number: digits, main: digits, letter: '' };
     else if (follows(label)) at = { ...at, number: at.main + label, letter: label };
-    else if (/^[ivx]+$/i.test(label)) at = { ...at, number: `${at.main}${at.letter} ${label}`.trim() };
+    else if (/^[ivx]+$/.test(label)) at = { ...at, number: `${at.main}${at.letter} ${label}`.trim() };
     else at = { number: label, main: '', letter: label };
   }
   /** "3b) the slope": a part goes with the number of its question. */
@@ -157,16 +158,18 @@ export function boxesOf(blocks: Block[]): Boxes {
     const filled = [...row.keys()].filter((k) => asking.includes(row[k]) && words(row[k]) && !ANSWER.test(words(row[k])));
     const numbers = filled.filter((k) => isSign(row[k]));
     const places = row.filter((blocks, k) => isEmptyCell(t, r, k) || blocks.some(hasBlank)).length;
+    const first = placesFirst(t, r);
     return (c) => {
       const column = short(words(over(c)));
       // Where the columns have names, the first cell says what the row is about. Elsewhere the cell before this one says what goes in it.
       const says = [filled.filter((k) => !numbers.includes(k)), numbers].map((cells) => cells.filter((k) => k !== c)).find((cells) => cells.length) ?? [];
-      const beside = (column ? undefined : says.findLast((k) => k < c)) ?? says[0] ?? -1;
+      const between = numbers.includes(c - 1) && filled.includes(c + 1) && !numbers.includes(c + 1); // "1. | ____ | osmosis"
+      const beside = (column ? undefined : first || between ? says.find((k) => k > c) : says.findLast((k) => k < c)) ?? says[0] ?? -1;
       const value = short(words(row[beside]));
       const isQuestion = (text: string) => (asks(text) && /\S\s+\S+\s+\S/.test(text)) || (!column && WHOLE.test(text));
       const from = questions.get(row[c]) ?? (value ? row[beside] : column ? over(c)! : []);
       const b = from.find(({ kind }) => kind !== 'picture') ?? from[0];
-      const question = b && b.kind !== 'table' && !(column && value && isSign([b])) && (label(b) || isSum(b) || (!column && signs.get(from)) || isQuestion(flatText(b.parts).trim())) ? b : undefined;
+      const question = b && b.kind !== 'table' && !(column && value && isSign([b])) && (label(b) || isSum(b) || ((!column || !value) && signs.get(from)) || isQuestion(flatText(b.parts).trim())) ? b : undefined;
       if (question && (!value || !column || places < 2)) return `Answer to ${label(question) ? (/^\p{L}$/u.test(label(question)) ? mainOf(from) : '') : (signs.get(from) ?? '')}${asked(withNumber(question))}`;
       if (!column && FORM_LINE.test(value)) return value;
       if (!column && !value) return `T${place.slice(1)}, column ${columnOf(t, r, c) + 1}`;
@@ -221,9 +224,10 @@ export function boxesOf(blocks: Block[]): Boxes {
       const says = !room && !isOption(siblings, i);
       // "Answers" and the lines "1. ____" to "9. ____" after question 9 are an answer sheet, with the numbers of the questions before it.
       const sheet = !number && /\banswers?\b/i.test(text) && !!at.main && lastNumber(siblings, i) === Number(at.main);
-      if (sectionTitle(b)) title = short(wordsOf([b]));
-      if (number && !isOption(siblings, i) && !(room && hasBlank(b))) start(number);
-      else if (sectionTitle(b) || FORM_LINE.test(text)) at = nowhere();
+      const isTitle = sectionTitle(b) || b.part;
+      if (isTitle) title = short(withNumber(b));
+      if (number && !b.part && !isOption(siblings, i) && !(room && hasBlank(b))) start(number, b.sub);
+      else if (isTitle || FORM_LINE.test(text)) at = nowhere();
       for (const [k, part] of b.parts.entries()) {
         if (part.type === 'image' && !part.decorative) pictures++;
         if (part.type === 'blank') blank(b, k, room);

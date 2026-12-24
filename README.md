@@ -64,11 +64,11 @@ The student page keeps typed answers in the student's browser only until they ar
 
 ### The answer boxes
 
-The student page gets a box for each blank, each empty table cell and each open question that is found, also for lines such as "T   F   4. The war began in 1861."
+The student page gets a box for each blank, each empty table cell and each open question that is found, also for lines such as "T   F   4. The war began in 1861." Titles and directions such as "II. True or false? Circle T or F." get none.
 
 - **Names.** No two boxes have the same name, and the preview says the same ones as the page. A name starts with what a teacher would say out loud: "Question 1, blank 1 of 2, after x equals", "Answer to 4. Why did the war begin?" or "Distance (m) where Time (s) is 1, table 1, row 3".
-- **Choices or parts.** Lines a), b) and c) under a question, or in the cells next to it and under it, share one box if they are choices, and get a box each if they are parts. Where the words do not show which, the teacher is asked. One answer can go for all the questions like it.
-- **Ready.** "The student page is ready" only appears when nothing is left. Until then the end of the page lists everything the student would miss: spots that are not fixed, parts of the file that are not on the page, and questions and pictures without a box.
+- **Choices or parts.** Lines a), b) and c) or (1), (2) and (3) under a question, or in the cells next to it and under it, share one box if they are choices, and get a box each if they are parts. Where the words do not show which, the teacher is asked. One answer can go for all the questions like it.
+- **Ready.** "The student page is ready" only appears when nothing is left. Until then the end of the page lists what the student would miss: spots that are not fixed, parts of the file that are not on the page, and questions and pictures without a box.
 
 ### How close is it?
 

@@ -356,6 +356,11 @@ test('after the file is changed in Word, each line that stayed the same is found
   const picture = p(image(1, 'Graph', 4, 3));
   const table = (text: string) => tbl([cell(p(run('A'))), cell(p(run('B')))], [cell(p(run(text))), cell(p(''))]);
   assert.deepEqual([...sameBlocks(read(a + b + picture + c + table('1')).blocks, read(p(run('New first ____')) + a + b + picture + c + table('2')).blocks)], [[0, 1], [1, 2], [2, 3], [3, 4]]);
+  // "(1) iron" does the work of a letter under a question, but it is still the same line.
+  const choices = p(run('(1) iron')) + p(run('(2) argon'));
+  assert.deepEqual([...sameBlocks(read(choices).blocks, read(p(run('3. Which is a gas?')) + choices).blocks)], [[0, 1], [1, 2]]);
+  const title = p(run('II. Short answer'));
+  assert.deepEqual([...sameBlocks(read(title).blocks, read(title + p(run('1. Name a river.'))).blocks)], [[0, 0]]);
   // A picture that was left as it is stays that one when another is added above it.
   const two = p(run('Look.') + image(1, 'Graph', 4, 3) + image(2, 'Graph', 4, 3));
   const ids = (body: string) => problems(read(body).blocks.at(-1)!).map((q) => q.id);
@@ -425,6 +430,11 @@ test('files made to be slow or huge are read quickly or refused', () => {
     toPage(w, 'Test.docx');
   }
   assert.ok(performance.now() - long < 4000, `${performance.now() - long} ms`);
+
+  // Thousands of lines of one kind under each other: each may look at its neighbors, not at all of them.
+  const many = performance.now();
+  for (const lines of [p(image(1, 'P', 1, 1)).repeat(3000), p(run('II. iron')).repeat(1000), p(run('1) iron')).repeat(1000), (p(run('a) iron')) + p(image(1, 'P', 1, 1))).repeat(500)]) toPage(read(p(run('1. Look.')) + lines), 'Test.docx');
+  assert.ok(performance.now() - many < 15_000, `${performance.now() - many} ms`);
 });
 
 test('a part that lies about its size is cut to that size before another reader sees it', () => {

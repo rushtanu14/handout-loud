@@ -77,7 +77,7 @@ function withEquation(block: TextBlock, at: number, equation: Part): TextBlock {
 /** Where each block of a worksheet is in a later copy of the same file, for the blocks that did not change. Their fixes still fit. */
 export function sameBlocks(was: Block[], now: Block[]): Map<number, number> {
   // Numbers and answer space depend on the lines around a block, so they do not count as a change.
-  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'number'].includes(key) ? undefined : key === 'list' ? value?.level : value));
+  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'number', 'sub', 'part'].includes(key) ? undefined : key === 'list' ? value?.level : value));
   const places = Map.groupBy(now.keys(), (i) => text(now[i]));
   return new Map(was.flatMap((block, i): [number, number][] => {
     const at = places.get(text(block))?.shift();

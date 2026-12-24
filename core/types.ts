@@ -46,6 +46,10 @@ export interface TextBlock {
   answer?: 0 | 1 | 3;
   /** What the teacher said the lines a), b), c) under this question are. */
   letters?: Letters;
+  /** A number that does the work of a letter: "(1) oxygen" under "3. Which gas is it?" */
+  sub?: true;
+  /** The title of a part of the sheet, with a number: "II. Short answer" */
+  part?: true;
 }
 
 /** Lines a), b), c) under a question: choices share one answer box, parts get one each. */
