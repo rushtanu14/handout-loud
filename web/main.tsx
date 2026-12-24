@@ -17,7 +17,8 @@ function App() {
   const shown = useRef(route);
   const { open, reading } = useDesk();
   useLayoutEffect(() => {
-    for (const bar of document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")) bar.content = getComputedStyle(document.body).backgroundColor; // a phone's browser follows, because the start page is dark at noon too
+    // A phone's browser colors its own bar like this, and the start page is dark at noon too.
+    for (const bar of document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")) bar.content = getComputedStyle(document.body).backgroundColor;
     if (shown.current === route) return;
     shown.current = route;
     scrollTo(0, 0);
