@@ -61,7 +61,9 @@ export function FirstView({ light = "first", still, at = -1, over, reading, trie
           <div className="lamp-say">
             <h1>Hear your Word worksheet before a student does.</h1>
             <div className="lamp-line" data-busy={!!reading || over || undefined}>
-              <p>Yellow domes mark what a blind student would miss. Fix them and hand out one page everyone can complete.</p>
+              <p>
+                Yellow domes mark what a blind student would miss. <span>Fix them and hand out one page everyone can complete.</span>
+              </p>
               <p role="status">{reading ? `Reading ${reading}` : over && "Let go to open it"}</p>
             </div>
             <div className="lamp-do">

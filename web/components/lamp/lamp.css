@@ -399,6 +399,9 @@
     margin-top: 1.5rem;
     font-size: clamp(1.125rem, 1.39vw, 1.625rem);
   }
+  .lamp-line span {
+    display: block; /* a line for each sentence */
+  }
   .lamp-do {
     gap: 0.75rem;
     margin-top: 2rem;
