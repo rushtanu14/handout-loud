@@ -1,0 +1,228 @@
+// The drawn sheet, the band and the list in the installed Chrome. Every strip has to lie on what it is about, after every fix, and every way to show a worksheet has to have the same spots.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, before, describe, test } from "node:test";
+import type { Page } from "playwright-core";
+import { image, makeDocx, p, run } from "../core/sample.ts";
+import { button, close, finish, hasFocus, left, openFile, openNext, openSample, passesAxe, skip, start, visit } from "./testing.ts";
+
+const SAMPLE = readFileSync(new URL("../public/sample.docx", import.meta.url));
+
+const cell = (content: string) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${content}</w:tc>`;
+const table = (...rows: string[][]) => `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/></w:tblPr>${rows.map((row) => `<w:tr>${row.map(cell).join("")}</w:tr>`).join("")}</w:tbl>`;
+const floating = (text: string) => `<w:r><w:drawing><wp:anchor><wp:docPr id="7" name="Text Box 7"/><wps:wsp><wps:txbx><w:txbxContent>${p(run(text))}</w:txbxContent></wps:txbx></wps:wsp></wp:anchor></w:drawing></w:r>`;
+const sectionEnd = (more: string) => p("", `<w:sectPr>${more}<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>`);
+/** What is hard to draw: a header, columns with words that go on in the next row, tabs and ruled lines to write on, a table in a table, and a floating box. */
+const HARD = Buffer.from(
+  makeDocx(
+    [
+      p(run("Forces")),
+      sectionEnd('<w:headerReference w:type="default" r:id="rIdHead"/>'),
+      ...[1, 2, 3, 4, 5, 6].map((n) => p(run(`${n}. Look at the green arrow in the picture on the right and say how large it is: ______`))),
+      sectionEnd('<w:type w:val="continuous"/><w:cols w:num="3" w:space="400"/>'),
+      p(run("Mass:") + run("\t\t", '<w:u w:val="single"/>') + run(" kg") + floating("Hint: use the blue line.")),
+      p(run("7. Explain why the cart slows down.")),
+      p(run("_".repeat(60))).repeat(3),
+      p(run("Triangle ABC ~ triangle DEF.")),
+      table([p(run("Part")), p(run("Drawing"))], [p(""), p(image(1, "Picture 1", 2, 1.5))], [table([p(run("x")), p(run("y"))], [p(run("1")), p("")]) + p(""), p(run("Circle the red dot."))]),
+    ].join(""),
+    [["rIdHead", "header", "header1.xml"]],
+    { "word/header1.xml": `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${p(run("Name: ________ Period: ____"))}</w:hdr>` },
+  ),
+);
+
+/** Does something to the worksheet, and waits until the page is drawn again. */
+async function redrawn(page: Page, act: () => Promise<void>) {
+  await page.locator("[inert] > *").evaluate((old: HTMLElement) => void (old.dataset.old = ""));
+  await act();
+  await page.locator("[inert] > [data-old]").waitFor({ state: "detached" });
+}
+
+/** Mends the open spot in the shortest way that counts, or leaves it where only Word can mend it. */
+async function mend(page: Page) {
+  const form = page.locator("form");
+  const words = form.locator("textarea");
+  if (await words.count()) await words.fill((await words.inputValue()) ? "Read Figure 1." : "Two lines that start at zero.");
+  if (await form.locator("[data-equation]").count()) {
+    await hasFocus(page.locator("math-field"));
+    await page.keyboard.type(" ");
+    if (await page.getByText("Type / for a fraction").count()) await page.keyboard.type("v=d/t");
+  }
+  await form.locator("[type=submit], [data-leave]").first().click();
+}
+
+/** What is wrong with the strips: one that covers other words than its name says, or lies beside the paper or on another one. */
+const misplaced = (page: Page) =>
+  page.evaluate(() => {
+    const host = document.querySelector("[inert]")!;
+    const drawn = host.firstElementChild!.shadowRoot!;
+    const paper = host.parentElement!.getBoundingClientRect();
+    const letters: { letter: string; x: number; y: number }[] = [];
+    const texts = document.createTreeWalker(drawn, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    while (texts.nextNode()) {
+      const node = texts.currentNode as Text;
+      for (let i = 0; i < node.length && !node.parentElement!.closest("style"); i++) {
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const { left, right, top, bottom } = range.getBoundingClientRect();
+        letters.push({ letter: node.data[i], x: (left + right) / 2, y: top + (bottom - top) * 0.7 });
+      }
+    }
+    /** Signs are said in words, so only what is the same in both is compared. */
+    const bare = (text: string) => text.replace(/\b(?:plus|minus|equals|slash)\b|[^\p{L}\p{N}]/gu, "");
+    const strips = Array.from(document.querySelectorAll("[data-spot]"), (button) => ({ name: button.ariaLabel!, look: button.className, rects: Array.from([button, ...button.querySelectorAll(".strip")], (part) => part.getBoundingClientRect()) }));
+    const wrong = strips.flatMap(({ name, look, rects }, i) => {
+      const under = bare(letters.filter(({ x, y }) => rects.some(({ left, right, top, bottom }) => x > left && x < right && y > top && y < bottom)).map(({ letter }) => letter).join(""));
+      const words = /\bfoot\b/.test(look) && !/Empty cell/.test(name) ? bare(name.split(", ")[0]) : "";
+      const inside = rects.every(({ left, right, top, bottom, width, height }) => width > 6 && height > 6 && left > paper.left - 60 && right < paper.right + 3 && top > paper.top - 1 && bottom < paper.bottom + 1);
+      const others = strips.slice(i + 1).filter((other) => rects.some((a) => other.rects.some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 9)));
+      return [!/\bwhole\b/.test(look) && under !== words && `${name}: covers "${under}"`, !inside && `${name}: not on the paper`, ...others.map((other) => `${name}: lies on ${other.name}`)].filter((fault) => fault !== false);
+    });
+    return [...wrong, ...[...drawn.querySelectorAll("img")].filter(({ naturalWidth }) => !naturalWidth).map(() => "A picture is not shown.")];
+  });
+
+const namesOf = (page: Page) => page.locator("[data-spot]").evaluateAll((strips) => strips.map((strip) => strip.ariaLabel));
+const NARROW = { width: 320, height: 640 };
+/** The list is there instead of the sheet. */
+const listed = (page: Page) => page.locator("[inert]").waitFor({ state: "detached" });
+
+/** The control with the focus, if any of it is out of the window, or lies under something else. */
+const hidden = (page: Page) =>
+  page.evaluate(() => {
+    const own = document.activeElement!;
+    const { left, right, top, bottom, height } = own.getBoundingClientRect();
+    const seen = [top + 3, bottom - 3].filter((y) => {
+      const on = document.elementFromPoint((left + right) / 2, y);
+      return on && (own.contains(on) || on.contains(own));
+    });
+    return own === document.body || seen.length === 2 || (seen.length && height > innerHeight / 2) ? "" : `${own.ariaLabel ?? own.textContent} at ${Math.round(top)} to ${Math.round(bottom)}`;
+  });
+
+describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () => {
+  before(start);
+  after(close);
+
+  for (const [name, file, count] of [["Motion.docx", SAMPLE, 14], ["Forces.docx", HARD, 29]] as const) {
+    test(`every strip lies on what it is about, from the first to the last fix in ${name}`, () =>
+      visit({}, async (page) => {
+        await openFile(page, name, file);
+        await left(page, count).waitFor();
+        await page.locator("[data-spot]").first().waitFor();
+        assert.deepEqual(await misplaced(page), []);
+        assert.equal((await namesOf(page)).length, count);
+        for (let last = ""; !(await left(page, 0).count()); ) {
+          await openNext(page);
+          last = (await page.locator("[data-spot][aria-expanded=true]").getAttribute("aria-label"))!;
+          await redrawn(page, () => mend(page));
+          assert.deepEqual(await misplaced(page), [], `after ${last}`);
+        }
+        await page.locator(".domes:not(header *)").filter({ visible: true }).waitFor({ state: "detached" }); // yellow is only left in the name
+        assert.ok(await page.locator(".strip.box").count());
+      }));
+  }
+
+  test("the list has the same spots, on a small screen and when the page cannot be drawn", () =>
+    visit({}, async (page) => {
+      await openFile(page, "Forces.docx", HARD);
+      await page.locator("[data-spot]").first().waitFor();
+      const names = await namesOf(page);
+      await page.setViewportSize(NARROW);
+      await listed(page);
+      assert.deepEqual(await namesOf(page), names);
+      await page.addInitScript(() => (Element.prototype.attachShadow = () => assert.fail("not today")));
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.reload();
+      await page.getByText("The page could not be drawn.").waitFor();
+      assert.deepEqual(await namesOf(page), names);
+    }));
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`axe finds nothing wrong with the list and its forms in ${colorScheme}`, () =>
+      visit({ colorScheme, reducedMotion: "reduce", viewport: NARROW }, async (page) => {
+        for (const [name, file] of [["Forces.docx", HARD], ["Motion.docx", SAMPLE]] as const) {
+          await openFile(page, name, file);
+          await passesAxe(page, name);
+          const kinds = new Set((await namesOf(page)).map((spot) => spot!.replace(/, line \d+$/, "").split(", ").at(-1)!));
+          for (const kind of kinds) {
+            await button(page, new RegExp(`(^|, )${kind.replace("?", "\\?")}(, line|$)`)).first().click();
+            await page.locator("form").waitFor();
+            await page.getByText("Getting the formula field.").waitFor({ state: "detached" });
+            await passesAxe(page, `${name}, ${kind}`);
+          }
+        }
+      }));
+  }
+
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 960, height: 600 }, NARROW, { width: 320, height: 200 }]) {
+    test(`Tab reaches every spot at ${viewport.width} by ${viewport.height}, and what has the focus is in view`, () =>
+      visit({ viewport, reducedMotion: "reduce" }, async (page) => {
+        await openFile(page, "Forces.docx", HARD);
+        await page.locator("[data-spot]").first().waitFor();
+        const names = new Set(await namesOf(page));
+        await hasFocus(page.getByRole("heading", { name: "Forces.docx" }));
+        do {
+          await page.keyboard.press("Tab");
+          assert.equal(await hidden(page), "");
+          names.delete(await page.evaluate(() => document.activeElement!.ariaLabel));
+        } while (await page.evaluate(() => document.activeElement !== document.body));
+        assert.deepEqual([...names], []);
+      }));
+  }
+
+  test("the arrow keys go from line to line, and Tab goes on from there", () =>
+    visit({}, async (page) => {
+      await openSample(page);
+      await page.locator("[data-spot]").first().waitFor();
+      for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
+      await hasFocus(page.locator('[data-stop="9"][aria-current]'));
+      await page.getByText("Line 9 of 15.").waitFor();
+      await page.keyboard.press("Tab");
+      await hasFocus(button(page, "graphic, Picture with no description, line 9"));
+      await page.keyboard.press("Enter");
+      await hasFocus(page.getByLabel("What does the picture show?"));
+      await page.keyboard.type("Two lines ");
+      await page.keyboard.press("ArrowUp"); // in a field, the keys belong to the field
+      await page.keyboard.press("Escape");
+      await hasFocus(button(page, "graphic, Picture with no description, line 9"));
+      await page.getByText("Line 9 of 15.").waitFor();
+      await page.keyboard.press("Enter");
+      assert.equal(await page.getByLabel("What does the picture show?").inputValue(), "Two lines ");
+    }));
+
+  test("the band shows every line while it is read, and a press on the track goes on from there", () =>
+    visit({}, async (page) => {
+      await openSample(page);
+      await page.locator("[data-spot]").first().waitFor();
+      await page.keyboard.press("Space");
+      await button(page, "Pause").waitFor();
+      await page.locator("section[aria-label=Listen] .reading").waitFor();
+      const track = page.getByRole("slider", { name: "Line" });
+      const { x, y, width, height } = (await track.boundingBox())!;
+      await page.mouse.click(x + width - 2, y + height / 2);
+      await button(page, /^Play from line 15/).waitFor();
+      const spoken = await page.evaluate(() => window.spoken);
+      assert.equal(spoken[0], "heading level 1, Motion and Quadratics Practice");
+      assert.equal(spoken.at(-1), "row 4, Time (s), column 1, 2, Distance (m), column 2, blank");
+      assert.equal(await track.getAttribute("aria-valuetext"), "Line 15, row 4: row 4, Time (s), column 1, 2, Distance (m), column 2, blank");
+    }));
+
+  test("the ways back lead to where it was", () =>
+    visit({}, async (page) => {
+      await openSample(page);
+      await openNext(page);
+      await redrawn(page, () => button(page, "Put in all 8 boxes").click());
+      await left(page, 6).waitFor();
+      await redrawn(page, () => button(page, "Undo").click());
+      await hasFocus(button(page, "Put in all 8 boxes")); // the question is open again
+      await left(page, 14).waitFor();
+      await finish(page);
+      await button(page, "Line 13").click();
+      await hasFocus(page.locator("math-field"));
+      const strip = page.getByRole("button", { name: "graphic, Maybe a picture of an equation, line 13" });
+      await strip.waitFor();
+      const { y, height } = (await strip.boundingBox())!;
+      const band = (await page.locator("section[aria-label=Listen]").boundingBox())!;
+      assert.ok(y >= 0 && y + height <= band.y, `the picture is at ${y} to ${y + height}, and the band starts at ${band.y}`);
+    }));
+});

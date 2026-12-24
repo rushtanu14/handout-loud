@@ -200,6 +200,10 @@
     position: absolute;
     inset: calc((1em - 44px) / 2) -4px; /* room for a finger */
   }
+  .spot > .domes {
+    position: relative;
+    z-index: 1; /* over the room for a finger of the next spot, so a press on these domes opens this one */
+  }
   .spot[aria-expanded="true"] > .domes {
     outline: 2px solid currentColor;
     outline-offset: 2px;

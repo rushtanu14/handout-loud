@@ -1,125 +1,15 @@
-/*
- * Drives the installed Chrome over the built page on the real server. Headless Chrome has no voices of its own, so a
- * stand-in that reports each word takes their place: what is checked is what would be said, not how it sounds.
- */
+// Drives the built page in the installed Chrome: from the start page to the two files, and everything about keeping and forgetting. The sheet itself is in sheet.test.ts.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { after, before, describe, test } from "node:test";
 import { DOMParser } from "@xmldom/xmldom";
 import { strFromU8, unzipSync } from "fflate";
-import { type Browser, type BrowserContextOptions, chromium, type Locator, type Page } from "playwright-core";
-import { build } from "vite";
+import type { Page } from "playwright-core";
 import { readDocx } from "../core/read-docx.ts";
 import { image, makeDocx, p, run as words } from "../core/sample.ts";
+import { base, button, close, finish, hasFocus, left, openFile, openNext, openSample, PICTURE, passesAxe, sheet, skip, start, tabTo, visit } from "./testing.ts";
 
-declare global {
-  interface Window {
-    spoken: string[];
-  }
-}
-
-let browser: Browser | undefined;
-let skip: string | false = false;
-try {
-  browser = await chromium.launch({ channel: "chrome" });
-} catch (problem) {
-  if (!/is not found|doesn't exist/.test(String(problem))) throw problem;
-  skip = "Google Chrome is not installed, so nothing was checked in a browser.";
-}
-
-const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
-const root = new URL("..", import.meta.url).pathname;
-let base = "";
-
-function standInVoice() {
-  let run = 0;
-  window.spoken = [];
-  const synth = Object.assign(new EventTarget(), {
-    getVoices: () => [{ name: "Stand-in", lang: "en-US", localService: true, default: true }],
-    cancel: () => void run++,
-    speak(line: SpeechSynthesisUtterance) {
-      const mine = ++run;
-      window.spoken.push(line.text);
-      const words = [...line.text.matchAll(/\S+/g)];
-      const step = (i: number) => {
-        if (mine !== run) return;
-        if (i === words.length) return line.onend?.({} as SpeechSynthesisEvent);
-        line.onboundary?.({ name: "word", charIndex: words[i].index } as SpeechSynthesisEvent);
-        setTimeout(step, 5, i + 1);
-      };
-      setTimeout(step, 5, 0);
-    },
-  });
-  Object.defineProperty(window, "speechSynthesis", { value: synth });
-  Object.defineProperty(window, "SpeechSynthesisUtterance", {
-    value: class {
-      text: string;
-      constructor(text: string) {
-        this.text = text;
-      }
-    },
-  });
-}
-
-/** Opens a fresh browser profile. Any request to another site, blocked or not, and any error on the page fails the test. */
-async function visit(options: BrowserContextOptions, run: (page: Page) => Promise<void>, prepare: () => void = standInVoice) {
-  const context = await browser!.newContext({ viewport: { width: 1280, height: 800 }, ...options });
-  context.setDefaultTimeout(10_000);
-  const trouble: string[] = [];
-  context.on("request", (request) => {
-    if (!/^(data|blob|about):/.test(request.url()) && !request.url().startsWith(base)) trouble.push(`Asked for ${request.url()}`);
-  });
-  context.on("console", (message) => {
-    if (message.type() === "error") trouble.push(message.text());
-  });
-  context.on("weberror", (error) => trouble.push(String(error.error())));
-  await context.addInitScript(prepare);
-  await run(await context.newPage());
-  await context.close();
-  assert.deepEqual(trouble, []);
-}
-
-const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
-const hasFocus = (target: Locator) => target.and(target.page().locator(":focus-within")).waitFor();
-
-/** Presses Tab until the wanted control has the focus, the way someone without a mouse gets there. */
-async function tabTo(target: Locator, key = "Tab") {
-  for (let i = 0; i < 90; i++) {
-    await target.page().keyboard.press(key);
-    if (await target.evaluate((element) => element === document.activeElement)) return;
-  }
-  assert.fail(`${key} never reached ${target}`);
-}
-
-async function openSample(page: Page) {
-  await page.goto(base);
-  await button(page, "Try the sample").click();
-  await page.locator("ol > li").first().waitFor();
-}
-
-const PICTURE = p(image(1, "Picture 1", 4, 3));
-const sheet = (...lines: string[]) => Buffer.from(makeDocx(lines.map((line) => (line === PICTURE ? line : p(words(line)))).join("")));
 const AREAS = sheet("Areas", ...[1, 2, 3].flatMap((n) => [`${n}. Find the area of square ${n}.`, "a) 12 cm", "b) 14 cm"]), "4. Open the valve.", PICTURE);
-const docx = (name: string, buffer: Buffer) => ({ name, buffer, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
-
-async function openFile(page: Page, name: string, file: Buffer) {
-  await page.goto(base);
-  await page.locator("input[type=file]").setInputFiles(docx(name, file));
-  await page.getByRole("heading", { name }).waitFor();
-}
-
-/** What the band says is left. */
-const left = (page: Page, count: number) => page.getByText(new RegExp(`(^|\\s)${count === 1 ? "1 spot" : `${count || "No"} spots`} left\\.`));
-/** Opens the first spot from the line that is read. */
-const openNext = (page: Page) => button(page, /^(Fix the first one|Next spot)$/).first().click();
-/** Goes to the end. An open form has the column to itself, so it is closed first. */
-async function finish(page: Page) {
-  await page.keyboard.press("Escape");
-  await button(page, /^Finish/).first().click();
-}
 const goOn = (page: Page) => button(page, "Back to the worksheet").click();
 
 async function describePicture(page: Page, text: string) {
@@ -161,20 +51,8 @@ async function saved(page: Page) {
 }
 
 describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
-  let server: ReturnType<typeof spawn>;
-
-  before(async () => {
-    await build({ root, logLevel: "error" });
-    server = spawn(process.execPath, ["server/main.ts"], { cwd: root, env: { ...process.env, PORT: "0" }, stdio: ["ignore", "pipe", "inherit"] });
-    const [line] = await once(server.stdout!, "data");
-    base = /http:\S+/.exec(String(line))![0];
-  });
-
-  after(async () => {
-    await browser?.close();
-    server.kill("SIGTERM");
-    assert.deepEqual(await once(server, "exit"), [0, null]); // it closed by itself, it was not cut off
-  });
+  before(start);
+  after(close);
 
   test("from the sample to a finished student page, with the keyboard alone", () =>
     visit({}, async (page) => {
@@ -305,42 +183,34 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`axe finds nothing wrong in ${colorScheme}`, () =>
       visit({ colorScheme, reducedMotion: "reduce" }, async (page) => {
-        const check = async (at: Page, name: string) => {
-          await at.evaluate(axe);
-          const wrong = await at.evaluate(async () => {
-            const { violations } = await (window as unknown as { axe: typeof import("axe-core") }).axe.run();
-            return violations.flatMap(({ id, nodes }) => nodes.map(({ html }) => `${id}: ${html.slice(0, 160)}`));
-          });
-          assert.deepEqual(wrong, [], name);
-        };
         await page.goto(base);
         await page.getByRole("heading", { name: "What it does not do" }).scrollIntoViewIfNeeded();
         await page.locator("iframe").waitFor();
-        await check(page, "landing");
+        await passesAxe(page, "landing");
         await openSample(page);
-        await check(page, "worksheet");
+        await passesAxe(page, "worksheet");
         for (const spot of ["Math typed as plain text", "Only looks like a heading", "Picture with no description", "Needs color to follow", "Maybe a picture of an equation"]) {
           await button(page, spot).click();
           await page.locator("form [data-leave]").waitFor();
-          await check(page, spot);
+          await passesAxe(page, spot);
           if (spot.startsWith("Picture")) assert.equal(await page.locator("form img").evaluate((picture) => getComputedStyle(picture).backgroundColor), "rgb(255, 255, 255)"); // black lines on a see-through background
         }
         await button(page, "Blank, not heard").first().click();
-        await check(page, "a blank");
+        await passesAxe(page, "a blank");
         await button(page, "Put in all 8 boxes").click();
-        await check(page, "after fixing");
-        await check(await openStudentPage(page), "student page");
-        await check(page, "the end");
+        await passesAxe(page, "after fixing");
+        await passesAxe(await openStudentPage(page), "student page");
+        await passesAxe(page, "the end");
         await openFile(page, "Rivers.docx", sheet("Use the red line."));
         await page.goto(base);
         await button(page, "Forget Rivers.docx").click();
-        await check(page, "kept worksheets");
+        await passesAxe(page, "kept worksheets");
         await openFile(page, "Areas.docx", AREAS);
         await button(page, "Choices or parts?").first().click();
-        await check(page, "choices or parts");
+        await passesAxe(page, "choices or parts");
         await button(page, "Choices, one box").click();
         await button(page, "Same for the 2 others like it").waitFor();
-        await check(page, "the same answer for others");
+        await passesAxe(page, "the same answer for others");
       }));
   }
 
