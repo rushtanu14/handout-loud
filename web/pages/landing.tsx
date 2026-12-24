@@ -1,6 +1,5 @@
 import { PlayIcon, StopIcon } from "@phosphor-icons/react";
-import { useInView } from "motion/react";
-import { type ComponentType, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { type ComponentType, lazy, Suspense, useEffect, useState } from "react";
 import { Drop } from "@/components/drop";
 import { Heard } from "@/components/heard";
 import { SiteHeader } from "@/components/site";
@@ -105,22 +104,23 @@ function Hero() {
   );
 }
 
-/** The checks and the student page. Their examples are only fetched for someone who goes down the page. */
+/** The checks and the student page. Their examples come a moment after the first screen, and at once for someone who scrolls. They need the part that also reads a worksheet, so that is ready too. */
 function Examples() {
-  const [moved, setMoved] = useState(false);
-  const top = useRef<HTMLElement>(null);
-  const seen = useInView(top, { once: true, margin: "0px 0px -25% 0px" }); // on a very tall screen
+  const [show, setShow] = useState(false);
   useEffect(() => {
-    const move = () => setMoved(true);
-    addEventListener("scroll", move, { once: true, passive: true });
-    return () => removeEventListener("scroll", move);
+    const now = () => setShow(true);
+    const soon = setTimeout(now, 1500);
+    addEventListener("scroll", now, { once: true, passive: true });
+    return () => {
+      clearTimeout(soon);
+      removeEventListener("scroll", now);
+    };
   }, []);
-  const show = moved || seen;
-  const spotsRoom = <div className="h-[110rem] lg:h-[82rem]" />;
-  const pageRoom = <div className="h-[42rem]" />;
+  const spotsRoom = <p className="h-[110rem] text-lg text-muted-foreground lg:h-[82rem]">The examples are loading.</p>;
+  const pageRoom = <p className="h-[42rem] text-lg text-muted-foreground">The student page is loading.</p>;
   return (
     <>
-      <section ref={top} className="mx-auto max-w-7xl px-4 py-14 sm:px-8 sm:py-20">
+      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-8 sm:py-20">
         <h2 className="text-3xl font-bold tracking-[-0.01em] sm:text-4xl">What goes silent</h2>
         <p className="mt-3 mb-6 max-w-[60ch] text-lg">Six more spots from the same worksheet. On paper they look fine.</p>
         <Suspense fallback={spotsRoom}>{show ? <Spots /> : spotsRoom}</Suspense>
@@ -148,7 +148,7 @@ function Examples() {
 const LIMITS = [
   ["It is a close preview, not a screen reader.", "The words come close to NVDA at its default settings. It has not been checked against a real screen reader yet, and nobody blind has tried it yet."],
   ["It does not write for you.", "You type each description and each equation, because you know what the question needs. Math typed as plain text is offered as an equation, and you check it."],
-  ["It flags some directions that rely on colour or position, not all of them.", "Read each line once with your eyes off the page."],
+  ["It flags some directions that only work by eye, not all of them.", "Read each line once with your eyes off the page."],
   ["It opens Word files ending in .docx, in English.", "It does not read PDFs, scans or photos, and it does not read chemistry, charts or SmartArt."],
   ["It does not change your Word file.", "You get a separate web page for the student. Your original stays as it was."],
 ];
