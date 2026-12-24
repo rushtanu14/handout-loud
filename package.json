@@ -1,0 +1,50 @@
+{
+  "name": "handout-loud",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hear a Word worksheet the way a screen reader reads it, fix what goes silent, and hand out a page every student can complete.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server/main.ts",
+    "test": "node --test --test-timeout=120000 \"core/*.test.ts\" \"server/*.test.ts\" \"web/lib/*.test.ts\"",
+    "e2e": "node --test --test-timeout=120000 web/e2e.test.ts",
+    "typecheck": "tsc --noEmit",
+    "film": "node video/render.ts"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
+    "@hono/node-server": "^2.1.13",
+    "@phosphor-icons/react": "^2.1.10",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "docx-preview": "^0.4.1",
+    "fflate": "^0.8.4",
+    "hono": "^5.0.5",
+    "mathlive": "^0.111.4",
+    "motion": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "speech-rule-engine": "^4.1.6"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@xmldom/xmldom": "^0.9.12",
+    "axe-core": "^4.14.1",
+    "mediabunny": "^1.66.8",
+    "playwright-core": "^1.66.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

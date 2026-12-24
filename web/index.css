@@ -1,0 +1,283 @@
+@import "tailwindcss";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+
+@custom-variant dark (&:is(.dark *));
+/* Bars only stay in place where they leave room to read: not at 400% zoom. */
+@custom-variant tall (@media (min-height: 30rem));
+
+/* Word's usual typefaces, for devices without them. Otherwise the drawn page falls back to Times. */
+@font-face { font-family: Calibri; src: local("Calibri"), local("Carlito"), local("Arial"); }
+@font-face { font-family: Calibri; font-weight: 700; src: local("Calibri Bold"), local("Carlito Bold"), local("Arial Bold"); }
+@font-face { font-family: Aptos; src: local("Aptos"), local("Carlito"), local("Arial"); }
+@font-face { font-family: Aptos; font-weight: 700; src: local("Aptos Bold"), local("Carlito Bold"), local("Arial Bold"); }
+
+/* The reasoning behind these is in PLAN.md. */
+:root {
+  color-scheme: light;
+  --background: oklch(0.94 0.003 110);
+  --foreground: oklch(0.2 0.012 100);
+  --card: oklch(0.995 0.001 100);
+  --primary: oklch(0.86 0.175 90);
+  --primary-foreground: oklch(0.2 0.012 100);
+  --primary-press: oklch(0.81 0.168 88);
+  --muted: oklch(0.895 0.005 105);
+  --muted-foreground: oklch(0.43 0.012 100);
+  --destructive: oklch(0.5 0.19 27);
+  --border: oklch(0.82 0.006 105);
+  --input: oklch(0.52 0.012 100);
+  --dome: oklch(0.945 0.115 97);
+  --paper-shadow: 0 1px 2px oklch(0.4 0.02 100 / 0.14), 0 14px 32px -14px oklch(0.4 0.02 100 / 0.3);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.2 0.006 100);
+  --foreground: oklch(0.95 0.005 100);
+  --card: oklch(0.25 0.007 100);
+  --muted: oklch(0.29 0.008 100);
+  --muted-foreground: oklch(0.77 0.01 100);
+  --destructive: oklch(0.75 0.14 27);
+  --border: oklch(0.38 0.009 100);
+  --input: oklch(0.62 0.012 100);
+  --paper-shadow: 0 1px 2px oklch(0.1 0.01 100 / 0.5), 0 14px 32px -14px oklch(0.08 0.01 100 / 0.8);
+}
+
+/* Only these colours and corners exist. Tailwind's own are switched off. */
+@theme inline {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --font-sans: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --radius-paper: 4px;
+  --radius-control: 10px;
+  --shadow-paper: var(--paper-shadow);
+  --color-transparent: transparent;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-press: var(--primary-press);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* What the workspace's bars cover, so the focus and the spoken line never end up under them. Not as padding on the
+     page: that would also push the page every time a button inside a bar gets the focus. */
+  #worksheet {
+    --over: 1.5rem;
+    --under: 2rem;
+  }
+  #worksheet main * {
+    scroll-margin-block: var(--over) max(var(--under), calc(var(--keypad, 0px) + 1rem));
+  }
+  @media (max-width: 63.99rem) {
+    #worksheet[data-page] {
+      --over: calc(45vh + 1.5rem);
+    }
+  }
+  @media (max-width: 63.99rem) and (min-height: 30rem) {
+    #worksheet {
+      --under: 6rem;
+    }
+  }
+  @media (min-width: 64rem) and (min-height: 30rem) {
+    #worksheet {
+      --over: 6rem;
+    }
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  p, li, dd {
+    text-wrap: pretty;
+  }
+  button:not([data-disabled]), label:has(input) {
+    cursor: pointer;
+  }
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  /* Ink with a yellow outer edge, so one of the two shows on every surface. */
+  :focus-visible {
+    outline: 3px solid var(--primary-foreground);
+    box-shadow: 0 0 0 6px var(--primary);
+  }
+  /* Headings that get the focus from a script are places to read from, not things to press. */
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+}
+
+@layer components {
+  /* Domed paving: slabs of nine domes, side by side. It marks a place where nothing is said. */
+  .paving {
+    --slab: 1em;
+    display: inline-block;
+    flex: none;
+    width: calc(var(--slabs, 1) * var(--slab));
+    max-width: 100%;
+    height: var(--slab);
+    border-radius: var(--radius-paper);
+    background:
+      linear-gradient(90deg, transparent calc(100% - max(1px, 0.04em)), color-mix(in oklch, var(--primary-foreground) 45%, var(--primary)) 0) 0 0 / var(--slab) 100%,
+      radial-gradient(circle at 50% 44%, var(--dome) 27%, transparent 30%) 0 0 / calc(var(--slab) / 3) calc(var(--slab) / 3),
+      radial-gradient(circle at 50% 56%, var(--primary-foreground) 29%, transparent 32%) 0 0 / calc(var(--slab) / 3) calc(var(--slab) / 3),
+      var(--primary);
+  }
+  /* Whole pixels keep the domes round. Older browsers do without. */
+  @supports (width: round(1em, 3px)) {
+    .paving {
+      --slab: round(1em, 3px);
+    }
+  }
+
+  /* A blank once it has a name: the box the student types in. */
+  .answer {
+    border: max(2px, 0.05em) solid var(--foreground);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    padding: 0 0.35em 0.05em;
+    font-size: 0.85em;
+    line-height: 1.35; /* no taller than the line it stands in, so nothing moves when it takes the place of domes */
+  }
+
+  /* MathLive's field, dressed like the other inputs. */
+  .formula {
+    display: block;
+    overflow: clip; /* for one frame, before its own styles arrive, its contents are wider than a phone */
+    border: 2px solid var(--input);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    color: var(--foreground);
+    padding: 0.35rem 0.75rem;
+    font-size: 1.6rem;
+    --caret-color: var(--foreground);
+    --selection-background-color: var(--primary);
+    --selection-color: var(--primary-foreground);
+    --contains-highlight-background-color: var(--muted);
+    --placeholder-color: var(--muted-foreground);
+  }
+  .formula:focus-within {
+    outline: 3px solid var(--primary-foreground);
+    box-shadow: 0 0 0 6px var(--primary);
+  }
+  .formula::part(menu-toggle) {
+    display: none;
+  }
+  .formula::part(virtual-keyboard-toggle) {
+    min-width: 44px;
+    min-height: 44px;
+    color: var(--foreground);
+  }
+  /* The keypad it opens on a phone, in this page's colours. */
+  .ML__keyboard {
+    --keyboard-background: var(--background);
+    --keyboard-border: var(--border);
+    --keyboard-accent-color: var(--primary);
+    --keyboard-toolbar-text: var(--muted-foreground);
+    --keyboard-toolbar-text-active: var(--foreground);
+    --keyboard-toolbar-background-hover: var(--muted);
+    --keyboard-toolbar-background-selected: var(--muted);
+    --keyboard-horizontal-rule: 1px solid var(--border);
+    --keycap-background: var(--card);
+    --keycap-background-hover: var(--muted);
+    --keycap-text: var(--foreground);
+    --keycap-text-active: var(--primary-foreground);
+    --keycap-text-pressed: var(--primary-foreground);
+    --keycap-border: var(--border);
+    --keycap-border-bottom: var(--input);
+    --keycap-shift-text: var(--muted-foreground);
+    --keycap-shift-color: var(--foreground);
+    --keycap-primary-background: var(--primary);
+    --keycap-primary-background-hover: var(--primary-press);
+    --keycap-primary-text: var(--primary-foreground);
+    --keycap-secondary-background: var(--muted);
+    --keycap-secondary-background-hover: var(--border);
+    --keycap-secondary-text: var(--foreground);
+    --keycap-secondary-border: var(--border);
+    --keycap-secondary-border-bottom: var(--input);
+    --box-placeholder-color: var(--muted-foreground);
+    --variant-panel-background: var(--card);
+  }
+  @media (width < 40rem) {
+    .ML__keyboard .small .ML__latex {
+      zoom: 0.6; /* the integral is wider than its key */
+    }
+  }
+
+  /* The printed line and the heard line share these columns, so each silence sits under its blank. */
+  .twin {
+    display: grid;
+    grid-template-columns: 1.05em 0.55em 3.08em 4em;
+    gap: 0 0.26em;
+    align-items: center;
+    font-size: min((100vw - 4rem) / 9.46, 3.6rem);
+    font-size: round(down, min((100vw - 3rem) / 9.46, 3.6rem), 3px); /* so four slabs fill their column */
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .twin > .contents > :first-child {
+    grid-column-start: 2;
+  }
+  .twin .rule {
+    align-self: end;
+    margin: 0 0 0.27em -2.4em;
+    border-top: 0.05em solid currentColor;
+  }
+  .twin .answer {
+    font-size: max(0.875rem, 0.36em);
+    line-height: 1.3;
+    text-wrap: balance;
+    white-space: normal;
+  }
+  @media (min-width: 48rem) {
+    .twin {
+      grid-template-columns: 0.55em 3.08em 4em 1.05em 0.55em 3.08em 4em;
+      font-size: min((100vw - 5.5rem) / 17.87, 9.5vh, 4.2rem);
+      font-size: round(down, min((100vw - 5.5rem) / 17.87, 9.5vh, 4.2rem), 3px);
+    }
+    .twin > .contents > :first-child {
+      grid-column-start: 1;
+    }
+  }
+}
+
+/* A device that brings its own colours paints over every background, so what they say needs another way to show. */
+@media (forced-colors: active) {
+  .paving {
+    forced-color-adjust: none;
+  }
+  .reading,
+  [aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

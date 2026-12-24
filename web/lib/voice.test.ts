@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+
+/** Stands in for the browser's voice, so the rules around it can be checked without any sound. */
+const synth = Object.assign(new EventTarget(), {
+  voices: [] as object[],
+  spoken: [] as (SpeechSynthesisUtterance & { onend(): void; onerror(): void })[],
+  cancelled: 0,
+  getVoices: () => synth.voices,
+  speak: (line: never) => void synth.spoken.push(line),
+  cancel: () => void synth.cancelled++,
+});
+const page = new EventTarget();
+Object.assign(globalThis, {
+  window: globalThis,
+  speechSynthesis: synth,
+  addEventListener: page.addEventListener.bind(page),
+  SpeechSynthesisUtterance: class {
+    text: string;
+    constructor(text: string) {
+      this.text = text;
+    }
+  },
+});
+const online = { name: "Google US English", lang: "en-US", localService: false, default: true };
+const french = { name: "Thomas", lang: "fr-FR", localService: true, default: true };
+const english = { name: "Samantha", lang: "en-US", localService: true, default: false };
+const arrive = (...voices: object[]) => {
+  synth.voices = voices;
+  synth.dispatchEvent(new Event("voiceschanged"));
+};
+const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const { play, setRate, stop } = await import("./voice.ts");
+beforeEach(() => {
+  stop();
+  synth.spoken.length = 0;
+});
+
+test("a line waits for the voices, then uses one that is English and lives on this device", async () => {
+  const done = play("a", "x equals");
+  arrive(online, french);
+  assert.equal(synth.spoken.length, 0, "an online voice would send the worksheet away");
+  arrive(online, french, english);
+  assert.equal(synth.spoken.length, 1);
+  assert.equal(synth.spoken[0].voice, english);
+  synth.spoken[0].onend();
+  assert.equal(await done, true);
+});
+
+test("a new line stops the one before it, and never talks over it", async () => {
+  const first = play("a", "one");
+  const cancelled = synth.cancelled;
+  const second = play("b", "two");
+  assert.equal(await first, false);
+  assert.ok(synth.cancelled > cancelled);
+  await later(80);
+  assert.deepEqual(synth.spoken.map(({ text }) => text), ["one", "two"]);
+  synth.spoken[0].onend(); // the stopped line reports late
+  synth.spoken[1].onend();
+  assert.equal(await second, true);
+});
+
+test("Escape stops the line, also in the moment before it starts", async () => {
+  void play("a", "one");
+  const done = play("b", "two");
+  page.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
+  assert.equal(await done, false);
+  await later(80);
+  assert.deepEqual(synth.spoken.map(({ text }) => text), ["one"]);
+});
+
+test("a new speed starts with the next line and leaves this one alone", async () => {
+  const done = play("a", "one");
+  const cancelled = synth.cancelled;
+  setRate(1.5);
+  assert.equal(synth.cancelled, cancelled);
+  synth.spoken[0].onend();
+  await done;
+  void play("b", "two");
+  assert.deepEqual(synth.spoken.map(({ rate }) => rate), [1, 1.5]);
+});
+
+test("a line with nothing to say ends at once, so what follows it is still read", async () => {
+  assert.equal(await play("a", " "), true);
+  assert.equal(synth.spoken.length, 0);
+});
+
+test("a line still ends when the voice fails", async () => {
+  const done = play("a", "x or");
+  synth.spoken[0].onerror();
+  assert.equal(await done, true);
+});
+
+test("without a voice of its own the page goes through the line in silence", async () => {
+  synth.voices = [online];
+  const { play }: typeof import("./voice.ts") = await import(`./voice.ts?${"alone"}`);
+  assert.equal(await play("a", "x or"), true);
+  assert.equal(synth.spoken.length, 0);
+});

@@ -1,0 +1,94 @@
+/** What a Word file becomes once it is read. Shared by the engine, the page and the export. */
+export interface Worksheet {
+  lang: string;
+  blocks: Block[];
+  /** Text in the page body that could not be read. Shown to the teacher, never dropped quietly. */
+  lost: string[];
+  /** Text outside the page body: [where, text]. */
+  elsewhere: [where: string, text: string][];
+}
+
+export type Hue = 'red' | 'orange' | 'brown' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink' | 'grey';
+
+export type Part =
+  /** `colour` and `mark` are the text and highlight colours the teacher gave these words. */
+  | { type: 'text'; text: string; bold?: boolean; script?: 'sup' | 'sub'; line?: boolean; href?: string; colour?: Hue; mark?: Hue }
+  /** `raw` is what stood in the file: ruled lines under each other are one blank, with a line of `raw` for each. `n` is different for every blank and never changes. */
+  | { type: 'blank'; raw: string; n: number }
+  /** `id` stays the same when a fix moves the parts of a line around. */
+  | { type: 'math'; id?: number; mathml: string; problems: string[] }
+  | {
+      type: 'image'; id?: number; alt: string; name: string; src: string | null; inches?: [wide: number, high: number]; ole?: string; decorative: boolean;
+      /** The teacher described it, so it is not asked about again. */
+      checked?: true;
+      /** Shares of the picture that Word hides at each edge. It is not shown until they are cut off, because they may hold the answers. */
+      crop?: [left: number, top: number, right: number, bottom: number];
+    };
+
+export type Picture = Extract<Part, { type: 'image' }>;
+
+export interface ListInfo {
+  level: number;
+  format: string;
+  number?: number;
+  text: string;
+}
+
+export interface TextBlock {
+  kind: 'heading' | 'paragraph' | 'list item' | 'equation' | 'picture';
+  level: number;
+  list: ListInfo | null;
+  parts: Part[];
+  title: boolean;
+  /** It sat in a floating text box. */
+  box?: true;
+  /** Lines of answer space the student gets after this block. 0 or missing means none. */
+  answer?: 0 | 1 | 3;
+}
+
+export interface TableBlock {
+  kind: 'table';
+  header: boolean;
+  /** The row that names the columns, when it is not the first one. */
+  names?: number;
+  merged: boolean;
+  rows: Block[][][];
+  /** How many columns and rows each cell covers, same order as rows. 0 rows: it belongs to the joined cell above. */
+  spans?: [wide: number, high: number][][];
+  box?: true;
+}
+
+export type Block = TextBlock | TableBlock;
+
+export type ProblemCode =
+  | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
+  | 'needs-colour' | 'needs-position' | 'table-no-header' | 'table-merged' | 'text-box'
+  | 'not-read' | 'outside-page';
+
+export interface Problem {
+  code: ProblemCode;
+  /** One plain sentence for a teacher who has never used a screen reader. */
+  why: string;
+  /** Which part of the block it is about, when it is about one part. */
+  part?: number;
+  /** The `id` of that part. */
+  id?: number;
+  /** Where it is, for problems inside a table cell. Defaults to the block itself. */
+  at?: Path;
+  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour' and 'needs-position': the words that need sight. */
+  found?: string;
+  /** 'fake-heading': the level to suggest. */
+  suggest?: number;
+}
+
+/** [block] at the top level, or [block, row, column, block] inside a table cell. */
+export type Path = number[];
+
+export type Fix =
+  | { kind: 'heading'; level: number }
+  | { kind: 'header-row'; row?: number }
+  | { kind: 'describe'; part: number; text: string }
+  | { kind: 'decorative'; part: number }
+  | { kind: 'equation'; part: number; mathml: string }
+  | { kind: 'reword'; part: number; text: string }
+  | { kind: 'answer-space'; lines: 0 | 1 | 3 };

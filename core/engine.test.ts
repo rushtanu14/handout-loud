@@ -1,0 +1,417 @@
+// Reading, math, what is heard, what is flagged, and fixing.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { before, test } from 'node:test';
+import { DOMParser } from '@xmldom/xmldom';
+import { strToU8, zipSync } from 'fflate';
+import { applyFix, blockAt, sameBlocks } from './fix.ts';
+import { boxesOf } from './boxes.ts';
+import { MOST, problems, review, say, sayMath, startSpeech } from './listen.ts';
+import { safeMathml } from './mathml.ts';
+import { toPage } from './page.ts';
+import { MAX_FILE, NotReadable, readDocx } from './read-docx.ts';
+import { image, M, makeDocx, p, run } from './sample.ts';
+import type { Block, Part, TableBlock, TextBlock, Worksheet } from './types.ts';
+
+const { r, plain, text, frac, sup, sub, sqrt, root, nary, paren, matrix, lines, func, accent, math } = M;
+const read = (...args: Parameters<typeof makeDocx>) => readDocx(makeDocx(...args), DOMParser);
+const words = (w: Worksheet) => w.blocks.map((b) => say(b));
+const onPage = (blocks: Block[]) => blocks.map((b) => say(b, { boxes: boxesOf(blocks) }));
+const partsOf = (body: string) => (read(body).blocks[0] as TextBlock).parts;
+const equation = (...parts: string[]) => partsOf(p(math(...parts)))[0] as Extract<Part, { type: 'math' }>;
+const codes = (body: string) => review(read(body)).blocks.flatMap((b) => b.problems.map((q) => q.code));
+const SUP = '<w:vertAlign w:val="superscript"/>';
+const UNDERLINE = '<w:u w:val="single"/>';
+const cell = (inner: string, pr = '') => `<w:tc>${pr && `<w:tcPr>${pr}</w:tcPr>`}${inner}</w:tc>`;
+const tbl = (...rows: string[][]) => `<w:tbl>${rows.map((c) => `<w:tr>${c.join('')}</w:tr>`).join('')}</w:tbl>`;
+before(() => startSpeech());
+
+test('sample: every block comes back, in order, with the right kind and answer space', () => {
+  const { blocks } = read();
+  assert.deepEqual(blocks.map((b) => b.kind), ['heading', 'paragraph', 'heading', 'list item', 'equation', 'paragraph', 'list item', 'paragraph', 'picture', 'list item', 'paragraph', 'paragraph', 'picture', 'list item', 'table']);
+  assert.deepEqual(blocks.flatMap((b, i) => (b.kind !== 'table' && b.answer ? [[i, b.answer]] : [])), [[6, 3]]);
+});
+
+test('sample: exactly the planted problems are found, each pointing at its part', () => {
+  const found = review(read()).blocks.map((b, i) => [i + 1, ...b.problems.map((q) => q.code)]).filter((f) => f.length > 1);
+  assert.deepEqual(found, [[2, 'blank'], [4, 'typed-math'], [6, 'blank'], [8, 'fake-heading'], [9, 'picture-no-description'], [10, 'needs-colour', 'needs-position'], [11, 'blank'], [13, 'equation-picture'], [15, 'table-no-header']]);
+  const { blocks } = review(read());
+  assert.deepEqual([blocks[1], blocks[3], blocks[8], blocks[9]].map((b) => b.problems[0].part), [1, 0, 0, 0]);
+  assert.equal(blocks[3].problems[0].found, 'x2 - 5x + 6 = 0');
+});
+
+const KNOWN: [name: string, omml: string[], heard: string][] = [
+  ['fraction with an exponent', [frac(sup(r('x'), r('2')) + r('+1'), r('2x'))], 'the fraction with numerator x squared plus 1 and denominator 2 x'],
+  ['square root', [sqrt(sup(r('b'), r('2')) + r('-4ac'))], 'the square root of b squared minus 4 a c'],
+  ['cube root', [root(r('x'), r('3'))], 'the cube root of x'],
+  ['sum with limits', [nary('∑', r('i=1'), r('n'), sup(r('i'), r('2')))], 'the sum from i equals 1 to n of i squared'],
+  ['integral (Word leaves the sign out)', [nary('', r('0'), r('1'), r('x'))], 'the integral from 0 to 1 of x'],
+  ['matrix', [paren('[', ']', matrix([[r('1'), r('2')], [r('3'), r('4')]]))], 'the 2 by 2 matrix Row 1: 1 2 Row 2: 3 4'],
+  ['system of equations', [paren('{', '', lines([r('x+y=5'), r('2x-y=1')]))], '2 cases Case 1: x plus y equals 5 Case 2: 2 x minus y equals 1'],
+  ['aligned steps: & is not content', [lines([r('2x&=10'), r('x&=5')])], '2 lines Line 1: 2 x equals 10 Line 2: x equals 5'],
+  ['absolute value', [paren('|', '|', r('x-3'))], 'the absolute value of x minus 3'],
+  ['n choose k', [paren('(', ')', frac(r('n'), r('k'), 'noBar'))], 'n choose k'],
+  ['column vector is not "choose"', [paren('(', ')', matrix([[r('3')], [r('4')]]))], 'the 2 by 1 column matrix 3 4'],
+  ['number split across two Word runs', [r('12'), plain('.5')], '12.5'],
+  ['a point is two numbers', [paren('(', ')', r('3,4'))], 'open paren 3 comma 4 close paren'],
+  ['delta, not triangle', [r('a='), frac(r('Δv'), r('Δt'))], 'a equals Delta v over Delta t'],
+  ['subscript then square', [`<m:sSubSup><m:e>${r('x')}</m:e><m:sub>${r('1')}</m:sub><m:sup>${r('2')}</m:sup></m:sSubSup>`], 'x sub 1 squared'],
+  ['function', [func(sub(plain('log'), r('2')), r('8'))], 'the log base 2 of 8'],
+  ['vector', [accent('\u20D7', r('v'))], 'v right arrow'],
+  ['units as text', [r('9.8'), text(' m/s')], '9.8 m slash s'],
+  ['negative exponent', [r('3×'), sup(r('10'), r('-8'))], '3 times 10 to the negative 8 power'],
+  ['typed ² inside an equation', [r('x²')], 'x squared'],
+  ['a word and a product', [r('area=lw')], 'area equals l w'],
+];
+test(`${KNOWN.length} equations: Word math -> MathML -> the exact words expected, and the page's gate lets each through`, () => {
+  for (const [name, omml, heard] of KNOWN) {
+    const eq = equation(...omml);
+    assert.equal(sayMath(eq.mathml), heard, name);
+    assert.deepEqual(eq.problems, [], name);
+    assert.equal(safeMathml(eq.mathml), eq.mathml.replace(/<!--.*?-->/g, ''), name);
+  }
+  assert.equal(equation(...KNOWN[0][1]).mathml, '<math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>1</mn></mrow><mrow><mn>2</mn><mi>x</mi></mrow></mfrac></math>');
+});
+
+// Word 16 file from docxjs (github.com/VolodymyrBaydalka/docxjs, Apache-2.0): tests/render-test/equation
+test('a file written by Word 16 itself: nothing unread, nothing unsure', () => {
+  const doc = readDocx(new Uint8Array(readFileSync(new URL('fixtures/word16-equations.docx', import.meta.url))), DOMParser);
+  assert.deepEqual([doc.lost, (doc.blocks as TextBlock[]).flatMap((b) => b.parts.flatMap((i) => (i.type === 'math' ? i.problems : [])))], [[], []]);
+  const heard = say(doc.blocks[0]);
+  for (const part of ['the cube root of 7 equals w', 'the fraction with numerator negative b plus or minus the square root of b squared minus 4 a c and denominator 2 a', 'the sum over k of n choose k', 'the 3 by 3 matrix']) assert.ok(heard.includes(part), part);
+});
+
+test('nothing is dropped quietly: whatever cannot be read is reported', () => {
+  assert.deepEqual(equation(r('x+'), `<m:future><m:e>${r('9')}</m:e></m:future>`).problems, ['a part that cannot be read']);
+  assert.deepEqual(equation(`<m:nary><m:naryPr><m:chr m:val="∑"/><m:supHide m:val="1"/></m:naryPr><m:sub>${r('i')}</m:sub><m:sup>${r('9')}</m:sup><m:e>${r('i')}</m:e></m:nary>`).problems, ['a hidden part that has text in it']);
+  assert.deepEqual(equation(frac(r('1'), '')).problems, ['an empty box']);
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const doc = read(
+    p('<w:r><w:sym w:font="Symbol" w:char="F070"/></w:r>') + p('<w:r><w:instrText> EQ \\f(1,2) </w:instrText></w:r>') + p(run('Answer: 42', '<w:vanish/>')) +
+      p('<w:sdt><w:sdtPr><w:dropDownList><w:listItem w:displayText="mitosis"/><w:listItem w:displayText="meiosis"/></w:dropDownList></w:sdtPr><w:sdtContent>' + run('Pick') + '</w:sdtContent></w:sdt>'),
+    [['rId9', 'header', 'header1.xml'], ['rId10', 'chart', 'charts/chart1.xml']],
+    { 'word/header1.xml': `<w:hdr ${W}><w:p><w:r><w:t>Per</w:t></w:r><w:r><w:t>iod 3</w:t></w:r></w:p></w:hdr>`, 'word/charts/chart1.xml': '<c xmlns="x"><t>Rain by month</t><v>12</v></c>' },
+  );
+  assert.deepEqual(doc.lost, ['symbol F070 in font Symbol', ' EQ \\f(1,2) ', 'drop-down choices: mitosis, meiosis', 'chart: Rain by month 12']);
+  assert.deepEqual(doc.elsewhere, [['header', 'Period 3'], ['hidden text', 'Answer: 42']]);
+  assert.deepEqual(words(doc), ['Pick']);
+  assert.deepEqual(review(doc).file.map((f) => f.code), ['not-read', 'not-read', 'not-read', 'not-read', 'outside-page', 'outside-page']);
+});
+
+test('blanks: silent at NVDA defaults, counted at "most", a labelled box once fixed', () => {
+  const [block] = read(p(run('x = ________'))).blocks;
+  assert.equal(say(block), 'x equals');
+  assert.equal(say(block, { level: MOST }), 'x equals 8 line');
+  assert.deepEqual(onPage([block]), ['x equals Blank 1, after x equals, edit']);
+});
+
+test('every way teachers make a blank is one blank, and look-alikes are none', () => {
+  const tabs = (leader: string, ...at: number[]) => `<w:tabs>${at.map((pos) => `<w:tab w:val="left" w:leader="${leader}" w:pos="${pos}"/>`).join('')}</w:tabs>`;
+  const count = (body: string) => partsOf(body).filter((i) => i.type === 'blank').length;
+  const one: [string, string][] = [
+    ['underlined tabs', p(run('Speed: ') + run('\t\t', UNDERLINE))],
+    ['underlined with its label', p(run('Speed:      ', UNDERLINE))],
+    ['underlined spaces around underscores', p(run('Speed: ') + run('    ____    ', UNDERLINE))],
+    ['spaced underscores', p(run('Speed: _ _ _ _'))],
+    ['dots', p(run('Speed: ..........'))],
+    ['ellipsis characters', p(run('Speed: …………'))],
+    ['two underscores alone', p(run('Speed: __ m'))],
+    ['split over runs', p(run('Speed: __') + run('__', '<w:b/>') + run('_____ m'))],
+    ['dotted tab', p(run('Speed:\t'), tabs('dot', 9000))],
+    ['underscore tab, then a unit', p(run('Speed:\t m'), tabs('underscore', 5000))],
+    ['second stop has the leader', p(run('a)\tSpeed\t'), '<w:tabs><w:tab w:val="left" w:pos="400"/><w:tab w:val="right" w:leader="dot" w:pos="9000"/></w:tabs>')],
+    ['Word placeholder', p(`${run('Speed: ')}<w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent>${run('Click or tap here to enter text.')}</w:sdtContent></w:sdt>`)],
+    ['old form field', p(`${run('Speed: ')}<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:textInput/></w:ffData></w:fldChar></w:r>`)],
+  ];
+  for (const [name, body] of one) assert.equal(count(body), 1, name);
+  assert.equal(count(p(run('The ____ ____ sat')) ), 2);
+  assert.equal(count(p(run('Name\tDate\t'), tabs('underscore', 4000, 9000))), 2);
+  for (const [name, body] of [
+    ['snake_case', p(run('Call my_function in Python'))], ['dunder', p(run('Write __init__ first'))], ['a pause...', p(run('Wait... what....'))],
+    ['contents line', p(run('Chapter one\t12'), tabs('dot', 9000))], ['underlined words', p(run('the big cat', UNDERLINE))], ['plain tab', p(run('A. 3\tB. 4'))],
+  ]) assert.equal(count(body), 0, name);
+});
+
+test('typed math: flagged, the exact words to replace are found, and the dash is still heard', () => {
+  const body = p(run('Solve x') + run('2', SUP) + run(' - 5x = 0.'));
+  assert.equal(say(read(body).blocks[0]), 'Solve x2 - 5x equals 0.');
+  assert.deepEqual(codes(body), ['typed-math']);
+  const found = (body: string) => review(read(body)).blocks[0].problems.find((q) => q.code === 'typed-math')?.found;
+  assert.equal(found(body), 'x2 - 5x = 0');
+  assert.equal(found(p(run('Find the value of 3x^2 + 2 when x is 4.'))), '3x^2 + 2');
+  assert.equal(found(p(run('What is sqrt(16)?'))), 'sqrt(16)');
+  assert.equal(found(p(run('It is a 5 m') + run('2', SUP) + run(' room.'))), '5 m2');
+  for (const fine of [run('Due Friday the 9') + run('th', SUP), run('The Ca') + run('2+', SUP) + run(' ion'), run('as Smith said') + run('4', SUP), run('le 1') + run('er', SUP) + run(' mai')]) assert.equal(found(p(fine)), undefined);
+});
+
+test('colour and position: some instructions are flagged, ordinary physics is not', () => {
+  const flagged = [
+    'Use the red line to find the slope.', 'Find the area of the shaded region.', 'The points shown in blue are data.', 'Look at the figure on the right.', 'Use the left-hand diagram.', 'Read the graph at the top of the page.',
+    'Find the words in red and write what they mean.', 'Which country is shaded in green?', 'Then colour the nucleus blue.', 'Read the sentence highlighted in yellow.', 'What does the red one show?', 'Look at the green triangle.', 'Color the even numbers red.',
+    'Use the diagram opposite.', 'Read the box on the right.', 'Use the table overleaf.',
+  ];
+  const fine = ['A red ball is thrown upward at 12 m/s.', 'A force of 5 N acts to the right.', 'Find the missing side of the right triangle.', 'What is on the right side of the equation?', 'Is the green car faster than the blue car?', 'The ball starts at the top of the ramp.', 'Graph the line y = 2x + 1.', 'Show your work in the box below.',
+    'Iron is found in red blood cells.', 'Which parts in green plants make food?', 'What color is the sky?', 'A bag holds red ones and blue ones.', 'Push the box to the right.', 'Look at the picture above.'];
+  for (const s of flagged) assert.equal(codes(p(run(s))).length, 1, s);
+  for (const s of fine) assert.deepEqual(codes(p(run(s))), [], s);
+  const [colour] = review(read(p(run('Now use the ', '<w:i/>') + run('red', '<w:b/>') + run(' line here.')))).blocks[0].problems;
+  assert.deepEqual([colour.part, colour.found], [1, 'red line']);
+});
+
+test('coloured and highlighted words keep their colour, and then a line that names the colour is flagged', () => {
+  const line = p(run('The big red dog.'));
+  assert.deepEqual(codes(line), []);
+  const doc = read(p(run('Stop', '<w:color w:val="C00000"/>') + run(' and ') + run('go', '<w:highlight w:val="green"/>') + run(' now', '<w:color w:val="1F1F1F"/>')) + line);
+  assert.deepEqual(review(doc).blocks[1].problems.map((q) => [q.code, q.found]), [['needs-colour', 'red']]);
+  assert.match(toPage(doc, 'Test.docx'), /<p><span class="ink red">Stop<\/span> and <mark class="green">go<\/mark> now<\/p>/);
+});
+
+test('a table with no header: the top row is named in Word, not on the web page, and the message says so', () => {
+  const [{ block, problems: [problem] }] = review(read(tbl([cell(p(run('Time'))), cell(p(run('Speed')))], [cell(p(run('1'))), cell(p(run('5')))]))).blocks;
+  assert.match(say(block), /row 2, Time, column 1, 1, Speed, column 2, 5/);
+  assert.match(onPage([block])[0], /row 2, column 1, 1, column 2, 5/);
+  assert.equal(problem.why, 'Word names the columns by itself, but on a web page the student hears only "row 2, column 1, 1, column 2, 5".');
+  assert.match(onPage([{ ...(block as TableBlock), header: true }])[0], /Speed, column 2, 5/);
+});
+
+test('column names under a title row, or in the row the teacher picks, and joined cells do not shift them', () => {
+  const row = (...cells: string[]) => cells.map((t) => cell(t && p(run(t))));
+  const joined = (text: string, wide: number) => cell(p(run(text)), `<w:gridSpan w:val="${wide}"/>`);
+  const doc = read(tbl([joined('Summer 1914', 3)], row('Month', 'Event', 'Country'), row('June', '', 'Austria'), [joined('July and August', 2), cell(p(run('France')))]));
+  const [{ block, problems: [problem] }] = review(doc).blocks;
+  assert.equal(problem.why, 'Word names the columns by itself, but on a web page the student hears only "row 3, column 1, June, column 2, blank, column 3...".');
+  const after = applyFix(doc, [0], { kind: 'header-row' });
+  assert.match(onPage(after.blocks)[0], /row 3, Month, column 1, June, Event, column 2, Answer for table 1, row 3, June, Event, edit, multi line, Country, column 3, Austria\nrow 4, Month, column 1, July and August, Country, column 2, France$/);
+  const html = toPage(after, 'Test.docx');
+  assert.match(html, /<thead><tr><td colspan="3"><p>Summer 1914<\/p><\/td><\/tr><tr><th scope="col"><p>Month/);
+  assert.match(onPage(applyFix(doc, [0], { kind: 'header-row', row: 0 }).blocks)[0], /row 2, Summer 1914, column 1, Month/);
+  assert.match(say(block), /row 2, Summer 1914, column 1, Month/); // Word itself goes by the first row
+  const marked = (r: string[]) => `<w:tr><w:trPr><w:tblHeader/></w:trPr>${r.join('')}</w:tr>`;
+  const [two] = read(`<w:tbl>${marked(row('A', 'B'))}${marked(row('C', 'D'))}<w:tr>${row('1', '2').join('')}</w:tr></w:tbl>`).blocks as TableBlock[];
+  assert.deepEqual([two.header, two.names], [true, 1]);
+});
+
+test('with no title the first line that looks like a heading is taken for it, also beside a logo, and else the page is named after the file', () => {
+  const bold = (text: string) => run(text, '<w:b/>');
+  const doc = read(p(image(1, 'Logo', 1, 1, 'School logo') + bold('Unit 3: Causes of the war')) + p(bold('Read the passage')) + p(run('It began in 1914.')));
+  assert.deepEqual(review(doc).blocks.map((b) => b.problems[0]?.suggest), [1, 2, undefined]);
+  const title = (w: Worksheet) => /<title>(.*)<\/title>[^]*<h1>(.*)<\/h1>/.exec(toPage(w, 'WW1 causes.docx'))!.slice(1);
+  assert.deepEqual(title(applyFix(doc, [1], { kind: 'heading', level: 2 })), ['WW1 causes', 'WW1 causes']);
+  assert.equal(title(applyFix(doc, [0], { kind: 'heading', level: 1 }))[0], 'Unit 3: Causes of the war');
+  const under = read(p(run('Rivers'), '<w:pStyle w:val="Heading1"/>') + p(bold('Part A')));
+  assert.equal(review(under).blocks[1].problems[0].suggest, 2);
+});
+
+test('problems inside a table cell say where they are', () => {
+  const inner = tbl([cell(p(run('deep ____')))]);
+  const doc = read(p(run('Intro')) + tbl([cell(p(run('A'))), cell(p(run('B')))], [cell(p(run('ok')) + p(run('x = ____'))), cell(inner)]));
+  const found = review(doc).blocks[1].problems.filter((q) => q.code === 'blank');
+  assert.deepEqual(found.map((q) => [q.at, q.part]), [[[1, 1, 0, 1], 1], [[1, 1, 1, 0, 0, 0, 0], 1]]);
+  for (const q of found) assert.match(say(blockAt(doc, q.at!)), /^(x equals|deep)$/);
+  assert.equal(review(doc).blocks[1].problems[0].at, undefined);
+});
+
+test('every reason is one plain sentence of at most 30 words, with no false claim', () => {
+  const long = 'word '.repeat(60);
+  const doc = read(
+    [p(run(`${long} ____ ____`)), p(run('Bold title', '<w:b/>')), p(image(1, 'Picture 1', 4, 3)), p(image(2, 'Picture 2', 1.75, 0.6)), p(image(2, 'Equation', 1.75, 0.6, long)), p(math(frac(r('1'), ''))), p(run(`${long} x^2 + 2x + 1 + 3 + 4 + 5 + 6 + 7 + 8 + 9`)), p(run('Use the red line in the graph on the right.')),
+      tbl([cell(p(run(long))), cell(p(run(long)), '<w:gridSpan w:val="2"/>')], [cell(p(run(long))), cell(p('')), cell(p(''))]), p('<w:r><w:sym w:font="Symbol" w:char="F070"/></w:r>'), p(run(long, '<w:vanish/>')),
+      p(`${run('Main')}<w:r><w:drawing><wps:txbx><w:txbxContent>${p(run('Hint'))}</w:txbxContent></wps:txbx></w:drawing></w:r>`)].join(''),
+  );
+  const { blocks, file } = review(doc);
+  const all = [...blocks.flatMap((b) => b.problems), ...file];
+  assert.equal(new Set(all.map((q) => q.code)).size, 13);
+  for (const { why } of all) {
+    assert.ok(why.split(/\s+/).length <= 30, `${why.split(/\s+/).length} words: ${why}`);
+    assert.ok(!/[.?!] [A-Z]/.test(why.replace(/"[^"]*"/g, '""')), `one sentence: ${why}`);
+    assert.ok(!/[–—·]|minus|underscore|exactly|bare number/i.test(why), why);
+  }
+});
+
+test('Google-Docs-style wrappers (w:sdt, three deep) around paragraphs, runs, cells and math', () => {
+  const box = (inner: string) => `<w:sdt><w:sdtPr><w:tag w:val="goog_rdk_0"/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+  const three = (inner: string) => box(box(box(inner)));
+  const doc = read(three(p(three(run('Solve ')) + three(math(frac(r('1'), r('2')))))) + `<w:tbl>${box(`<w:tr>${box(cell(p(run('cell'))))}</w:tr>`)}</w:tbl>`);
+  assert.deepEqual(words(doc), ['Solve one half', 'table with 1 rows and 1 columns\nrow 1, column 1, cell']);
+  assert.deepEqual(doc.lost, []);
+});
+
+test('text boxes are read once, and pictures in a group each count', () => {
+  const inBox = `<w:txbxContent>${p(run('Hint: use v'))}</w:txbxContent>`;
+  const doc = read(p(`${run('Main')}<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:txbx>${inBox}</wps:txbx></w:drawing></mc:Choice><mc:Fallback><w:pict><v:shape><v:textbox>${inBox}</v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>`));
+  assert.deepEqual(words(doc), ['Main', 'Hint: use v']);
+  assert.deepEqual(problems(doc.blocks[1]).map((q) => q.code), ['text-box']);
+  assert.deepEqual(doc.lost, []);
+  const pic = (n: number) => `<pic:pic xmlns:pic="p"><pic:cNvPr id="${n}" name="P${n}" descr="Photo ${n}"/><a:blip xmlns:a="a" r:embed="rIdImg${n}"/></pic:pic>`;
+  assert.deepEqual(partsOf(p(`<w:r><w:drawing><wp:docPr id="9" name="Group"/>${pic(1)}${pic(2)}</w:drawing></w:r>${run('Look')}`)).filter((i) => i.type === 'image').map((i) => i.alt), ['Photo 1', 'Photo 2']);
+});
+
+test('joined cells: each remembers what it covers', () => {
+  const [t] = read(tbl([cell(p(run('Metal')), '<w:vMerge w:val="restart"/>'), cell(p(run('Tests')), '<w:gridSpan w:val="2"/>')], [cell(p(''), '<w:vMerge/>'), cell(p(run('Acid'))), cell(p(run('Water')))])).blocks as TableBlock[];
+  assert.deepEqual(t.spans, [[[1, 2], [2, 1]], [[1, 0], [1, 1], [1, 1]]]);
+  assert.deepEqual(problems(t).map((q) => q.code), ['table-no-header', 'table-merged']);
+  const page = toPage({ lang: 'en', blocks: [t], lost: [], elsewhere: [] }, 'Test.docx');
+  assert.match(page, /<tr><td rowspan="2"><p>Metal<\/p><\/td><td colspan="2"><p>Tests<\/p><\/td><\/tr><tr><td><p>Acid/);
+  assert.ok(!page.includes('Answer for table'));
+});
+
+test('names from the file never reach inherited properties', () => {
+  const doc = read(p(run('hi', '<w:vertAlign w:val="constructor"/><w:rStyle w:val="__proto__"/>'), '<w:pStyle w:val="constructor"/>') + p(math(accent('constructor', r('v')), '<constructor/>', `<m:r><m:rPr><m:scr m:val="&quot;&gt;&lt;img src=x&gt;"/></m:rPr><m:t>x</m:t></m:r>`)) + p('<w:r><w:drawing><a:blip xmlns:a="a" r:embed="k"/></w:drawing></w:r>'), [['k', 'image', 'media/x.constructor']], { 'word/media/x.constructor': 'x' });
+  assert.equal((doc.blocks[0] as TextBlock).parts[0].type === 'text' && (doc.blocks[0] as any).parts[0].script, undefined);
+  assert.equal((doc.blocks[2] as any).parts[0].src, null);
+  assert.ok(!(doc.blocks[1] as any).parts[0].mathml.includes('<img'));
+});
+
+test('old equation-editor objects are flagged, and a described picture is not asked about again', () => {
+  const doc = read(p('<w:r><w:object><v:shape style="width:60pt;height:30pt"><v:imagedata r:id="rIdImg2"/></v:shape><o:OLEObject ProgID="Equation.DSMT4" r:id="rId7"/></w:object></w:r>') + p(run('Look')));
+  assert.deepEqual(problems(doc.blocks[0]).map((q) => q.code), ['equation-picture']);
+  const after = applyFix(doc, [0], { kind: 'describe', part: 0, text: 'v equals d over t' });
+  assert.deepEqual(problems(after.blocks[0]), []);
+});
+
+test('a description that Word wrote by itself is asked about, one that a teacher wrote is not', () => {
+  const asked = (alt: string) => problems(read(p(image(1, 'Picture 1', 4, 3, alt)) + p(run('Look'))).blocks[0]).map((q) => q.why)[0];
+  for (const alt of ['image1.png', 'IMG_2041.jpeg', 'Picture 3', 'Description automatically generated']) assert.match(asked(alt), /which does not say what the picture shows/, alt);
+  for (const tail of ['Description automatically generated', 'Description automatically generated with medium confidence', 'AI-generated content may be incorrect.']) assert.match(asked(`A graph of a line\n\n${tail}`), /"A graph of a line", which Word guessed by itself/, tail);
+  for (const alt of ['A graph of a line', 'Picture of a cell with five arrows', 'Map']) assert.equal(asked(alt), undefined, alt);
+});
+
+test('a picture keeps its size in Word, never shows what Word hides, and is reported when a page cannot show it', () => {
+  const page = (w: Worksheet) => toPage(w, 'Test.docx');
+  const doc = read(p(image(1, 'Graph', 4, 3)) + p(run('Look')));
+  assert.match(page(doc), /<img src="data:image\/png;base64,[^"]+" alt="Picture with no description" width="384">/);
+  assert.deepEqual(onPage(doc.blocks)[0], 'graphic, Picture with no description');
+  const cut = read(p(image(1, 'Graph', 4, 3).replace('<a:stretch>', '<a:srcRect b="25000" l="-500"/><a:stretch>')) + p(run('Look')));
+  assert.deepEqual((cut.blocks[0] as any).parts[0].crop, [0, 0, 0, 0.25]);
+  assert.ok(!page(cut).includes('<img')); // the page cuts it first, see web/lib/pictures.ts
+  const old = read(p('<w:r><w:pict><v:shape><v:imagedata r:id="rIdImg1" croptop="16384f" cropright=".5"/></v:shape></w:pict></w:r>') + p(run('Look')));
+  assert.deepEqual((old.blocks[0] as any).parts[0].crop, [0, 0.25, 0.5, 0]);
+  const emf = read(p('<w:r><w:drawing><wp:docPr id="4" name="Picture 4" descr="A cell"/><a:blip xmlns:a="a" r:embed="k"/></w:drawing></w:r>') + p(run('Look')), [['k', 'image', 'media/cell.emf']], { 'word/media/cell.emf': 'x' });
+  assert.deepEqual(review(emf).file.map((q) => q.why), ['The picture "Picture 4 cell.emf" is not on the student page, because it is not saved in the file as a PNG or JPEG.']);
+  assert.deepEqual(onPage(emf.blocks)[0], 'Picture: A cell');
+});
+
+test('rewording takes the whole sentence, also when a word in it is bold, and leaves powers and links alone', () => {
+  const doc = read(p(run('Use the ') + run('red', '<w:b/>') + run(' line in the graph.')) + p(run('Solve x') + run('2', SUP) + run(' with the red line.')));
+  const texts = (w: Worksheet, i: number) => (w.blocks[i] as TextBlock).parts.map((q) => (q.type === 'text' ? q.text : `<${q.type}>`));
+  assert.deepEqual(texts(applyFix(doc, [0], { kind: 'reword', part: 1, text: 'Use the steep line: ____.' }), 0), ['Use the steep line: ', '<blank>', '.']);
+  assert.deepEqual(texts(applyFix(doc, [1], { kind: 'reword', part: 2, text: ' with the steep line.' }), 1), ['Solve x', '2', ' with the steep line.']);
+});
+
+test('an equation with two doubts is one thing to fix, and a spot keeps its name when the line changes', () => {
+  const [{ problems: found }] = review(read(p(math(frac(r('1'), ''), `<m:future>${r('9')}</m:future>`)))).blocks;
+  assert.deepEqual(found.map((q) => q.code), ['equation-unsure']);
+  assert.match(found[0].why, /an empty box and a part that cannot be read|a part that cannot be read and an empty box/);
+  const doc = read(p(run('Solve x^2 + 1 ') + image(1, 'A', 4, 3) + image(2, 'B', 4, 3)));
+  const spots = (w: Worksheet) => review(w).blocks[0].problems.filter((q) => q.code === 'picture-no-description').map((q) => q.id);
+  assert.deepEqual(spots(applyFix(doc, [0], { kind: 'equation', part: 0, mathml: '<mi>x</mi>' })), spots(doc));
+  assert.equal(new Set(spots(doc)).size, 2);
+});
+
+test('after the file is changed in Word, each line that stayed the same is found again', () => {
+  const [a, b, c] = ['one', 'two', 'one'].map((t) => p(run(`${t} ____`), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'));
+  const picture = p(image(1, 'Graph', 4, 3));
+  const table = (text: string) => tbl([cell(p(run('A'))), cell(p(run('B')))], [cell(p(run(text))), cell(p(''))]);
+  assert.deepEqual([...sameBlocks(read(a + b + picture + c + table('1')).blocks, read(p(run('New first ____')) + a + b + picture + c + table('2')).blocks)], [[0, 1], [1, 2], [2, 3], [3, 4]]);
+});
+
+test('files made to be slow or huge are read quickly or refused', () => {
+  let nested = p(run('deep'));
+  for (let i = 0; i < 18; i++) nested = tbl([cell(nested), cell(p(run('b')))], [cell(p(run('1'))), cell(p(run('2')))]);
+  const start = performance.now();
+  const { blocks } = review(read(nested + p(run(`a) ${' '.repeat(60_000)}x`))));
+  assert.ok(onPage(blocks.map((b) => b.block))[0].length < 20_000);
+  assert.ok(performance.now() - start < 4000, `${performance.now() - start} ms`);
+  assert.throws(() => read(p(run('a'.repeat(21 * 1024 * 1024)))), /too large/);
+});
+
+test('every case or line of an equation starts a new line of words', () => {
+  const [block] = read(p(math(paren('{', '', lines([r('x+y=5'), r('2x-y=1')]))))).blocks;
+  assert.equal(say(block), '2 cases\nCase 1: x plus y equals 5\nCase 2: 2 x minus y equals 1');
+  assert.equal(say(read(p(run('Look at Line 3: the poet sighs.'))).blocks[0]), 'Look at Line 3: the poet sighs.');
+});
+
+test('fixing the sample changes what is heard, leaves the old worksheet alone, and clears each problem', () => {
+  const old = read();
+  const copy = structuredClone(old);
+  const mathml = '<mrow><msup><mi>x</mi><mn>2</mn></msup><mo>−</mo><mn>5</mn><mo>&#8290;</mo><mi>x</mi><mo>+</mo><mn>6</mn><mo>=</mo><mn>0</mn></mrow>'; // as the formula editor writes it
+  let w = applyFix(old, [3], { kind: 'equation', part: 0, mathml });
+  w = applyFix(w, [7], { kind: 'heading', level: 2 });
+  w = applyFix(w, [8], { kind: 'describe', part: 0, text: 'Figure 1. Distance against time.' });
+  w = applyFix(w, [9], { kind: 'reword', part: 0, text: 'Use the steep line in Figure 1 to find the speed: ____ m/s.' });
+  w = applyFix(w, [12], { kind: 'equation', part: 0, mathml: '<mi>v</mi><mo>=</mo><mfrac><mi>d</mi><mi>t</mi></mfrac>' });
+  w = applyFix(w, [14], { kind: 'header-row' });
+  w = applyFix(w, [13], { kind: 'answer-space', lines: 1 });
+  const heard = onPage(w.blocks);
+  assert.equal(heard[3], '1. Use the formula below to solve x squared minus 5 x plus 6 equals 0.');
+  assert.equal(heard[7], 'heading level 2, Part B: Reading a graph');
+  assert.equal(heard[9], '3. Use the steep line in Figure 1 to find the speed: Blank 5, after Figure 1 to find the speed, edit m slash s.');
+  assert.equal(heard[12], 'v equals d over t');
+  assert.equal(w.blocks[12].kind, 'equation');
+  assert.match(heard[14], /row 3, Time \(s\), column 1, 1, Distance \(m\), column 2, Answer for table 1, row 3, 1, Distance \(m\), edit, multi line/);
+  assert.match(heard[13], /Answer to 4\. Copy your readings into the table\. edit, multi line$/);
+  assert.deepEqual(new Set(review(w).blocks.flatMap((b) => b.problems.map((q) => q.code))), new Set(['blank']));
+  assert.deepEqual(old, copy);
+});
+
+test('a fix pointed at the wrong thing throws', () => {
+  const w = read();
+  assert.throws(() => applyFix(w, [99], { kind: 'heading', level: 2 }), RangeError);
+  assert.throws(() => applyFix(w, [0], { kind: 'header-row' }), TypeError);
+  assert.throws(() => applyFix(w, [0], { kind: 'describe', part: 0, text: 'x' }), TypeError);
+  assert.throws(() => applyFix(w, [14], { kind: 'heading', level: 2 }), TypeError);
+  assert.throws(() => applyFix(w, [1], { kind: 'equation', part: 1, mathml: '<mi>x</mi>' }), TypeError);
+});
+
+test('typed equations: only the allowed MathML gets through', () => {
+  for (const bad of [
+    '<mi><script>alert(1)</script></mi>', '<mtext><img src=x onerror=alert(1)></mtext>', '<annotation-xml encoding="text/html"><b>x</b></annotation-xml>', '<semantics><mi>x</mi></semantics>', '<maction actiontype="toggle"><mi>x</mi></maction>',
+    '<mglyph src="http://x"/>', '<mi>x</mi></math><p>hi</p>', '<mi>x', '<mi>x</mo>', '<mrow><mi>x</mi>', '<mi>x</mi><', '<MI>x</MI>', '<mi a=b>x</mi>', '<mi title="a>b">x</mi>', '<style>*{}</style>', '<mtext><mi>x</mi></mtext>', '<mi>a</mi><math></math>', '', ' ', '<mrow></mrow>', '<mrow>?<mo>+</mo></mrow>', '<![CDATA[<b>]]><mi>x</mi>', '<?x?><mi>x</mi>',
+  ]) assert.throws(() => safeMathml(bad), NotReadable, bad);
+  const clean = safeMathml('<math display="block" onclick="alert(1)"><mi href="javascript:alert(1)" style="color:red" mathvariant="bold" id="x">x</mi><mo stretchy="yes">&lt;</mo><!-- <script> --><mtext>a &amp; b & c &#60;b></mtext></math>');
+  assert.equal(clean, '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi mathvariant="bold">x</mi><mo>&lt;</mo><mtext>a &amp; b &amp; c &#60;b&gt;</mtext></math>');
+  assert.throws(() => safeMathml('<mi>x</mi><mo>&ne;</mo><mn>3</mn>'), NotReadable); // it would be read "ampersand n e semicolon"
+  assert.equal(safeMathml(clean), clean);
+  const doc = read(p(run('x')));
+  (doc.blocks[0] as TextBlock).parts = [{ type: 'math', mathml: '<mi><img src=x></mi>', problems: [] }];
+  assert.throws(() => toPage(doc, 'Test.docx'), NotReadable); // the page checks again, whoever made the worksheet
+  const slow = performance.now();
+  assert.throws(() => safeMathml(`<mi ${'a="b" '.repeat(50_000)}`));
+  assert.ok(performance.now() - slow < 2000);
+});
+
+test('question numbers survive interruptions, letters nest, deleted text stays out, headings keep their number', () => {
+  const item = (t: string, level = 0) => p(run(t), `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="1"/></w:numPr>`);
+  const doc = read(item('one') + item('part', 1) + item('part', 1) + p(run('between')) + item('two') + p(`${run('kept')}<w:del><w:r><w:delText>gone</w:delText></w:r></w:del><w:ins>${run(' added')}</w:ins>`) + p(run('Three'), '<w:pStyle w:val="Heading2"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'));
+  assert.deepEqual(words(doc), ['1. one', 'a) part', 'b) part', 'between', '2. two', 'kept added', 'heading level 2, 3. Three']);
+});
+
+test('bad files: one plain sentence or two that say what to do, as NotReadable', () => {
+  const zip = (files: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])));
+  const start = { '_rels/.rels': '<Relationships xmlns="x"><Relationship Id="a" Type="x/officeDocument" Target="d.xml"/></Relationships>' };
+  const ole = (rest = '') => strToU8(`\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1${rest}`, true);
+  const cases: [string, Uint8Array, RegExp][] = [
+    ['empty', new Uint8Array(), /empty.*save it/],
+    ['old .doc', ole('W\0o\0r\0d\0D\0o\0c\0'), /old Word file.*Save As/],
+    ['password', ole('.'.repeat(500) + [...'EncryptedPackage'].join('\0')), /password.*remove/],
+    ['pdf', strToU8('%PDF-1.7 ...'), /PDF.*Word file/],
+    ['pages', zip({ 'Index/Document.iwa': 'x' }), /Pages.*Export/],
+    ['jpeg', strToU8('\xFF\xD8\xFF\xE0', true), /picture/],
+    ['png', strToU8('\x89PNG\r\n', true), /picture/],
+    ['iphone photo', strToU8('\0\0\0\x18ftypheic', true), /picture/],
+    ['rich text', strToU8('{\\rtf1'), /rich text/],
+    ['plain text', strToU8('hello'), /not a Word file/],
+    ['other zip', zip({ 'a.txt': 'hi' }), /not a Word file/],
+    ['a spreadsheet', zip({ ...start, 'd.xml': '<workbook/>' }), /not a Word file/],
+    ['cut short', makeDocx().slice(0, 3000), /damaged/],
+    ['broken xml', zip({ ...start, 'd.xml': '<w:document xmlns:w="w"><w:body>' }), /damaged/],
+    ['entity tricks', zip({ ...start, 'd.xml': '<!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>' }), /damaged/],
+    ['unzips too big', zipSync({ 'd.xml': new Uint8Array(201 * 1024 * 1024) }, { level: 1 }), /too large/],
+    ['over the size limit', new Uint8Array(MAX_FILE + 1), /over 50 MB/],
+    ['no words', makeDocx(p('')), /no text/],
+    ['a scan pasted in', makeDocx(p(image(1, 'Scan', 7, 9))), /pictures but no text/],
+  ];
+  for (const [name, bytes, says] of cases) {
+    assert.throws(() => readDocx(bytes, DOMParser), (e: Error) => e instanceof NotReadable && says.test(e.message) && !/[–—·]/.test(e.message), name);
+  }
+});

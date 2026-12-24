@@ -1,0 +1,205 @@
+// Seeded random worksheets. The generator keeps its own count of what it wrote, and the engine has to agree.
+import assert from 'node:assert/strict';
+import { before, test } from 'node:test';
+import { DOMParser } from '@xmldom/xmldom';
+import { boxesOf } from './boxes.ts';
+import { applyFix, blockAt } from './fix.ts';
+import { review, say, sayMath, startSpeech } from './listen.ts';
+import { safeMathml } from './mathml.ts';
+import { toPage } from './page.ts';
+import { readDocx } from './read-docx.ts';
+import { image, M, makeDocx, p, run, style } from './sample.ts';
+import { flatText, textBlocks } from './text.ts';
+import type { Block, Fix, Path, Worksheet } from './types.ts';
+
+const RUNS = 300;
+before(() => startSpeech());
+
+const HOSTILE = ['<script>alert(1)</script>', '"><img src=x onerror=alert(1)>', '</textarea></main><h1>', "' onfocus='alert(1)", '<!--', ']]>', '&lt;b&gt;', 'javascript:alert(1)', '${alert(1)}', '</style><style>*{}', '<math><mi>', '\\u003cb>', 'data-name'];
+const WORDS = ['What', 'Explain', 'why', 'the', 'river', 'x', '=', '12', 'cell?', 'Name:', '1.', 'a)', 'B.', 'Solve', 'speed.', 'red line', 'true or false', '(', '-'];
+
+function sheet(seed: number) {
+  let state = seed + 1;
+  const random = () => { // mulberry32
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
+  const below = (n: number) => Math.floor(random() * n);
+  const pick = <T>(items: readonly T[]) => items[below(items.length)];
+  const some = (most: number, make: () => string) => Array.from({ length: 1 + below(most) }, make).join('');
+
+  const marks: string[] = []; // every piece of text gets a mark of its own, so losing or doubling one shows
+  const mark = () => { marks.push(`zq${marks.length}k`); return marks.at(-1)!; };
+  let blanks = 0;
+  let mathBlanks = 0;
+  let emptyCells = 0;
+  const words = () => `${pick(WORDS)} ${random() < 0.3 ? `${pick(HOSTILE)} ` : ''}${mark()} `;
+  const looks = ['', '', '<w:b/>', '<w:i/>', '<w:vertAlign w:val="superscript"/>', '<w:u w:val="single"/>', '<w:rStyle w:val="toString"/>', '<w:color w:val="C00000"/>', '<w:highlight w:val="yellow"/>'];
+  const math = (): string => {
+    const atom = () => (random() < 0.15 ? (mathBlanks++, M.r('___')) : M.r(pick(['x', '2', 'ab', '3.5', '−', '=', '<', '&', '"'])));
+    const e = (deep: number): string => (deep && random() < 0.6 ? pick([() => M.frac(e(deep - 1), e(deep - 1)), () => M.sup(e(deep - 1), e(deep - 1)), () => M.sqrt(e(deep - 1)), () => M.paren(pick(['(', '[', '&quot;', '&lt;']), ')', e(deep - 1)), () => M.matrix([[e(0), e(0)]]), () => M.nary('∑', e(0), e(0), e(deep - 1))])() : atom());
+    return M.math(M.text(`${mark()} `), e(2), M.r('+'), e(1)); // the sign keeps two blanks in a row from being one long blank
+  };
+  const inline = () =>
+    pick([
+      () => run(words(), pick(looks)), () => run(words(), pick(looks)), () => run(words()),
+      () => (blanks++, `${run('_'.repeat(3 + below(50)))}${run(' then ')}`),
+      () => (blanks++, `${run('__', '<w:b/>')}${run('___')}${run(' then ')}`),
+      () => (blanks++, `${run('\t\t', '<w:u w:val="single"/>')}${run(' then ')}`),
+      math,
+      () => image(1 + below(2), pick(HOSTILE), 1 + below(5), 0.5 + below(3), random() < 0.5 ? pick(HOSTILE) : ''),
+      () => `<w:hyperlink r:id="${pick(['good', 'bad'])}">${run(words())}</w:hyperlink>`,
+      () => `<w:ins>${run(words())}</w:ins><w:del><w:r><w:delText>gone</w:delText></w:r></w:del>`,
+      () => run(words(), '<w:vanish/>'),
+      () => `<m:oMath><m:strange><m:r><m:t>${mark()}</m:t></m:r></m:strange></m:oMath>`,
+      () => `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:txbx><w:txbxContent>${p(run(words()))}</w:txbxContent></wps:txbx></w:drawing></mc:Choice><mc:Fallback><w:t>copy</w:t></mc:Fallback></mc:AlternateContent></w:r>`,
+      () => `<w:sdt><w:sdtContent>${run(words())}</w:sdtContent></w:sdt>`,
+    ])();
+  const paragraph = () => p(`${run(`${mark()} `)}${some(4, inline)}`, pick(['', '', style('Heading2'), style('nothing'), ...[0, 1, 2].map((l) => `<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr>`)]));
+  const table = (deep: number): string => {
+    const [high, wide] = [1 + below(4), 1 + below(4)];
+    const cells = Array.from({ length: high }, () => Array.from({ length: wide }, () => random() < 0.35));
+    const corner = high > 1 && cells[0].some((empty) => !empty);
+    cells.forEach((row, r) => row.forEach((empty, c) => { if (empty && !(corner && r + c === 0)) emptyCells++; }));
+    return `<w:tbl>${cells.map((row, r) => `<w:tr>${r === 0 && random() < 0.4 ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${row.map((empty) => `<w:tc>${empty ? p('') : some(2, () => block(deep - 1))}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
+  };
+  const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : paragraph());
+  const body = some(7, () => block(2));
+  const bytes = makeDocx(body, [['good', 'hyperlink', 'https://example.org/?a=1&b="2"', 'External'], ['bad', 'hyperlink', 'javascript:alert(1)', 'External']]);
+  return { worksheet: readDocx(bytes, DOMParser), marks, blanks, mathBlanks, emptyCells, random, below, pick };
+}
+
+const freeze = <T>(value: T): T => {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) Object.values(Object.freeze(value)).forEach(freeze);
+  return value;
+};
+const each = (check: (s: ReturnType<typeof sheet>) => void) => {
+  for (let seed = 0; seed < RUNS; seed++) {
+    try {
+      const made = sheet(seed);
+      freeze(made.worksheet); // so any change to the worksheet by review, toPage or a fix throws
+      check(made);
+    } catch (error) {
+      throw new Error(`seed ${seed}: ${(error as Error).message}`, { cause: error });
+    }
+  }
+};
+const textIn = (w: Worksheet) => Array.from(textBlocks(w.blocks), ({ block }) => block.parts.map((i) => (i.type === 'text' ? i.text : i.type === 'math' ? i.mathml : '')).join('')).join('\n');
+
+test(`${RUNS} random worksheets: every piece of text is in a block or reported, once`, () => {
+  each(({ worksheet, marks }) => {
+    const everywhere = [textIn(worksheet), ...worksheet.lost, ...worksheet.elsewhere.map(([, t]) => t)].join('\n');
+    const found = Array.from(everywhere.matchAll(/zq\d+k/g), (m) => m[0]);
+    assert.deepEqual(found.toSorted(), marks.toSorted());
+    assert.ok(!/gone|copy/.test(everywhere));
+  });
+});
+
+test(`${RUNS} random worksheets: one box for each blank, open question and empty cell, and one name field`, () => {
+  each(({ worksheet, blanks, mathBlanks, emptyCells }) => {
+    const answers = Array.from(textBlocks(worksheet.blocks)).filter(({ block }) => block.answer).length;
+    const page = toPage(worksheet, 'Test.docx');
+    const boxes = page.slice(page.indexOf('<main>'), page.indexOf('<script>')).match(/<(?:input|textarea)[ >]/g) ?? [];
+    const own = /<label>Name <input/.test(page) ? 1 : 0;
+    assert.equal(boxes.length, blanks + mathBlanks + emptyCells + answers + own);
+    assert.equal(page.match(/ data-name>/g)?.length, 1);
+  });
+});
+
+test(`${RUNS} random worksheets: the preview says every box by the name it has on the page, in the same order`, () => {
+  each(({ worksheet }) => {
+    const names = Array.from(toPage(worksheet, 'Test.docx').matchAll(/<(?:input|textarea)[^>]* aria-label="([^"]*)"/g), ([, name]) => name.replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(+code)));
+    const boxes = boxesOf(worksheet.blocks);
+    assert.deepEqual(Array.from(boxes.values()).flat().map(({ name }) => name), names);
+    const heard = worksheet.blocks.map((block) => say(block, { boxes })).join('\n');
+    assert.equal(heard.match(/\bedit\b/g)?.length ?? 0, names.length);
+    const starts = (text: string) => text.match(/Blank \d+|Equation blank(?: \d+)?, in|Answer (?:to|for)/g);
+    assert.deepEqual(starts(heard), starts(names.join('\n')));
+  });
+});
+
+// Reads the page strictly: anything that looks like a tag has to be one the page is allowed to write.
+const ALLOWED = new Map(Object.entries({
+  h1: '', h2: '', h3: '', p: 'id role', label: '', strong: '', u: '', sup: '', sub: '', em: '', br: '', a: 'href', img: 'src alt width', span: 'class aria-hidden', mark: 'class', input: 'type autocomplete aria-label data-name', textarea: 'rows autocomplete aria-label data-name', ul: '', ol: 'type', li: 'value class',
+  div: 'class role aria-label tabindex id hidden', table: '', thead: '', tbody: '', tr: '', th: 'scope colspan rowspan', td: 'colspan rowspan', section: 'id aria-label', button: 'type id', main: '',
+  math: 'xmlns display', mrow: '', mi: 'mathvariant', mn: 'mathvariant', mo: '', mtext: '', mfrac: 'linethickness', msqrt: '', mroot: '', msup: '', msub: '', msubsup: '', munder: '', mover: 'accent', munderover: '', mtable: '', mtr: '', mtd: '',
+}).map(([name, attributes]) => [name, new Set(attributes.split(' '))]));
+test(`${RUNS} random worksheets: hostile text, descriptions, names and links stay text`, () => {
+  each(({ worksheet }) => {
+    const page = toPage(worksheet, 'Test.docx');
+    assert.equal(page.match(/<script/g)?.length, 1);
+    const main = page.slice(page.indexOf('<main>'), page.indexOf('<script>')).replace('</main>', '');
+    for (const [, inner] of main.matchAll(/<([^/][^>]*)>/g)) {
+      const [name] = inner.split(/[ >]/);
+      assert.ok(ALLOWED.has(name), `tag ${name}`);
+      const rest = inner.slice(name.length).replace(/ ([\w-]+)(?:="([^"]*)")?/g, (_, key: string, value = '') => {
+        assert.ok(ALLOWED.get(name)!.has(key), `${key} on ${name}`);
+        if (key === 'href') assert.match(value, /^https:\/\/example\.org\/\?a=1&#38;b=&#34;2&#34;$/);
+        if (key === 'src') assert.match(value, /^data:image\/png;base64,[\w+/=]+$/);
+        return '';
+      });
+      assert.equal(rest, '', inner);
+    }
+  });
+});
+
+test(`${RUNS} random worksheets: one fix changes one block and nothing else, and what is fixed can be read and exported`, () => {
+  each(({ worksheet, random, below, pick }) => {
+    const spots: { path: Path; fix: Fix }[] = [];
+    const visit = (blocks: Block[], base: Path) => blocks.forEach((block, i) => {
+      const path = [...base, i];
+      if (block.kind === 'table') return spots.push({ path, fix: { kind: 'header-row' } }), block.rows.forEach((row, r) => row.forEach((cell, c) => visit(cell, [...path, r, c])));
+      spots.push({ path, fix: { kind: 'heading', level: 1 + below(6) } }, { path, fix: { kind: 'answer-space', lines: pick([0, 1, 3] as const) } });
+      block.parts.forEach((q, part) => {
+        if (q.type === 'text') spots.push({ path, fix: { kind: 'reword', part, text: `${pick(HOSTILE)} ____ new` } });
+        if (q.type === 'image') spots.push({ path, fix: { kind: 'describe', part, text: pick(HOSTILE) } }, { path, fix: { kind: 'decorative', part } });
+        if (q.type !== 'blank') spots.push({ path, fix: { kind: 'equation', part, mathml: '<mfrac><mi>d</mi><mi>t</mi></mfrac>' } });
+      });
+    });
+    visit(worksheet.blocks, []);
+    const { path, fix } = pick(spots);
+    const next = applyFix(worksheet, path, fix);
+
+    // Walk down both worksheets: everything beside the path is the very same object.
+    let [was, now]: [Block[], Block[]] = [worksheet.blocks, next.blocks];
+    for (let at = 0; ; at += 3) {
+      assert.equal(now.length, was.length);
+      was.forEach((b, i) => assert.equal(now[i] === b, i !== path[at]));
+      const [a, b] = [was[path[at]], now[path[at]]];
+      if (at === path.length - 1 || a.kind !== 'table' || b.kind !== 'table') break;
+      const [r, c] = [path[at + 1], path[at + 2]];
+      a.rows.forEach((row, y) => row.forEach((cell, x) => assert.equal(b.rows[y][x] === cell, !(y === r && x === c))));
+      [was, now] = [a.rows[r][c], b.rows[r][c]];
+    }
+    const target = blockAt(next, path);
+    if (fix.kind === 'equation' && target.kind !== 'table') {
+      const before = blockAt(worksheet, path);
+      const keep = (b: Block) => (b.kind === 'table' ? 0 : b.parts.filter((q) => q.type !== 'text').length);
+      assert.equal(target.parts.filter((q) => q.type === 'math' && q.mathml.includes('<mi>d</mi><mi>t</mi>')).length, 1);
+      assert.ok(keep(target) >= keep(before)); // no blank, picture or other equation went missing
+    }
+    const numbers = Array.from(textBlocks(next.blocks), ({ block }) => block.parts.flatMap((q) => (q.type === 'blank' ? [q.n] : []))).flat();
+    assert.equal(new Set(numbers).size, numbers.length);
+    for (const { block, problems } of review(next).blocks) {
+      assert.equal(typeof say(block, random() < 0.5 ? { boxes: boxesOf(next.blocks) } : {}), 'string');
+      for (const q of problems) {
+        const here = q.at ? blockAt(next, q.at) : block;
+        if (q.part !== undefined) assert.ok(here.kind !== 'table' && here.parts[q.part], q.code);
+        if (q.found && here.kind !== 'table') assert.ok(flatText(here.parts).includes(q.found), q.code);
+        assert.ok(q.why.split(/\s+/).length <= 30, q.why);
+      }
+    }
+    toPage(next, 'Test.docx');
+  });
+});
+
+test(`${RUNS} random equations: every one passes the page's gate unchanged and has words`, () => {
+  each(({ worksheet }) => {
+    for (const { block } of textBlocks(worksheet.blocks)) for (const q of block.parts) if (q.type === 'math') {
+      assert.equal(safeMathml(q.mathml), q.mathml.replace(/<!--.*?-->/g, ''));
+      assert.ok(sayMath(q.mathml));
+    }
+  });
+});

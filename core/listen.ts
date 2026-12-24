@@ -1,0 +1,213 @@
+// What a screen reader would say for each block, and what goes wrong.
+// Text rules follow NVDA's published defaults. Math wording is speech-rule-engine's ClearSpeak: close to what NVDA and JAWS say, not identical.
+// @ts-ignore the package ships no types
+import SRE from 'speech-rule-engine';
+import type { Box, Boxes } from './boxes.ts';
+import { CHOOSE } from './omml.ts';
+import { namedBy, numberBlanks } from './questions.ts';
+import { canShow, clip, flatText, textBlocks, typedMath } from './text.ts';
+import type { Block, Part, Path, Picture, Problem, ProblemCode, TableBlock, Worksheet } from './types.ts';
+
+const DEFAULT = 1; // NVDA punctuation level "some" (its default)
+export const MOST = 2;
+
+// character: [spoken name, level at which it is spoken] (facts checked in NVDA source/locale/en/symbols.dic)
+const SYMBOL: Record<string, [name: string, level: number]> = {
+  '=': ['equals', 1], '+': ['plus', 1], '−': ['minus', 1], '×': ['times', 1], '÷': ['divide by', 1], '*': ['star', 1], '/': ['slash', 1], '%': ['percent', 1], '#': ['number', 1], '&': ['and', 1], '°': ['degrees', 1], '<': ['less', 1], '>': ['greater', 1], '→': ['right arrow', 1], '²': ['superscript 2', 1], '³': ['superscript 3', 1], '□': ['white square', 1],
+  '≤': ['less-than or equal to', 0], '≥': ['greater-than or equal to', 0], '≠': ['not equal to', 0], '√': ['square root', 0], '½': ['one half', 0],
+  '_': ['line', 2], '^': ['caret', 2], '-': ['dash', 2], '(': ['left paren', 2], ')': ['right paren', 2], '|': ['bar', 2], '[': ['left bracket', 2], ']': ['right bracket', 2], '~': ['tilda', 2],
+};
+// Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
+const PASSED_ON = new Set(['-', '(', ')']);
+const SAID_BEFORE_A_NUMBER = /(?<![\p{L}\p{N}_])[-−](?=[$£€]?\.?\d)/gu; // "-5" is "minus 5", but " - 5" is only a pause
+
+function sayText(text: string, level: number) {
+  return text.replace(SAID_BEFORE_A_NUMBER, 'minus ').replace(/(.)\1{3,}|./gsu, (match: string, repeated?: string) => {
+    const [name, needs] = SYMBOL[repeated ?? match] ?? [];
+    if (!name) return match;
+    if (level < needs) return PASSED_ON.has(match) ? match : ' ';
+    return ` ${repeated ? `${match.length} ` : ''}${name} `;
+  });
+}
+
+const STYLE = 'TriangleSymbol_Delta'; // without this, Δx is read "triangle x"
+export const startSpeech = (options?: Record<string, unknown>): Promise<unknown> => SRE.setupEngine({ locale: 'en', domain: 'clearspeak', modality: 'speech', style: STYLE, ...options });
+const heard = new Map<string, string>(); // the engine is slow, and a worksheet is read again after every fix
+export function sayMath(mathml: string): string {
+  if (!heard.has(mathml)) heard.set(mathml, wordsFor(mathml));
+  return heard.get(mathml)!;
+}
+function wordsFor(mathml: string): string {
+  // The engine reads "n choose k" as a column matrix and * as "asterisk"; MathCAT, which NVDA uses, says "choose" and "times".
+  const speakable = mathml.replaceAll(CHOOSE[0], '<mrow>').replaceAll(CHOOSE[1], '<mo>choose</mo>').replaceAll(CHOOSE[2], '</mrow>').replace(/<mo>[*∗]<\/mo>(?!<\/msup>)/g, '<mo>×</mo>');
+  return SRE.toSpeech(speakable);
+}
+
+const LINE_BREAK = '\uE000'; // a private character no worksheet uses
+const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/ ([.,;:?!])/g, '$1').trim().replaceAll(LINE_BREAK, '\n');
+/** What stands on the student page for a picture nobody described. */
+export const NO_DESCRIPTION = 'Picture with no description';
+
+interface Hearing {
+  level?: number;
+  /** The answer boxes of the student page. Without them it is the Word file, where blanks are not boxes yet. */
+  boxes?: Boxes;
+}
+
+/** An answer box: its name, then what kind of box it is. */
+export const sayBox = ({ name, rows }: Box, level = DEFAULT) => tidy(`${sayText(name, level)}${/[.?!]$/.test(name) ? '' : ','} edit${rows ? ', multi line' : ''}`);
+
+/** The words for one block. */
+export function say(block: Block, { level = DEFAULT, boxes }: Hearing = {}): string {
+  if (block.kind === 'table') return tableLines(block, { level, boxes }).map((line) => tidy(line.map(({ before, cell }) => before + (cell ? sayCell(block, cell, { level, boxes }) : '')).join(', '))).join('\n');
+  const box = (key: object) => (boxes?.get(key) ?? []).map((one) => ` ${sayBox(one, level)} `).join('');
+  const part = (i: Part) => {
+    if (i.type === 'math') return ` ${sayMath(boxes ? numberBlanks(i.mathml) : i.mathml).replace(/ (?=(?:Case|Line) \d+: )/g, LINE_BREAK)} ${box(i)}`;
+    if (i.type === 'blank') return boxes ? box(i) : sayText(i.raw, level).replace(/[▢⬜⬚☐]/gu, ' ');
+    if (i.type === 'text') return `${i.href ? ' link ' : ''}${sayText(i.text, level)}`;
+    if (i.decorative) return '';
+    if (boxes && !canShow(i)) return i.alt ? ` Picture: ${i.alt} ` : ' Picture not included ';
+    return ` graphic${i.alt || boxes ? `, ${i.alt || NO_DESCRIPTION}` : ''} `;
+  };
+  const lead = `${block.kind === 'heading' ? `heading level ${block.level}, ` : ''}${block.list?.text ? `${sayText(block.list.text, level)} ` : ''}`;
+  return tidy(lead + block.parts.map(part).join('') + box(block));
+}
+
+type Cell = [row: number, column: number];
+
+/** What is heard for the inside of a cell. */
+export function sayCell(table: TableBlock, [r, c]: Cell, { level = DEFAULT, boxes }: Hearing = {}): string {
+  const cell = table.rows[r][c];
+  const [box] = boxes?.get(cell) ?? [];
+  return cell.map((b) => say(b, { level, boxes })).join(' ') || (box ? sayBox(box, level) : 'blank');
+}
+
+/** One line for the size of the table, then one for each row: what is said before each cell, and which cell it is. */
+export function tableLines(table: TableBlock, { level = DEFAULT, boxes }: Hearing = {}): { before: string; cell?: Cell }[][] {
+  const { rows, spans, header } = table;
+  // Recent Word lets NVDA use the top row as headers without a mark. A web page does not.
+  const top = (boxes && table.names) || 0;
+  // A column is named by its words only. A table or an answer box in there would say itself again in every row.
+  const names = rows[top].map((cell) => cell.map((b) => (b.kind === 'table' ? '' : say(b, { level, boxes: boxes && new Map() }))).join(' '));
+  const name = (r: number, c: number) => names[(header || !boxes ? namedBy(table, r, c, top) : undefined) ?? -1] || undefined;
+  return [
+    [{ before: `table with ${rows.length} rows and ${Math.max(...rows.map((row) => row.length))} columns` }],
+    ...rows.map((row, r) => [
+      { before: `row ${r + 1}` },
+      ...row.flatMap((_, c) => (spans?.[r][c][1] === 0 ? [] : [{ before: `${[name(r, c), `column ${c + 1}`].filter(Boolean).join(', ')}, `, cell: [r, c] as Cell }])),
+    ]),
+  ];
+}
+
+// ---- problems
+const HUES = 'red|blue|green|yellow|orange|purple|pink|brown|gr[ae]y|black|white';
+const HUE = `${HUES}|colou?red|shaded|highlighted`;
+const COLOUR = new RegExp([
+  `\\b(?:${HUE})\\s+(?:(?:dashed|dotted|solid|thick|thin)\\s+)?(?:lines?|curves?|arrows?|dots?|points?|bars?|regions?|sections?|areas?|parts?|segments?|text|words?|letters?|numbers?|circles?)\\b`,
+  `\\bthe\\s+(?:${HUE})\\s+(?:ones?|shapes?|triangles?|squares?|rectangles?|labels?)\\b`,
+  `\\b(?:shown|written|marked|drawn|printed|labell?ed|shaded|highlighted|outlined|circled|underlined|colou?red)\\s+(?:in\\s+)?(?:${HUES})\\b`,
+  // "the words in red", but not "in red blood cells"
+  `\\b(?:words?|text|letters?|numbers?|sentences?|phrases?|parts?|lines?|areas?|regions?|countr(?:y|ies)|shapes?|box(?:es)?|cells?|ones?|those|bars?|points?|dots?|arrows?|questions?|sections?|labels?|values?|keywords?|verbs?|nouns?|adjectives?)\\s+in\\s+(?:${HUES})\\b(?=\\s*(?:[^\\p{L}\\s]|$|(?:and|or)\\s+(?!(?:${HUES})\\b)|(?:on|in|at|to|for|from|with|that|which|are|is|was|were|shows?|means?|below|above)\\b))`,
+  `\\bcolou?r\\s+(?:in\\s+)?(?:the|each|every|all|it|them|your)\\b[^.,;:?!]{0,40}?\\s(?:${HUES})\\b`,
+].join('|'), 'iu');
+const FIGURE = 'figure|graph|diagram|picture|image|table|chart|map|drawing|photo|grid|number line';
+const PLACE = new RegExp([
+  `\\b(?:${FIGURE})s?\\s+(?:is\\s+|shown\\s+)?(?:on|to|at|in)\\s+(?:the|your)\\s+(?:left|right|top|bottom)\\b`,
+  `\\b(?:left|right)(?:[- ]hand)?\\s+(?:${FIGURE})\\b`,
+  '\\bbox\\s+on\\s+(?:the|your)\\s+(?:left|right)\\b',
+  `\\b(?:(?:${FIGURE}|box|text|page)\\s+)?overleaf\\b`,
+  `\\b(?:${FIGURE}|box|text|page)\\s+opposite\\b|\\bopposite\\s+page\\b`,
+].join('|'), 'i');
+
+/** A description somebody meant. Word also writes file names there, and guesses of its own. */
+const FILE_NAME = /^\S+\.(?:png|jpe?g|gif|bmp|webp|emf|wmf|svg|tiff?)$|^(?:image|picture|img|photo|screenshot|graphic|chart|diagram)[\s_-]*\d*$/i;
+const GUESSED = /\s*(?:description automatically generated(?: with \w+ confidence)?|AI-generated content may be incorrect)\.?/gi;
+export const ownWords = (alt: string) => (FILE_NAME.test(alt) ? '' : alt.replace(GUESSED, '').trim());
+
+function looksLikeEquation({ alt, name, ole, inches: [wide, high] = [0, 0] }: Picture): boolean {
+  if (/^(?:equation|mathtype)/i.test(ole ?? '') || /equation|formula|mathtype|\\frac|\\sqrt/i.test(`${alt} ${name}`)) return true;
+  // shortcut: a size guess, so it only asks the teacher; measure it on real worksheets before trusting it more
+  return !ownWords(alt) && high > 0 && high <= 0.8 && wide <= 5 && wide / high >= 1.8;
+}
+
+interface Around {
+  /** The heading above, for the level to suggest. 0 when the worksheet has no title yet and this could be it. */
+  above?: number;
+  /** Where the block sits; problems inside table cells carry their own. */
+  path?: Path;
+  /** Colours the teacher gave to words anywhere in the worksheet. */
+  hues?: string[];
+}
+
+/** What goes wrong in one block. */
+export function problems(block: Block, { above = 1, path = [], hues = [] }: Around = {}): Problem[] {
+  const out: Problem[] = [];
+  const flag = (code: ProblemCode, why: string, more?: Partial<Problem>) => out.push({ code, why, ...(path.length > 1 && { at: path }), ...more });
+  if (block.box) flag('text-box', 'A floating box starts here, so the student may hear it at the wrong moment, after the paragraph it is attached to.');
+  if (block.kind === 'table') {
+    const values = (block.names ?? 0) + 1;
+    if (!block.header && block.rows.length > values) flag('table-no-header', `Word names the columns by itself, but on a web page the student hears only "${clip(say(block, { boxes: new Map() }).split('\n')[values + 1])}".`);
+    if (block.merged) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
+    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { above, path: [...path, r, c, k], hues }));
+    return out;
+  }
+  const { parts } = block;
+  const text = flatText(parts);
+  const partAt = (offset: number) => parts.findIndex((_, k) => flatText(parts.slice(0, k + 1)).length > offset);
+  const blanks = parts.filter((i) => i.type === 'blank');
+  if (blanks.length) {
+    const heard = clip(say(block));
+    const silent = !blanks.some((i) => say({ ...block, kind: 'paragraph', list: null, parts: [i] }));
+    const hears = `${heard ? `the student hears "${heard}" and has` : 'the student hears nothing and has'} no way to know an answer goes there.`;
+    flag('blank', silent ? `${blanks.length === 1 ? 'The blank is' : 'The blanks are'} silent, so ${hears}` : `T${hears.slice(1)}`, { part: parts.indexOf(blanks[0]) });
+  }
+  const line = text.replaceAll('\uFFFC', '').trim();
+  const allBold = !!line && parts.every((i) => i.type === 'image' || (i.type === 'text' && (i.bold || !i.text.trim()))); // a logo may share the line with the title
+  const inTable = path.length > 1; // a bold cell is a column name, not a heading
+  if (block.kind === 'paragraph' && !inTable && ((allBold && line.length <= 80 && !/[.,;?!]$/.test(line)) || block.title))
+    flag('fake-heading', 'The student hears this as ordinary text and cannot jump to it, because it only looks like a heading.', { suggest: block.title || !above ? 1 : Math.min(Math.max(2, above), 6) });
+  for (const [part, i] of parts.entries()) {
+    if (i.type === 'image' && !i.decorative && !i.checked) {
+      const own = ownWords(i.alt);
+      if (looksLikeEquation(i)) flag('equation-picture', `If this picture is an equation, the student hears ${i.alt ? `only the description "${clip(i.alt)}" and ` : ''}none of the math.`, { part, id: i.id });
+      else if (!i.alt) flag('picture-no-description', 'The student hears that there is a picture, but not what it shows.', { part, id: i.id });
+      else if (!own) flag('picture-no-description', `The student hears only "${clip(i.alt)}", which does not say what the picture shows.`, { part, id: i.id });
+      else if (own !== i.alt) flag('picture-no-description', `The student hears "${clip(own)}", which Word guessed by itself, so it may be wrong.`, { part, id: i.id });
+    }
+    if (i.type === 'math') {
+      const doubts = [...new Set([...i.problems, ...(sayMath(i.mathml) ? [] : ['no words the voice can say'])])];
+      if (doubts.length) flag('equation-unsure', `This equation has ${doubts.slice(0, 2).join(' and ')}, so the student may hear it wrong or not at all.`, { part, id: i.id });
+    }
+  }
+  const used = hues.length ? new RegExp(`\\b(?:${hues.join('|').replace('grey', 'gr[ae]y')})\\b`, 'i').exec(text) : null; // words in that colour are in the file, so its name may point at them
+  for (const [code, m, reason] of [['needs-colour', COLOUR.exec(text) ?? used, 'does not help a student who cannot see the colours'], ['needs-position', PLACE.exec(text), 'does not help a student who cannot see the page']] as const) {
+    if (m) flag(code, `The student hears "${m[0]}", which ${reason}.`, { part: partAt(m.index), found: m[0] });
+  }
+  const typed = typedMath(parts);
+  if (typed) {
+    const heard = say({ ...block, kind: 'paragraph', list: null, parts: [{ type: 'text', text: typed.text }] });
+    flag('typed-math', `The student hears "${clip(heard)}", because this math is typed as plain text and its powers or roots are lost.`, { part: typed.from[0], found: typed.text });
+  }
+  return out;
+}
+
+/** Every block with its problems, plus anything in the file that the student page leaves out. */
+export function review(worksheet: Worksheet): { blocks: { block: Block; path: Path; problems: Problem[] }[]; file: Problem[] } {
+  const parts = Array.from(textBlocks(worksheet.blocks), ({ block }) => block.parts).flat();
+  const hues = [...new Set(parts.flatMap((i) => (i.type === 'text' ? [i.colour, i.mark] : [])))].filter((hue) => hue !== undefined);
+  // With no title, the first line that looks like a heading is most likely the title.
+  let above = worksheet.blocks.some((b) => b.kind === 'heading' && b.level <= 1) ? 1 : 0;
+  const blocks = worksheet.blocks.map((block, i) => {
+    if (block.kind === 'heading') above = block.level;
+    // Floating boxes in a row are one question to the teacher, not one for each line in them.
+    const found = problems(block, { above, path: [i], hues }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
+    if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
+    return { block, path: [i], problems: found };
+  });
+  const file: Problem[] = [
+    ...worksheet.lost.map((t) => ({ code: 'not-read' as const, why: `The student hears nothing for this, because it could not be read: "${clip(t)}".`, found: t })),
+    ...parts.flatMap((i) => (i.type === 'image' && !canShow(i) && !i.decorative ? [{ code: 'not-read' as const, why: `The picture${i.name && ` "${clip(i.name, 6)}"`} is not on the student page, because it is not saved in the file as a PNG or JPEG.`, found: i.name }] : [])),
+    ...worksheet.elsewhere.map(([where, t]) => ({ code: 'outside-page' as const, why: `The student does not hear this, because it is in the file's ${where}: "${clip(t)}".`, found: t })),
+  ];
+  return { blocks, file };
+}

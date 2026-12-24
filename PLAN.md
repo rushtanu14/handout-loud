@@ -1,0 +1,102 @@
+# Plan
+
+## What this is for
+
+A worksheet can look right and still leave a student with nothing to work with. A blank made of underscores is silent in
+a screen reader. So is an equation pasted as a picture. "Use the red line" says nothing to someone who cannot see the
+line. Whoever made the page cannot tell, because on paper it is all there.
+
+Handout Loud lets a teacher hear the worksheet first, fix each spot where it is, and hand out one web page that every
+student can complete.
+
+1. **A classroom teacher** with a blind or low-vision student this term, a worksheet due tomorrow, ten minutes, a school
+   laptop, and no idea what a screen reader sounds like.
+2. **A teacher of students with visual impairments**, who adapts many of these files a week and wants the slow parts done.
+3. **The student**, who opens the finished page with a keyboard and a screen reader, answers, saves and hands it in.
+
+## What it does
+
+- Everything happens on one screen, in the browser. No account and no upload. There is a sample worksheet to try.
+- The page as it looks on one side, the words that are heard on the other, with a play button for each line, one for all
+  of it, and a switch between before and after. Only voices that are on the device.
+- Checks that give a reason and a fix in place: silent blanks, pictures with no description, math typed as text, pictures
+  that are really equations, bold text posing as a heading, directions that rely on colour or position, tables without a
+  row that names the columns.
+- Word's own equations are read from the file. Anything unsure is shown, never hidden. The teacher types every
+  replacement. The app suggests an equation for typed math, and never makes up a description.
+- One file for the student: real headings, math a screen reader can say, a named box for every answer, and a button that
+  saves the answers. It works offline.
+
+## What it leaves out
+
+- PDFs, scans and photos. ReadableSTEM does these.
+- Descriptions or equations written by a language model.
+- Saving back into Word. A11yra does this.
+- Accounts, share links and stored worksheets.
+- Separate previews for JAWS, VoiceOver and ChromeVox.
+- A score, a badge or the word "compliant".
+- Chemistry, charts, SmartArt and languages other than English. The app says so instead of guessing.
+
+## What it does not claim
+
+- That it sounds exactly like a screen reader. The words come close to NVDA at its default settings, and no real screen
+  reader has been run against it.
+- That it helps blind students. Nobody blind has tried it yet. That is the first thing to do next.
+- That it finds every direction that relies on colour or position. It finds some.
+- That it works with Google Docs files. Nobody has tested one.
+- That it is the first of its kind. The README links five others.
+
+## How it looks
+
+The yellow domed paving at the edge of a train platform tells a person who cannot see it: stop, there is something here.
+Handout Loud uses the same mark for the same reason. Wherever the worksheet goes silent, the page shows a strip of yellow
+domes. When the spot is fixed, the strip becomes words or a named answer box. That strip is the one thing to remember, so
+everything around it stays plain.
+
+- **Colours:** concrete grey behind, paper for how it looks, ink for text, and one tactile yellow that always means
+  "something is here" or "press this". Yellow is never text on a light surface. Nothing is said by colour alone. The values are in
+  `web/index.css`, for light and dark.
+- **Type:** Atkinson Hyperlegible Next, drawn by the Braille Institute for readers with low vision. The spoken words are
+  the largest thing on the page.
+- **Movement:** the mark that follows the voice, and domes turning into an answer box. Both stop when the computer asks
+  for less motion.
+- **Words:** plain and short, for a busy teacher. No guilt and no inspiration. Blind people are readers and students here,
+  never a cause.
+
+The bar for access is higher than for anything else. Every control has a name and works from the keyboard, targets are 44
+pixels on touch, the spoken words have a contrast of 7:1, and at 400% zoom nothing is cut off. Nothing plays until it is asked to,
+so the page never talks over a screen reader.
+
+## How it is put together
+
+```
+core/     the engine. No network, no page. Runs in the browser and in Node tests.
+  types.ts      the shapes everything else is built on
+  omml.ts       Word math -> MathML. Reports what it does not understand.
+  mathml.ts     safeMathml(source): the one gate every equation passes before it is part of a page
+  read-docx.ts  readDocx(bytes, DOMParser?) -> Worksheet
+  text.ts       finds blanks and typed math in the words of a block
+  questions.ts  which lines are open questions, and which question a blank belongs to
+  boxes.ts      boxesOf(blocks) -> every answer box and its name, the same for the page and the words heard
+  listen.ts     startSpeech(), say(block, { level?, boxes? }) -> words, problems(block), review(worksheet)
+  fix.ts        applyFix(worksheet, path, fix) -> a new Worksheet, blockAt(worksheet, path)
+  page.ts       toPage(worksheet, fileName) -> one html file for the student
+  student.ts    the script and the styles of that file
+  sample.ts     builds the sample worksheet as a real .docx
+web/      React, Tailwind, shadcn/ui on Base UI, Motion, Phosphor icons
+server/   a small Hono server: the built page, strict headers, /health. It stores nothing.
+video/    the demo film, made from the real app
+public/sample.docx   the sample, written by `node core/sample.ts`
+```
+
+`review(worksheet)` returns `{ blocks: { block, path, problems }[], file: Problem[] }`.
+
+## Done means
+
+- A teacher who has never used a screen reader goes from file to student page in under five minutes with the sample,
+  without help.
+- The whole tool and the student page work with the keyboard alone, and axe finds nothing in either.
+- No request leaves the page after it loads. A test proves it.
+- Fixing a spot changes the words that are heard at once, and undo puts it back.
+- The student page saves its answers into a file that opens again with the answers in it, offline.
+- Broken, huge, password-protected, old .doc, .pdf and empty files each get one plain sentence that says what to do.
