@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { DOMParser } from "@xmldom/xmldom";
 import { problems } from "../../core/listen.ts";
 import { image, makeDocx, p, run } from "../../core/sample.ts";
+import { writeDocx } from "../../core/write-docx.ts";
 import type { Kept, Step } from "./desk.ts";
 
 Object.assign(globalThis, { DOMParser });
@@ -45,6 +46,17 @@ test("a file never takes the place of one whose work would be lost by that", () 
   assert.deepEqual([shared.id, shared.steps.length], ["", 1]);
   // One that this browser does not keep has no place, and is not on the start page.
   assert.equal(open(CELLS.with(3, "Look at the graph below."), { ...before, id: "" })!.note, "You had a file with this name open before. 1 of the 2 things you did are put back. The other lines have changed.");
+});
+
+test("the Word file that was saved here is known again under the old name", () => {
+  const before = kept("cells", CELLS, [3]);
+  const fixes: Step[] = [{ path: [0], fix: { kind: "reword", part: 0, text: "Use the steep line." } }, { path: [1], fix: { kind: "describe", part: 0, text: "A cell." } }];
+  for (const fix of fixes) {
+    const steps = [...before.steps, fix];
+    const { id, steps: back, note } = earlier(readDocx(writeDocx(before.bytes, steps).bytes), [{ ...before, steps }])!;
+    assert.deepEqual([id, back.map(({ path }) => path)], ["", [[3]]]);
+    assert.equal(note, "You had a file with this name open before. The fixes you saved are already in this one. The earlier file is still on the start page, as you left it.");
+  }
 });
 
 test("of several files with one name, the one with the same lines counts", () => {

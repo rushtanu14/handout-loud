@@ -74,12 +74,15 @@ export function earlier(now: Worksheet, kept: Kept[]) {
   if (!last) return;
   const { id, steps, drafts, places, share } = last;
   const back = moved(last, places);
+  // The Word file that was saved here may have the old name now. More of its lines are the way the fixes made them.
+  const inFile = sameBlocks(withSteps(readDocx(last.bytes), steps).blocks, now.blocks).size > places.size;
   const all = back.steps.length === steps.length;
   const same = share >= 0.5 && all && back.drafts.size === drafts.size;
   const stays = !same && id;
   let note = "";
-  if (back.steps.length || stays) note = `You had ${same ? "this file" : "a file with this name"} open before.`;
-  if (back.steps.length) note += all ? " Everything you did is put back." : ` ${back.steps.length} of the ${steps.length} things you did are put back. The other lines have changed.`;
+  if (back.steps.length || stays || inFile) note = `You had ${same ? "this file" : "a file with this name"} open before.`;
+  if (inFile) note += " The fixes you saved are already in this one.";
+  else if (back.steps.length) note += all ? " Everything you did is put back." : ` ${back.steps.length} of the ${steps.length} things you did are put back. The other lines have changed.`;
   if (stays) note += " The earlier file is still on the start page, as you left it.";
   return { ...back, id: same ? id : "", note: (same && last.note) || note };
 }
