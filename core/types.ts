@@ -1,3 +1,5 @@
+import type { Box } from './boxes.ts';
+
 /** What a Word file becomes once it is read. Shared by the engine, the page and the export. */
 export interface Worksheet {
   lang: string;
@@ -70,7 +72,7 @@ export type Block = TextBlock | TableBlock;
 export type ProblemCode =
   | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
   | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
-  | 'choices-or-parts'
+  | 'choices-or-parts' | 'sign'
   | 'not-read' | 'outside-page';
 
 export interface Problem {
@@ -83,8 +85,10 @@ export interface Problem {
   id?: number;
   /** Where it is, for problems inside a table cell. Defaults to the block itself. */
   at?: Path;
-  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. */
+  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign': the sign, or the words between two of them. */
   found?: string;
+  /** 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. */
+  ready?: { means: string; line: string }[];
   /** 'fake-heading': the level to suggest. */
   suggest?: number;
   /** 'choices-or-parts': the lines it is about, as in "a) to d)", and what they are taken for until the teacher says. */
@@ -94,12 +98,30 @@ export interface Problem {
 /** [block] at the top level, or [block, row, column, block] inside a table cell. */
 export type Path = number[];
 
+/** A piece of what is heard for one block. All the texts of a block, joined, are what is said. A new line starts with "\n". */
+export interface Sound {
+  /** What is said here. Empty when nothing is. */
+  text: string;
+  /** Where in the block it comes from: which part. Missing for what the voice adds by itself ("heading level 2"). */
+  part?: number;
+  /** Which letters of that part, when it is a part with words. A blank, an equation and a picture are always whole. */
+  from?: number;
+  to?: number;
+  /** For something inside a table: the way to it from the table, as [row, column, block]. An empty cell has no block, so only [row, column]. */
+  at?: Path;
+  /** It stands in the file, and nobody hears it. */
+  silent?: true;
+  /** The answer box that stands here on the student page. */
+  box?: Box;
+}
+
 export type Fix =
   | { kind: 'heading'; level: number }
   | { kind: 'header-row'; row?: number }
   | { kind: 'describe'; part: number; text: string }
   | { kind: 'decorative'; part: number }
-  | { kind: 'equation'; part: number; mathml: string }
+  /** `found` says which words, when more than one piece of math is typed in the same part. */
+  | { kind: 'equation'; part: number; mathml: string; found?: string }
   | { kind: 'reword'; part: number; text: string }
   | { kind: 'letters'; are: Letters }
   | { kind: 'answer-space'; lines: 0 | 1 | 3 };

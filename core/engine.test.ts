@@ -6,7 +6,7 @@ import { DOMParser } from '@xmldom/xmldom';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { applyFix, blockAt, sameBlocks } from './fix.ts';
 import { boxesOf } from './boxes.ts';
-import { MOST, problems, review, say, sayMath, startSpeech } from './listen.ts';
+import { hear, MOST, problems, review, say, sayMath, startSpeech } from './listen.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
 import { MAX_FILE, NotReadable, readDocx, repack } from './read-docx.ts';
@@ -102,6 +102,32 @@ test('nothing is dropped quietly: whatever cannot be read is reported', () => {
   assert.deepEqual(review(doc).file.map((f) => f.code), ['not-read', 'not-read', 'not-read', 'not-read', 'outside-page', 'outside-page']);
 });
 
+test('what is heard comes in pieces, each with the letters it stands for, and what is lost on the listener is a silent piece', () => {
+  const link = (inner: string) => `<w:hyperlink r:id="rId9">${inner}</w:hyperlink>`;
+  const doc = readDocx(makeDocx(
+    p(run('Is ~p true? ') + link(run('Help')) + run(' x = ________ or |y|')) + p(image(1, 'Picture 1', 4, 3) + math(frac(r('1'), r('2')))) + p(run('Part [B]'), '<w:pStyle w:val="Heading2"/>') + tbl([cell(p(run('Day'))), cell(p(run('Rain')))], [cell(p(run('~5'))), cell(p(''))], [cell(p(run('____'))), cell(p(run('7')))]),
+    [['rId9', 'hyperlink', 'https://example.org', 'External']],
+  ), DOMParser);
+  const [line, picture, heading, table] = doc.blocks;
+  const silent = { text: '', silent: true };
+  assert.deepEqual(hear(line), [
+    { text: 'Is', part: 0, from: 0, to: 3 }, { ...silent, part: 0, from: 3, to: 4 }, { text: ' p true?', part: 0, from: 4, to: 12 }, { text: ' link' }, { text: ' Help', part: 1, from: 0, to: 4 },
+    { text: ' x equals', part: 2, from: 0, to: 5 }, { ...silent, part: 3 }, { text: ' or', part: 4, from: 0, to: 4 }, { ...silent, part: 4, from: 4, to: 5 }, { text: ' y', part: 4, from: 5, to: 6 }, { ...silent, part: 4, from: 6, to: 7 },
+  ]);
+  assert.deepEqual(hear(picture), [{ text: 'graphic', part: 0 }, { text: ' one half', part: 1 }]);
+  assert.deepEqual(hear(heading), [{ text: 'heading level 2,' }, { text: ' Part B', part: 0, from: 0, to: 8 }]); // nothing is lost with these brackets
+  // Inside a table every piece has the way to it: row, column and block. An empty cell has no block.
+  assert.deepEqual(hear(table).slice(-11), [
+    { text: '\nrow 2' }, { text: ', Day, column 1,' }, { ...silent, at: [1, 0, 0], part: 0, from: 0, to: 1 }, { text: ' 5', at: [1, 0, 0], part: 0, from: 1, to: 2 }, { text: ', Rain, column 2,' }, { text: ' blank', at: [1, 1] },
+    { text: '\nrow 3' }, { text: ', Day, column 1,' }, { ...silent, at: [2, 0, 0], part: 0 }, { text: ', Rain, column 2,' }, { text: ' 7', at: [2, 1, 0], part: 0, from: 0, to: 1 },
+  ]);
+  // On the student page the boxes stand where the blanks were.
+  const boxes = boxesOf(doc.blocks);
+  assert.deepEqual(hear(line, { boxes }).filter(({ box }) => box), [{ text: ' Blank, after Help x equals, edit', part: 3, box: { name: 'Blank, after Help x =', rows: 0 } }]);
+  assert.deepEqual(hear(table, { boxes }).filter(({ box }) => box).map(({ at }) => at), [[1, 1], [2, 0, 0]]);
+  for (const sheet of [doc, read()]) for (const block of sheet.blocks) for (const hearing of [{}, { boxes: boxesOf(sheet.blocks) }]) assert.equal(hear(block, hearing).map(({ text }) => text).join(''), say(block, hearing));
+});
+
 test('blanks: silent at NVDA defaults, counted at "most", a labelled box once fixed', () => {
   const [block] = read(p(run('x = ________'))).blocks;
   assert.equal(say(block), 'x equals');
@@ -136,15 +162,52 @@ test('every way teachers make a blank is one blank, and look-alikes are none', (
   ]) assert.equal(count(body), 0, name);
 });
 
+test('signs that are left out without a word: found, with the line in words, and left alone where they do no work', () => {
+  const lost = (line: string) => review(read(p(run(line)))).blocks[0].problems.filter(({ code }) => code === 'sign');
+  const lines: [line: string, signs: string, ...ready: string[]][] = [
+    ['Is ~p true?', '~', 'Is not p true?', 'Is is similar to p true?'], ['p → ~(q ∨ r)', '~', 'p → not (q ∨ r)', 'p → is similar to (q ∨ r)'],
+    ['Triangle ABC ~ triangle DEF. Explain what this means.', '~', 'Triangle ABC is similar to triangle DEF. Explain what this means.', 'Triangle ABC not triangle DEF. Explain what this means.'],
+    ["△ABC~△A'B'C'", '~', "△ABC is similar to △A'B'C'", "△ABC not △A'B'C'"], ['It is ~5 km away.', '~', 'It is about 5 km away.'],
+    ['Write [2, 5) as an inequality.', '[', 'Write left bracket 2, 5 right parenthesis as an inequality.'], ['(-∞, 4]', ']', 'left parenthesis -∞, 4 right bracket'], ['Solve 2[x + 3] = 10.', '[ ]', 'Solve 2 left bracket x + 3 right bracket = 10.'],
+    ['4 · 3 =', '·', '4 times 3 ='], ['What is (-2)·(-3)?', '·', 'What is (-2) times (-3)?'],
+    ['Is {2} a subset of {1, 2, 3}?', '{ }', 'Is the set 2 a subset of the set 1, 2, 3?'], ['A = {x | x > 3}', '{ | }', 'A = the set of x such that x > 3'], ['P(A|B) = 0.5', '|', 'P(A given B) = 0.5'],
+  ];
+  for (const [line, signs, ...ready] of lines) {
+    const [spot, ...more] = lost(line);
+    assert.deepEqual([more.length, spot?.ready!.map((one) => one.line)], [0, ready], line);
+    assert.match(spot.why, new RegExp(`The signs? ${signs.split(' ').map((sign) => `\\${sign}`).join('(?:,| and) ')} (?:is|are) not said\\.$`), line);
+    for (const text of ready) assert.deepEqual(review(applyFix(read(p(run(line))), [0], { kind: 'reword', part: spot.part!, text })).blocks[0].problems, [], text);
+  }
+  assert.equal(lost('Triangle ABC ~ triangle DEF. Explain what this means.')[0].why, 'The student hears "Triangle ABC triangle DEF." The sign ~ is not said.');
+  assert.equal(lost(`Use what you know about lines and angles to show why it is true that ABC ~ DEF and say so.`)[0].why, 'The student hears "... it is true that ABC DEF and say so." The sign ~ is not said.');
+  assert.deepEqual(lost('Is ~p true?')[0].ready!.map((one) => one.means), ['not', 'is similar to']);
+  // A blank cuts the line into words that are replaced one at a time, and what stands beside it still counts.
+  const both = lost('4 · ____ = 12 and {1, 2} has ____ parts');
+  assert.deepEqual(both.map(({ part, ready }) => [part, ready![0].line]), [[0, '4 times '], [2, ' = 12 and the set 1, 2 has ']]);
+  for (const line of ['Name | Date | Period', '|Element|Symbol|', 'a) 12|b) 14', 'my_function', 'Unit 3 ~ Motion', '~ Good luck! ~', '~ 3 ~', 'WARM UP ~ DAY 3', 'See school.edu/~smith.', '[3 points]', '[3]', '[+2]', 'Part [B]', 'She said it [sic].', '[p. 5-7]', 'Pick one [A-D].',
+    'Quiz 3 · 20 points', 'Monday · 8:00', '8:00 · 9:30', '5 N·m', '3 · x = 12', 'Name · Date', '{your name}', '\\frac{1}{2}']) assert.deepEqual([lost(line), hear(read(p(run(line))).blocks[0]).filter((sound) => sound.silent)], [[], []], line);
+});
+
+test('the signs of a school worksheet are heard by the names NVDA has for them', () => {
+  for (const [line, heard] of [
+    ['In △ABC, AB ⊥ BC and m∠A = 40°.', 'In triangle ABC, AB perpendicular to BC and m angle A equals 40 degrees.'], ['Shade ⅔ of 1¼ bars.', 'Shade two thirds of 1 one quarter bars.'],
+    ['5 × 10⁴ and H₂O', '5 times 10 superscript 4 and H subscript 2 O'], ['A ∩ B = {3}', 'A intersection B equals 3'], ['4 · 3', '4 3'], ['See p.5 of school.edu by 9 a.m. on 3.5.', 'See p dot 5 of school dot edu by 9 a dot m. on 3.5.'],
+  ]) assert.equal(words(read(p(run(line))))[0], heard);
+});
+
 test('typed math: flagged, the exact words to replace are found, and the dash is still heard', () => {
   const body = p(run('Solve x') + run('2', SUP) + run(' - 5x = 0.'));
   assert.equal(say(read(body).blocks[0]), 'Solve x2 - 5x equals 0.');
   assert.deepEqual(codes(body), ['typed-math']);
-  const found = (body: string) => review(read(body)).blocks[0].problems.find((q) => q.code === 'typed-math')?.found;
+  const all = (body: string) => review(read(body)).blocks[0].problems.flatMap((q) => (q.code === 'typed-math' ? [q.found] : []));
+  const found = (body: string) => all(body)[0];
   assert.equal(found(body), 'x2 - 5x = 0');
   assert.equal(found(p(run('Find the value of 3x^2 + 2 when x is 4.'))), '3x^2 + 2');
   assert.equal(found(p(run('What is sqrt(16)?'))), 'sqrt(16)');
   assert.equal(found(p(run('What is x^2 + 4?'))), 'x^2 + 4');
+  // Word makes a long dash of the minus sign. A letter in front of a part is no math, and a dash between two sentences is no minus.
+  for (const [line, ...math] of [['Solve x^2 – 5x = 0.', 'x^2 – 5x = 0'], ['Is 2^3 · 2^4 = 2^7?', '2^3 · 2^4 = 2^7'], ['a) x^2 + 1 b) (x + 3)^2 c) 7', 'x^2 + 1', '(x + 3)^2'], ['Step 2 - x^2 + 1', 'x^2 + 1'], ['Find 10 - x^2.', '10 - x^2'], ['Solve x^2 = 4 - see page 5', 'x^2 = 4'], ['Area = 6s^2 = ____ cm^2', '6s^2 =', 'cm^2']])
+    assert.deepEqual(all(p(run(line))), math, line);
   assert.equal(found(p(run('2. |-5| = ____'))), '|-5| =');
   assert.equal(found(p(run('Solve 2|x - 1| < 5.'))), '2|x - 1| < 5');
   assert.equal(found(p(run('Simplify √(16 + 9).'))), '√(16 + 9)');
@@ -243,20 +306,20 @@ test('problems inside a table cell say where they are', () => {
   assert.equal(review(doc).blocks[1].problems[0].at, undefined);
 });
 
-test('every reason is one plain sentence of at most 30 words, with no false claim', () => {
+test('every reason is short and plain, with no false claim', () => {
   const long = 'word '.repeat(60);
   const doc = read(
     [p(run(`${long} ____ ____`)), p(run('Bold title', '<w:b/>')), p(image(1, 'Picture 1', 4, 3)), p(image(2, 'Picture 2', 1.75, 0.6)), p(image(2, 'Equation', 1.75, 0.6, long)), p(math(frac(r('1'), ''))), p(run(`${long} x^2 + 2x + 1 + 3 + 4 + 5 + 6 + 7 + 8 + 9`)), p(run('Use the red line in the graph on the right.')),
       tbl([cell(p(run(long))), cell(p(run(long)), '<w:gridSpan w:val="2"/>')], [cell(p(run(long))), cell(p('')), cell(p(''))]), p('<w:r><w:sym w:font="Webdings" w:char="F070"/></w:r>'), p(run(long, '<w:vanish/>')),
-      ...['1. Find the area.', 'a) 12', 'b) 14', '2. Circle the verb.', 'a) She sings.', 'b) They ran.'].map((l) => p(run(l))),
+      ...['1. Find the area.', 'a) 12', 'b) 14', '2. Circle the verb.', 'a) She sings.', 'b) They ran.', `${long} {1, 2} ~ [0, 5) and ${long}`].map((l) => p(run(l))),
       p(`${run('Main')}<w:r><w:drawing><wps:txbx><w:txbxContent>${p(run('Hint'))}</w:txbxContent></wps:txbx></w:drawing></w:r>`)].join(''),
   );
   const { blocks, file } = review(doc);
   const all = [...blocks.flatMap((b) => b.problems), ...file];
-  assert.equal(new Set(all.map((q) => q.code)).size, 15);
+  assert.equal(new Set(all.map((q) => q.code)).size, 16);
   for (const { why } of all) {
     assert.ok(why.split(/\s+/).length <= 30, `${why.split(/\s+/).length} words: ${why}`);
-    assert.ok(!/[.?!] [A-Z]/.test(why.replace(/"[^"]*"/g, '""')), `one sentence: ${why}`);
+    assert.ok(!/[.?!] (?!The signs? .{1,20} not said\.$)[A-Z]/.test(why.replace(/"[^"]*"/g, '""')), `one sentence, and one more for a sign: ${why}`);
     assert.ok(!/[–—·]|minus|underscore|exactly|bare number/i.test(why), why);
   }
 });

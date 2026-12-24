@@ -8,7 +8,8 @@ uniform vec3 eye, at, up;
 uniform float zoom, blur, focus, train, lamp, seed, desk;
 uniform sampler2D print;
 uniform vec4 page;          // x, z of the corner, then width and depth
-uniform vec4 blanks[6];     // a run of slabs: x, z of the corner, how many, and how many have come up
+uniform vec4 blanks[6];     // slabs: x, z of the corner, how many side by side, and how many have come up
+uniform vec2 kinds[6];      // how many rows of them, and how large they are
 out vec4 color;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -23,11 +24,11 @@ const float EDGE = 2.35, DEEP = .42;
 
 const float THICK = .2;
 
-/** A run of slabs, each with its nine domes. The corner is at the origin. */
-float slabAt(vec3 p, float count, float up) {
-  float i = clamp(floor(p.x / 3.), 0., count - 1.);
-  float risen = smoothstep(0., 1., clamp((up - i * .6) / 1.4, 0., 1.));
-  p += vec3(-i * 3., (1. - risen) * DEEP, 0.);
+/** Slabs side by side and in rows, each with its nine domes. The corner is at the origin. */
+float slabAt(vec3 p, float count, float up, float rows) {
+  float i = clamp(floor(p.x / 3.), 0., count - 1.), j = clamp(floor(p.z / 3.), 0., rows - 1.);
+  float risen = smoothstep(0., 1., clamp((up - (i + j) * .6) / 1.4, 0., 1.));
+  p += vec3(-i * 3., (1. - risen) * DEEP, -j * 3.);
   vec2 out2 = abs(p.xz - 1.5) - 1.47;
   // A small bevel, so the edge catches the light.
   float d = length(max(vec3(out2.x, p.y - THICK, out2.y) + .04, 0.)) - .04;
@@ -46,11 +47,12 @@ float map(vec3 p) {
     d = min(d, max(abs(p.y + .02) - .02, max(q.x, q.y)));
     for (int i = 0; i < 6; i++) {
       vec4 b = blanks[i];
+      vec2 kind = kinds[i];
       if (b.w <= 0.) continue;
       // Far from the slabs their outline is enough, and much quicker.
-      vec2 half1 = vec2(b.z * 1.5, 1.5);
+      vec2 half1 = vec2(b.z, kind.x) * 1.5 * kind.y;
       float away = length(max(abs(p.xz - b.xy - half1) - half1, 0.));
-      d = min(d, away > .6 ? away : slabAt(p - vec3(b.x, 0., b.y), b.z, b.w));
+      d = min(d, away > .6 ? away : slabAt((p - vec3(b.x, 0., b.y)) / kind.y, b.z, b.w, kind.x) * kind.y);
     }
     return d;
   }
@@ -102,7 +104,7 @@ vec3 shadeDesk(vec3 p, vec3 dir, float t) {
   }
   for (int i = 0; i < 6; i++) {
     vec4 b = blanks[i];
-    if (b.w > 0. && slabAt(p - vec3(b.x, 0., b.y), b.z, b.w) < p.y) {
+    if (b.w > 0. && slabAt((p - vec3(b.x, 0., b.y)) / kinds[i].y, b.z, b.w, kinds[i].x) * kinds[i].y < p.y) {
       base = YELLOW * (.86 + .2 * grain);
       shine = .2;
     }
@@ -159,7 +161,8 @@ vec3 look(vec2 where, vec2 lens) {
   vec3 target = eye + dir * (focus / dot(dir, f));
   vec3 from = eye + (r * lens.x + u * lens.y) * blur;
   dir = normalize(target - from);
-  float t = max(0., (from.y - .4) / max(-dir.y, .0001));
+  // Nothing is higher than this, so the ray can begin there.
+  float t = max(0., (from.y - (desk > .5 ? 1.3 : .4)) / max(-dir.y, .0001));
   if (dir.y > -.0005) t = 0.;
   float far = desk > .5 ? 260. : 90.;
   for (int i = 0; i < 110; i++) {
@@ -206,8 +209,8 @@ export interface Shot {
   lamp: number;
   /** Where the train is along the platform. */
   train?: number;
-  /** On the desk: runs of slabs, at most six. Where each begins, how many there are, and how many have come up. */
-  slabs?: [x: number, z: number, count: number, up: number][];
+  /** On the desk: slabs, at most six groups. Where each begins, how many side by side, how many have come up, how many rows, and how large they are (1 is as high as a line of print). */
+  slabs?: [x: number, z: number, count: number, up: number, rows?: number, size?: number][];
 }
 
 /** The page is `width` domes wide. Its corner is at the origin. */
@@ -239,7 +242,9 @@ export function stage3d(canvas: HTMLCanvasElement, sheet?: { picture: TexImageSo
   return ({ slabs = [], train = 500, up = [0, 1, 0], ...shot }: Shot, seed = 0) => {
     for (const [name, value] of Object.entries({ up, eye: shot.eye, at: shot.at })) gl.uniform3f(place(name), ...value);
     for (const [name, value] of Object.entries({ train, seed, zoom: shot.zoom, blur: shot.blur, focus: shot.focus, lamp: shot.lamp })) gl.uniform1f(place(name), value);
-    gl.uniform4fv(place("blanks"), Array.from({ length: 6 }, (_, i) => slabs[i] ?? [0, 0, 0, 0]).flat());
+    const all = Array.from({ length: 6 }, (_, i) => slabs[i] ?? [0, 0, 0, 0] as const);
+    gl.uniform4fv(place("blanks"), all.flatMap(([x, z, count, risen]) => [x, z, count, risen]));
+    gl.uniform2fv(place("kinds"), all.flatMap(([, , , , rows = 1, size = 1]) => [rows, size]));
     // In strips, because the system stops anything that keeps the graphics chip busy for too long.
     const strips = 12;
     for (let i = 0; i < strips; i++) {
