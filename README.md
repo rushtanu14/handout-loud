@@ -2,7 +2,7 @@
 
 Hear your Word worksheet before a student does.
 
-A teacher drops in a Word file. Handout Loud shows the page as it looks, next to words that come close to what a screen reader says. It reads them out and marks the silent places it can find. The teacher fixes each spot where it is and gets one web page that every student can complete: real headings, math a screen reader can say, and a named box for each answer place it finds.
+A teacher drops in a Word file. Handout Loud shows the page as it looks, next to words that come close to what a screen reader says. It reads them out and marks the silent places it can find. The teacher fixes each spot where it is and gets one web page that every student can complete: real headings, math a screen reader can say, and a named box for each answer place it finds. There is also a copy of the Word file with the same fixes in it, for whoever works with the file itself.
 
 All of it happens in the browser. There is no account and no upload, and the server stores nothing.
 
@@ -32,7 +32,7 @@ While you change the code, use `npm run dev`. It refreshes the page when you sav
 | Command | What it checks |
 | --- | --- |
 | `npm test` | The engine, the server's headers, the voice, the words on the page, and which fixes come back with a file. |
-| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. About 15 seconds. Without Chrome it says so and checks nothing. |
+| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, saves a Word file with the fixes in it and opens that again, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. About 15 seconds. Without Chrome it says so and checks nothing. |
 | `npm run typecheck` | The types. |
 
 ## Put it online
@@ -56,7 +56,8 @@ The server sends the built page with strict headers and answers `/health`. It ke
 1. The browser opens the Word file and reads its text, lists, tables, pictures and equations. Word's own equations are turned into MathML. What Word hides, and words typed in white, stay off the student page, because they may be the answers. The teacher sees a list of those, and of every part that could not be read.
 2. Each line becomes words close to the ones NVDA passes to the voice at its default settings. Equations are put into words by speech-rule-engine.
 3. The browser reads the words with a voice that is stored on the device. Online voices are never used, because they would send the worksheet to someone else's server.
-4. Each fix changes the worksheet in memory, and the finished page is written from that. The Word file is never changed.
+4. Each fix changes the worksheet in memory, and the finished page is written from that. Your own Word file is never changed.
+5. The copy of the Word file gets the same fixes right where the old words stand, so everything else in it stays as it was. Before it is saved it is read again, and it has to say what the fixed worksheet says. A line where that cannot be done safely, such as words that Word fills in by itself, is left as it was and named on the page.
 
 The browser keeps every worksheet you open, with its fixes, until you forget it. The start page lists them, the last one first. There is room for 20. When it is full, the start page says which one the next file will push out. A file takes the place of an earlier one with the same name only when nothing you did to that one gets lost. Otherwise both stay. "Forget" removes a worksheet, its fixes and what you typed into "See it as the student".
 
@@ -86,7 +87,7 @@ Other screen readers, settings and voices will say some things differently. Befo
 - It does not describe pictures for you. It asks, and you type. Where math is typed as plain text it suggests an equation, and you check it.
 - It finds the questions by rules of thumb and misses some. In the After view you can give a line an answer box yourself.
 - It flags many directions that only work by eye, such as "the red line", "the graph on the right" or "the underlined word", and ones that need a pen, such as "circle the verb". It misses others.
-- It does not change your Word file or save one.
+- It does not change your own Word file. The copy it saves has no answer boxes: those are only on the student page. Test copies were read back with python-docx, macOS's own reader and docx-preview, and checked against the published rules of the format. None has been opened in Word itself yet, so look yours over there before you pass it on.
 - It is tested in Chrome on a Mac. One walk from the sample to a saved student page was also done in Safari's engine. It has not been tested in Firefox, on a real phone, or with files from Google Docs.
 
 ## The film
@@ -107,7 +108,7 @@ npm run film
 
 | Folder | What is in it |
 | --- | --- |
-| `core` | The engine: reads the file, puts it into words, finds the spots, applies the fixes, writes the student page. |
+| `core` | The engine: reads the file, puts it into words, finds the spots, applies the fixes, writes the student page and the copy of the Word file. |
 | `web` | The page. |
 | `server` | A small server for the built page. |
 | `video` | The demo film. |

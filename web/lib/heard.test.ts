@@ -4,9 +4,10 @@ import { DOMParser } from "@xmldom/xmldom";
 import { boxesOf } from "../../core/boxes.ts";
 import { review, say, sayMath, startSpeech } from "../../core/listen.ts";
 import { readDocx } from "../../core/read-docx.ts";
-import { makeDocx } from "../../core/sample.ts";
+import { makeDocx, p, run } from "../../core/sample.ts";
 import { flatText, NotReadable } from "../../core/text.ts";
 import type { Block, TableBlock, TextBlock } from "../../core/types.ts";
+import { writeDocx } from "../../core/write-docx.ts";
 import { align, mark } from "./align.ts";
 import { pieces } from "./heard.ts";
 import { answerLine, spoken } from "./line.ts";
@@ -110,4 +111,14 @@ test("an equation sounds the same after a trip from the formula field to plain t
   }
   assert.equal(toPlain("x^{2}-5x+6=0"), "x^2-5x+6=0");
   for (const text of ['"', '"cm', "\\", "{1,2\\}"]) assert.equal(typeof fromPlain(text), "string"); // these sent MathLive round in circles
+});
+
+test("an equation sounds the same in the copy of the Word file, where it is Word's own math", () => {
+  const typed = [
+    "x^{2}-5x+6=0", "f'(x)=2x", "x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}", "2\\sqrt[3]{\\frac{x+1}{2}}+1", "\\left|x\\right|\\ne 2\\pi r", "a_{1}^{2}+a_{2}", "\\sin^{2}x+\\cos^{2}x=1", "\\log_{2}8=3", "\\lim_{x\\to 0}\\frac{\\sin x}{x}", "\\sum_{i=1}^{n}i^2=55",
+    "\\int_0^1x^2dx", "\\begin{cases}x=1\\\\y=2\\end{cases}", "\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}", "\\binom{n}{k}", "\\left\\{1,2\\right\\}", "\\left[2,5\\right)", "\\overline{AB}", "\\vec{v}+1", "30^{\\circ}", "\\angle ABC", "2\\frac{1}{3}", "\\text{area}=\\frac12bh", "x\\in A\\cup B", "1{,}000", "n!", "3\\%",
+  ];
+  const { bytes, left } = writeDocx(makeDocx(typed.map(() => p(run("y = 2"))).join("")), typed.map((latex, i) => ({ path: [i], fix: { kind: "equation", part: 0, mathml: toMathml(latex) } })), DOMParser as never);
+  assert.deepEqual(left, []);
+  for (const [i, block] of readDocx(bytes, DOMParser as never).blocks.entries()) assert.deepEqual((block as TextBlock).parts.map((part) => part.type === "math" && sayMath(part.mathml)), [heard(typed[i])], typed[i]);
 });

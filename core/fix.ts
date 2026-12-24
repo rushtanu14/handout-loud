@@ -64,7 +64,8 @@ function withEquation(block: TextBlock, at: number, equation: Part): TextBlock {
     parts = block.parts.toSpliced(first, last - first + 1, ...cut(first, 0, start), equation, ...cut(last, end));
   }
   const alone = parts.every((p) => p.type === 'math' || (p.type === 'text' && !p.text.trim()));
-  return { ...block, parts, kind: alone && (block.kind === 'picture' || block.kind === 'paragraph') ? 'equation' : block.kind };
+  const named = block.kind === 'heading' || block.kind === 'list item'; // the other kinds say what is in the line
+  return { ...block, parts, kind: named ? block.kind : alone ? 'equation' : 'paragraph' };
 }
 
 /** Where each block of a worksheet is in a later copy of the same file, for the blocks that did not change. Their fixes still fit. */

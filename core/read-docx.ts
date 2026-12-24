@@ -11,7 +11,7 @@ const MAX_UNZIPPED = 200 * 1024 * 1024;
 const MAX_TEXT = 20 * 1024 * 1024; // a full novel in Word is under 5 MB of this
 
 type Maybe<T> = T | null | undefined;
-type Parser = new () => { parseFromString(text: string, type: 'text/xml'): unknown };
+export type Parser = new () => { parseFromString(text: string, type: 'text/xml'): unknown };
 type Look = Omit<TextPart, 'type' | 'text'>;
 
 // Looked up with words from the file, so they must not answer to inherited names such as "constructor".
@@ -22,7 +22,7 @@ const LETTERS = new Map([['lowerLetter', letter], ['upperLetter', (n: number) =>
 // Word names its highlight colours itself. Text colours are numbers.
 const HIGHLIGHT = new Map<unknown, Hue>([['yellow', 'yellow'], ['darkYellow', 'yellow'], ['green', 'green'], ['darkGreen', 'green'], ['cyan', 'blue'], ['blue', 'blue'], ['darkBlue', 'blue'], ['darkCyan', 'blue'], ['magenta', 'pink'], ['darkMagenta', 'purple'], ['red', 'red'], ['darkRed', 'red'], ['lightGray', 'grey'], ['darkGray', 'grey']]);
 /** The plain name of a colour. Nothing for black, white and what is close to them. */
-function hueOf(hex = ''): Hue | undefined {
+export function hueOf(hex = ''): Hue | undefined {
   if (!/^[\da-f]{6}$/i.test(hex)) return;
   const [red, green, blue] = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
   const most = Math.max(red, green, blue);
@@ -54,14 +54,14 @@ function readSigns(text: string, font = ''): [text: string, unknown: string[]] {
   return [read.join(''), unknown];
 }
 const FULL_LINE = '_'.repeat(70);
-const val = (n: Maybe<Element>) => attr(n, 'val');
-const all = (n: Maybe<Node>, name: string) => (n ? Array.from((n as Element).getElementsByTagNameNS('*', name)) : []);
-const inside = (n: Node, test: (up: Element) => boolean) => {
+export const val = (n: Maybe<Element>) => attr(n, 'val');
+export const all = (n: Maybe<Node>, name: string) => (n ? Array.from((n as Element).getElementsByTagNameNS('*', name)) : []);
+export const inside = (n: Node, test: (up: Element) => boolean) => {
   for (let up = n.parentNode as Maybe<Element>; up?.localName; up = up.parentNode as Maybe<Element>) if (test(up)) return up;
 };
 const shown = (n: Node) => !inside(n, (up) => HIDDEN.has(up.localName));
 /** What a drawing holds itself, without what is in a text box of it. */
-const within = (n: Element, name: string) => all(n, name).filter((c) => shown(c) && inside(c, (up) => up === n || up.localName === 'txbxContent') === n);
+export const within = (n: Element, name: string) => all(n, name).filter((c) => shown(c) && inside(c, (up) => up === n || up.localName === 'txbxContent') === n);
 const joined = (nodes: Element[]) => nodes.map((n) => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
 
 function refuseOtherFiles(bytes: Uint8Array): void {
@@ -108,7 +108,21 @@ const resolve = (from: string, target: string) => {
   return path.join('/');
 };
 
-export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMParser): Worksheet {
+/** Where everything in a worksheet was read from, for the writer. */
+export interface Trace {
+  zip: Unzipped;
+  main: string;
+  root: Element;
+  rels: Map<string | undefined, { type: string; external: boolean; target: string }>;
+  /** By the parts of a line: its paragraph, and the elements its words came from, in order. */
+  lines: Map<Part[], { p: Element; pieces: [from: Element, text: string][] }>;
+  /** By the rows of a table: the ones that Word shows. */
+  tables: Map<Block[][][], { t: Element; rows: Element[] }>;
+  /** Pictures and equations. `about` holds the description of a picture. */
+  parts: Map<Part, { from: Element; about?: Element }>;
+}
+
+export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMParser, trace: Partial<Trace> = {}): Worksheet {
   refuseOtherFiles(bytes);
   const zip = unzip(bytes);
 
@@ -142,6 +156,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     throw new NotReadable('This is not a Word file. Use a file that ends in .docx.');
   }
   const rels = relsOf(main);
+  const trail = Object.assign(trace, { zip, main, root, rels, lines: new Map(), tables: new Map(), parts: new Map() }) as Trace;
   const ofType = (type: string) => [...rels.values()].filter((r) => r.type === type && !r.external).map((r) => xml(r.target)).find((n) => !!n);
   const byId = (parent: Maybe<Element>, name: string, id: string) => new Map(kids(parent).filter((n) => tag(n) === name).map((n) => [attr(n, id), n]));
 
@@ -213,7 +228,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       const mime = IMAGE.get(file?.target.split('.').pop()?.toLowerCase() ?? '');
       const grouped = sources.length > 1 ? all(holder, 'cNvPr')[0] : undefined; // each picture in a group has its own description
       const crop = cropOf(fill, old);
-      return {
+      const picture: Picture = {
         type: 'image',
         alt: (attr(grouped, 'descr') ?? attr(outer, 'descr') ?? attr(own('shape')[0], 'alt') ?? '').trim(),
         name: `${attr(grouped ?? outer, 'name') ?? ''} ${file?.target.split('/').pop() ?? ''}`.trim(),
@@ -221,8 +236,10 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
         ...(crop && { crop }),
         ...(size && !grouped && { inches: [+(attr(size, 'cx') ?? 0) / 914400, +(attr(size, 'cy') ?? 0) / 914400] as [number, number] }),
         ...(own('OLEObject')[0] && { ole: attr(own('OLEObject')[0], 'ProgID') ?? '' }),
-        decorative: on(own('decorative')[0]),
+        decorative: own('decorative').some((mark) => on(mark) && (!grouped || !inside(mark, (up) => up.localName === 'cNvPr' && up !== grouped))),
       };
+      trail.parts.set(picture, { from: n, about: grouped ?? outer ?? own('shape')[0] });
+      return picture;
     };
     return sources.length ? sources.map(one) : [one({})];
   }
@@ -262,7 +279,10 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     let spots: { start: number; end: number; tab?: number }[] = [];
     let length = 0;
     let tabs = 0;
+    let here = p;
+    const pieces: [from: Element, text: string][] = [];
     const add = (text: string, look: Look, blank?: { tab?: number }) => {
+      pieces.push([here, text]);
       if (blank) spots.push({ start: length, end: length + text.length, ...blank });
       length += text.length;
       const last = run.at(-1);
@@ -292,7 +312,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
         flush();
         for (const m of tag(c) === 'm:oMath' ? [c] : flat(c)) {
           const equation = ommlToMathml(m, seen, keepOut);
-          if (equation) out.push({ type: 'math', ...equation });
+          if (equation) out.push({ type: 'math', ...equation }), trail.parts.set(out.at(-1)!, { from: m });
         }
       }
       if (tag(c) !== 'r' || keepOut(c)) continue;
@@ -314,7 +334,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
         mark: HIGHLIGHT.get(val(kid(rPr, 'highlight'))) ?? hueOf(attr(kid(rPr, 'shd'), 'fill')),
       };
       for (const n of flat(c)) {
-        const t = tag(n);
+        const t = tag((here = n));
         if (t === 't') seen.add(n), add(readable(n.textContent ?? '', attr(look('rFonts'), 'ascii')), how, placeholder && {});
         else if (t === 'sym') seen.add(n), add(readable(String.fromCharCode(parseInt(attr(n, 'char') ?? '', 16)), attr(n, 'font')), how);
         else if (t === 'tab' || t === 'ptab') add('\t', how, (t === 'tab' ? stops[Math.min(tabs, stops.length - 1)] : attr(n, 'leader') !== 'none') ? { tab: tabs } : undefined), tabs++;
@@ -340,6 +360,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     flush();
     // Counted within the paragraph, so a part keeps its id when something is added above it in Word.
     for (const [id, part] of out.entries()) if (part.type === 'math' || part.type === 'image') part.id = id;
+    trail.lines.set(out, { p, pieces });
     return { parts: out, boxes };
   }
 
@@ -384,6 +405,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     const rows = rowsOf(t);
     const spans: [number, number][][] = [];
     const content = rows.map(() => [] as Block[][]);
+    trail.tables.set(content, { t, rows });
     let above = new Map<number, [number, number]>();
     rows.forEach((r, y) => {
       const here = new Map<number, [number, number]>();

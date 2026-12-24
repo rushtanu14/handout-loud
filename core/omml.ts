@@ -21,9 +21,9 @@ export const flat = (n: MaybeNode): Element[] =>
     return WRAP.has(t) ? flat(c) : HIDDEN.has(t) || NOISE.test(t) ? [] : [c];
   });
 
-const FUNCTION = /^(?:(?:arc)?(?:sin|cos|tan|cot|sec|csc)h?|log|ln|lim|max|min|exp|det|gcd|lcm|mod)$/;
+export const FUNCTION = /^(?:(?:arc)?(?:sin|cos|tan|cot|sec|csc)h?|log|ln|lim|max|min|exp|det|gcd|lcm|mod)$/;
 const SHORT_WORD = /^(?:opp|adj|hyp|run|avg|sum|net)$/;
-const LINK_WORD = /^(?:or|and|if|for|then)$/;
+export const LINK_WORD = /^(?:or|and|if|for|then)$/;
 const OPERATOR: Record<string, string> = { '-': '−', "'": '′' };
 const ACCENT = new Map(Object.entries({ '\u0302': '^', '\u0303': '~', '\u0304': '¯', '\u0305': '¯', '\u0306': '˘', '\u0307': '˙', '\u0308': '¨', '\u030C': 'ˇ', '\u20D6': '←', '\u20D7': '→', '\u20E1': '↔' }));
 const SUPER: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', 'ⁿ': 'n' };

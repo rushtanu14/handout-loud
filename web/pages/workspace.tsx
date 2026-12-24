@@ -79,6 +79,13 @@ const LineLink = ({ i, onClick }: { i: number; onClick?: () => void }) => (
     Line {i + 1}
   </a>
 );
+const LineLinks = ({ lines, onClick }: { lines: number[]; onClick?: () => void }) =>
+  lines.map((i, k) => (
+    <Fragment key={i}>
+      {k > 0 && ", "}
+      <LineLink i={i} onClick={onClick} />
+    </Fragment>
+  ));
 
 /** Whether the student may have to answer this line, so its box can be changed. The rules that add the boxes miss some. */
 const mayAsk = (block: Block): block is TextBlock =>
@@ -98,14 +105,16 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
   const [opened, setOpened] = useState<{ block: number; key: string }>();
   /** The line that was fixed last. It stays in view, with the way to the next spot. */
   const [mended, setMended] = useState<{ block: number; switched: boolean }>();
-  const [warned, setWarned] = useState(false); // that something typed is not used yet
+  const [warned, setWarned] = useState(""); // the button that was pressed when something typed was not used yet
   const [all, setAll] = useState(false);
   const [top, setTop] = useState(0);
   const [showPaper, setShowPaper] = useState(false);
   const [news, setNews] = useState("");
-  const [saved, setSaved] = useState("");
+  /** What became of the last file, and the lines with a fix that could not be put into it. */
+  const [saved, setSaved] = useState<{ said: string; left: number[] }>();
   const title = useRef<HTMLHeadingElement>(null);
   const finish = useRef<HTMLHeadingElement>(null);
+  const buttons = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
 
   const sheet = useMemo(() => withSteps(worksheet, steps), [worksheet, steps]);
@@ -205,11 +214,12 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
     if (next === undefined) return toFinish();
     openSpot(next, spots[next][0]);
   }
-  function toFinish() {
+  /** After a save the buttons are the part to show: what became of the file stands under them, and on a phone that is far below the heading. */
+  function toFinish(part: Element = finish.current!) {
     setOpened(undefined);
     setMended(undefined);
     finish.current!.focus({ preventScroll: true });
-    finish.current!.scrollIntoView({ block: "center", behavior: byKeyboard() ? "instant" : "smooth" });
+    part.scrollIntoView({ block: "center", behavior: byKeyboard() ? "instant" : "smooth" });
   }
   /** What to say and where to go once the words have changed. */
   const change = useRef<{ said: string; block: number; reopen?: Problem; mended?: { switched: boolean } }>(undefined);
@@ -226,15 +236,15 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
     stop();
     hold(block);
     setAfter(true);
-    setSaved("");
-    setWarned(false);
+    setSaved(undefined);
+    setWarned("");
     setSteps([...steps, step]);
   }
   function undo(block: number) {
     const last = steps.findLastIndex(({ path, problem }) => path[0] === block && problem);
     change.current = { block, said: "Undone.", reopen: steps[last].problem };
     hold(block);
-    setSaved("");
+    setSaved(undefined);
     setSteps(steps.toSpliced(last, 1));
   }
   useEffect(() => {
@@ -278,22 +288,48 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
 
   /** `mark` goes into the name under which the page keeps the typed answers. */
   const page = (mark = "") => new Blob([toPage(sheet, name).replace(/data-sheet="[^"]*/, `$&${mark}`)], { type: "text/html" });
-  function save() {
-    const unused = findUnused();
-    if (unused && !warned) {
-      setWarned(true);
-      setNews("What you typed here is not used yet.");
-      return openSpot(unused.i, unused.problem);
-    }
+  const ownName = name.replace(/\.docx$/i, "");
+  /** Whether something typed is not used yet. Says so once, and goes there. */
+  function warn(button: string) {
+    const unused = !warned && findUnused();
+    if (!unused) return false;
+    setWarned(button);
+    setNews("What you typed here is not used yet.");
+    openSpot(unused.i, unused.problem);
+    return true;
+  }
+  function download(file: Blob, as: string) {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(page());
-    // With the time in its name, a second download never looks like the first one.
-    link.download = `${name.replace(/\.docx$/i, "")} ${new Date().toTimeString().slice(0, 8).replaceAll(":", "-")}.html`;
+    link.href = URL.createObjectURL(file);
+    link.download = as;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-    setSaved(link.download);
-    setNews(`Saved as ${link.download}. Look in your downloads.`);
-    toFinish();
+    return `Saved as ${as}. Look in your downloads`;
+  }
+  function tell(said: string, left: number[] = []) {
+    setSaved({ said, left });
+    setNews(said + (left.length ? ` Not fixed in it: ${left.map((i) => `line ${i + 1}`).join(", ")}.` : ""));
+  }
+  function save() {
+    if (warn("Get the student page")) return;
+    // With the time in its name, a second download never looks like the first one.
+    tell(`${download(page(), `${ownName} ${new Date().toTimeString().slice(0, 8).replaceAll(":", "-")}.html`)}, then send that file to the student.`);
+    toFinish(buttons.current!);
+  }
+  async function saveWord() {
+    if (warn("Get the Word file")) return;
+    tell("Making the Word file.");
+    toFinish(buttons.current!);
+    try {
+      const { writeDocx } = await import("../../core/write-docx.ts");
+      await new Promise((resolve) => setTimeout(resolve, 50)); // writing holds the page still for a moment, so let the line above show first
+      const copy = writeDocx(bytes, steps);
+      const left = [...new Set(copy.left.map(([i]) => i))].sort((a, b) => a - b);
+      if (copy.bytes === bytes) return tell("No Word file was saved, because it would be the same as yours.", left);
+      tell(`${download(new Blob([copy.bytes], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), `${ownName} fixed.docx`)}.`, left);
+    } catch {
+      tell(`The Word file could not be made. Check your connection, then try again.${unkept ? "" : " If that does not help, load this page again. Your fixes are kept."}`);
+    }
   }
 
   const silent = [...blocks.flatMap(({ problems }, i) => problems.filter(({ code }) => code !== "blank").map((problem) => ({ i, problem }))), ...file.map((problem) => ({ i: -1, problem }))];
@@ -428,7 +464,7 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
                           onChange={(event) => {
                             const lines = Number(event.target.value) as 0 | 1 | 3;
                             stop();
-                            setSaved("");
+                            setSaved(undefined);
                             setSteps([...steps.filter(({ path, fix }) => path[0] !== i || fix?.kind !== "answer-space"), { path: [i], fix: { kind: "answer-space", lines } }]);
                           }}
                         >
@@ -463,13 +499,13 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
                         <div key={key} className={cn("mt-2", opened?.key === key && "not-last:mb-6")}>
                           {opened?.key === key ? (
                             <>
-                              {warned && draft && <p className="mt-3 max-w-[60ch] text-lg font-semibold">What you typed here is not used yet. Use it below, or press "Get the student page" again to go on without it.</p>}
+                              {warned && draft && <p className="mt-3 max-w-[60ch] text-lg font-semibold">What you typed here is not used yet. Use it below, or press "{warned}" again to go on without it.</p>}
                               <FixForm
                                 block={blockAt(sheet, at)}
                                 problem={problem}
                                 draft={draft}
                                 onDraft={(draft) => {
-                                  setWarned(false);
+                                  setWarned("");
                                   if (draft.text.trim()) drafts.set(key, draft);
                                   else drafts.delete(key);
                                   void keep();
@@ -498,27 +534,35 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
             <h2 id="finish" ref={finish} tabIndex={-1} className="text-3xl font-bold">
               {count ? `${count === 1 ? "1 spot is" : `${count} spots are`} not fixed yet` : "The student page is ready"}
             </h2>
-            <p className="mt-3 max-w-[60ch] text-lg">The student page is one web page in one file. The student opens it in a browser, types the answers and saves a copy to hand in.</p>
+            <p className="mt-3 max-w-[60ch] text-lg">The student page is one web page in one file. The student opens it in a browser, types the answers, and saves a copy to hand in or prints it.</p>
+            <p className="mt-3 max-w-[60ch] text-lg">
+              The Word file is a copy of yours with your fixes in it. Nothing else in it is changed{sheet.elsewhere.some(([where]) => /^(?:hidden|white) text$/.test(where)) && ", so its hidden words are still there too"}. The answer boxes are only on the student page. Copies like this have not been opened in Word itself yet, so look yours over there before you pass it on.
+            </p>
             {noSpace.length > 0 && (
               <p className="mt-3 max-w-[60ch] text-lg">
                 {noSpace.length === 1 ? "This line has" : "These lines have"} no box to answer in:{" "}
-                {noSpace.map((i, k) => (
-                  <Fragment key={i}>
-                    {k > 0 && ", "}
-                    <LineLink i={i} onClick={() => setAfter(true)} />
-                  </Fragment>
-                ))}
-                . If the student should answer there, change "No box" on that line.
+                <LineLinks lines={noSpace} onClick={() => setAfter(true)} />. If the student should answer there, change "No box" on that line.
                 {noSpace.some((i) => sheet.blocks[i].kind === "table") && " In a table, add an empty cell for the answer in Word, save, and open the file again."}
               </p>
             )}
-            <div className="mt-5 flex flex-wrap gap-3">
+            <div ref={buttons} className="mt-5 flex flex-wrap gap-3">
               <Button variant={count ? "secondary" : "primary"} onClick={save}>
                 Get the student page
               </Button>
               <Button onClick={() => window.open(URL.createObjectURL(page(` ${id}`)), "_blank", "noopener")}>See it as the student</Button>
+              <Button onClick={saveWord}>Get the Word file</Button>
             </div>
-            {saved && <p className="mt-4 max-w-[60ch] text-lg font-semibold">Saved as {saved}. Look in your downloads, then send that file to the student.</p>}
+            {saved && (
+              <p className="mt-4 max-w-[60ch] text-lg font-semibold">
+                {saved.said}
+                {saved.left.length > 0 && (
+                  <>
+                    {` The ${saved.left.length === 1 ? "fix in this line" : "fixes in these lines"} could not be put into it safely: `}
+                    <LineLinks lines={saved.left} />. Make {saved.left.length === 1 ? "that change" : "those changes"} in Word yourself.
+                  </>
+                )}
+              </p>
+            )}
             <h3 className="mt-10 text-xl font-bold">Still silent or unclear</h3>
             {silent.length ? (
               <ul className="mt-3 grid max-w-[65ch] list-disc gap-2 pl-5 text-lg">
@@ -537,7 +581,7 @@ function Sheet({ id, name, bytes, worksheet, steps, drafts, note }: Open) {
             ) : (
               <p className="mt-2 max-w-[60ch] text-lg">Nothing that Handout Loud can find.</p>
             )}
-            <p className="mt-2 max-w-[60ch] text-lg">Handout Loud flags some directions that only work by eye, not all of them. Listen to the page once yourself before you hand it out.</p>
+            <p className="mt-2 max-w-[60ch] text-lg">Handout Loud flags many directions that need sight or a pen, not all of them. Listen to the page once yourself before you hand it out.</p>
             <h3 className="mt-10 text-xl font-bold">When you are done</h3>
             <p className="mt-2 max-w-[60ch] text-lg">{unkept ? "This browser is not keeping what you do on this page, so closing it loses your fixes." : "This worksheet and your fixes stay in this browser until you forget them. The start page lists them."}</p>
             <div className="mt-4 flex flex-wrap items-center gap-3">

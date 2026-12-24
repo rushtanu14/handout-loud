@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { after, before, describe, test } from "node:test";
 import { DOMParser } from "@xmldom/xmldom";
+import { strFromU8, unzipSync } from "fflate";
 import { type Browser, type BrowserContextOptions, chromium, type Locator, type Page } from "playwright-core";
 import { build } from "vite";
 import { readDocx } from "../core/read-docx.ts";
@@ -603,6 +604,49 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await openFile(page, "Two.docx", Buffer.from(makeDocx(PICTURE + two))); // a picture added above
       await page.getByText("Everything you did is put back.").last().waitFor();
       await button(page, "1 spot to fix").waitFor();
+    }));
+
+  test("the Word file has the fixes in it, and names the line it had to leave alone", () =>
+    visit({ viewport: { width: 375, height: 812 }, reducedMotion: "reduce" }, async (page) => {
+      const field = `<w:fldSimple w:instr=" REF q1 ">${words("Look at the graph on the right.")}</w:fldSimple>`; // words that Word fills in again by itself
+      const lines = [words("Part B", "<w:b/>"), PICTURE, words("Use the graph on the left: ____."), words("Solve x^2 = 9."), field];
+      await openFile(page, "Rivers.docx", Buffer.from(makeDocx(lines.map((line) => (line === PICTURE ? line : p(line))).join(""))));
+      const word = button(page, "Get the Word file");
+      const reword = async (text: string) => {
+        await page.getByLabel("Say it without pointing at the page").fill(text);
+        await button(page, "Use these words").click();
+      };
+      await word.click();
+      await page.getByText("No Word file was saved, because it would be the same as yours.").last().waitFor();
+
+      await button(page, "Only looks like a heading").click();
+      await button(page, "Make it a level 1 heading").click();
+      await describePicture(page, "A river with two bends.");
+      await button(page, "Points to a place on the page").first().click();
+      await reword("Use Figure 1: ____.");
+      await button(page, "Next spot").click();
+      await hasFocus(page.locator("math-field"));
+      await button(page, "Use this equation").click();
+      await button(page, "Next spot").click();
+      await reword("Look at Figure 1.");
+      await button(page, "Finish").click();
+
+      const [download] = await Promise.all([page.waitForEvent("download"), word.click()]);
+      assert.equal(download.suggestedFilename(), "Rivers fixed.docx");
+      const left = page.getByText("Saved as Rivers fixed.docx. Look in your downloads. The fix in this line could not be put into it safely: Line 5.");
+      await left.getByRole("link", { name: "Line 5" }).waitFor();
+      const seen = await left.evaluate((part) => {
+        const { left, bottom } = part.getBoundingClientRect();
+        return part.contains(document.elementFromPoint(left + 5, bottom - 5));
+      });
+      assert.ok(seen, "what became of the file is in view");
+      const file = readFileSync(await download.path());
+      const xml = strFromU8(unzipSync(file)["word/document.xml"]);
+      for (const part of ['<w:pStyle w:val="Heading1"/>', 'descr="A river with two bends."', "Use Figure 1: ____.", "<m:sSup>", field]) assert.ok(xml.includes(part), part);
+
+      await openFile(page, "Rivers fixed.docx", file);
+      await button(page, "1 spot to fix").waitFor(); // the one that was left alone
+      await page.getByText("x squared equals 9").first().waitFor();
     }));
 
   test("a photo on the student page no longer says where it was taken", () =>
