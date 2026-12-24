@@ -21,6 +21,8 @@ export interface Strip {
   rects: Rect[];
 }
 
+/** How wide the sheet is on the screen. A page as Word makes them has print of about 17 pixels then. */
+export const WIDE = 760;
 const STRIP = 18;
 const SHORT = 36; // a strip that stands beside the words, not on them
 const LEAST = 14; // a minus is only 5 wide, which nobody can hit
@@ -28,7 +30,7 @@ const ROOM = 3; // a box is a little higher than the strip it takes the place of
 
 /** What the browser drew for a node, piece by piece. An equation or a picture is one piece. */
 function piecesOf(node: Node): DOMRect[] {
-  if (node instanceof Element && /^(?:math|img|svg)$/.test(node.localName)) return [node.getBoundingClientRect()];
+  if (node instanceof Element && node.matches("math, .picture, img, svg")) return [node.getBoundingClientRect()];
   if (node.hasChildNodes()) return [...node.childNodes].flatMap(piecesOf);
   const range = document.createRange();
   range.selectNodeContents(node);
@@ -80,6 +82,8 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
   const zero = sheet.getBoundingClientRect();
   const scale = zero.width / wide;
   const at = (left: number, top: number, width: number, height: number): Rect => ({ left: Math.round(left - zero.left), top: Math.round(top - zero.top), width: Math.round(width), height: Math.round(height) });
+  /** Covers a picture or words completely, with a pixel more on every side. */
+  const whole = (parts: DOMRect[]): Strip => ({ look: "whole", rects: parts.map(({ left, top, width, height }) => at(left - 1, top - 1, width + 2, height + 2)) });
   /** How many strips stand beside a line already, so the next one gets a place of its own. */
   const beside = new Map<string, number>();
 
@@ -96,14 +100,14 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
     const beside = (rect: Rect): Strip => ({ look: given ? "box" : "beside", rects: [rect] });
     const over = (rows: DOMRect[]): Strip => {
       if (!given && said) return { look: "foot", rects: rows.map(({ left, top, width, height }) => at(left, top, width, height + 5)) };
-      if (!given) return { look: "over", rects: rows.map(({ left, bottom, width }) => at(left - Math.max(LEAST - width, 0) / 2, bottom - STRIP - 2, Math.max(width, LEAST), STRIP + 2)) };
+      if (!given) return { look: "over", rects: rows.map(({ left, bottom, width, height }) => at(left - Math.max(LEAST - width, 0) / 2, bottom - Math.min(STRIP, height) - 2, Math.max(width, LEAST), Math.min(STRIP, height) + 2)) };
       const [left, top, right, bottom] = [Math.min(...rows.map((row) => row.left)), Math.min(...rows.map((row) => row.bottom)), Math.max(...rows.map((row) => row.right)), Math.max(...rows.map((row) => row.bottom))];
       return { look: "box", rects: [at(left, top - STRIP - ROOM, right - left, bottom - top + STRIP + 2 * ROOM)] };
     };
     if (!path.length) {
       const words = problem!.found!.replace(/\s/g, "");
       const rows = outside.filter((element) => words.includes(element.textContent.replace(/\s/g, ""))).flatMap(rowsOf);
-      return rows.length ? { look: "whole", rects: rows.map(({ left, top, width, height }) => at(left, top, width, height)) } : beside(at(zero.left - SHORT / 2, zero.top + STRIP, SHORT, STRIP));
+      return rows.length ? whole(rows) : beside(at(zero.left - SHORT / 2, zero.top + STRIP, SHORT, STRIP));
     }
     const cell = cells.get(path.join())?.getBoundingClientRect();
     if (cell) return { look: given ? "box" : "foot", rects: [at(cell.left + ROOM, cell.top + ROOM, cell.width - 2 * ROOM, cell.height - 2 * ROOM)] };
@@ -113,8 +117,8 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
     if (part !== undefined) {
       const thing = line.things.get(part)!;
       const blank = nth !== undefined && [...thing.querySelectorAll("mtext")].filter(({ textContent }) => /^_+$/.test(textContent))[nth];
-      const { left, top, width, height } = (blank || thing).getBoundingClientRect();
-      return thing.localName === "math" ? over([new DOMRect(left, top, width, height)]) : { look: "whole", rects: [at(left, top, width, height)] };
+      const place = [(blank || thing).getBoundingClientRect()];
+      return thing.localName === "math" ? over(place) : whole(place);
     }
     if (problem) return beside(margin(path.join(), line.elements[0]));
     // Room for an answer, which comes after the last word.

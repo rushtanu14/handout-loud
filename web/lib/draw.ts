@@ -8,6 +8,7 @@ import { canShow, flatText } from "../../core/text.ts";
 import type { Block, Part, Path, TextBlock, Worksheet } from "../../core/types.ts";
 import { writeDocx } from "../../core/write-docx.ts";
 import type { Open, Step } from "./desk.ts";
+import { WIDE } from "./places.ts";
 
 /** A line of the worksheet on the drawn page. */
 export interface DrawnLine {
@@ -42,6 +43,8 @@ const LOOK = `
   .docx > footer { padding-top: 14px; }
   .docx .floating { margin: 6px 0; padding: 4px 10px; border: 1px solid #77766f; }
   .docx .floating td { padding: 1px 7px; border: 1px solid #77766f; }
+  .docx .picture { display: inline-block; overflow: hidden; }
+  .docx .picture > img { display: block; }
   .docx .unshown { display: inline-block; padding: 14px 18px; border: 1px solid #77766f; }`;
 
 /*
@@ -84,7 +87,7 @@ export async function draw(bytes: Open["bytes"], steps: Step[], sheet: Worksheet
       if (part.type !== "math" && part.type !== "image") continue;
       let { from } = trace.parts.get(part)!;
       const place = number((node) => {
-        const drawn = part.type === "image" && (node.nextSibling as Element)?.querySelector?.("img, svg");
+        const drawn = part.type === "image" && (node.nextSibling as Element)?.querySelector?.(".picture, svg");
         const thing = drawn || (write(part) as Element);
         if (!drawn) node.after(thing);
         line.things.set(k, thing);
@@ -142,6 +145,16 @@ export async function draw(bytes: Open["bytes"], steps: Step[], sheet: Worksheet
   page.attachShadow({ mode: "open" }).append(styles, look, body);
   await renderAsync(zipSync(trace.zip, { level: 0 }), body, styles, { ignoreHeight: true, ignoreFonts: true, renderAltChunks: false, ignoreLastRenderedPageBreak: false });
 
+  let wide = 0;
+  for (const section of body.querySelectorAll<HTMLElement>("section.docx")) {
+    const { style } = section;
+    // In points, as the file has them. A file that does not say gets a Letter page. A page on its side gets narrower, so its words stay large enough to read.
+    const words = Math.min(((parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) || 468) * 4) / 3, WIDE - 2 * SIDE);
+    style.width = `${words}px`;
+    wide = Math.max(wide, words + 2 * SIDE);
+    for (const picture of section.querySelectorAll("img")) frame(picture, words);
+  }
+
   const words = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
   const numbered: [Text, number][] = [];
   while (words.nextNode()) {
@@ -157,14 +170,27 @@ export async function draw(bytes: Open["bytes"], steps: Step[], sheet: Worksheet
   outside.delete("");
   for (const element of body.querySelectorAll("section > header, section > footer")) if (![...outside.values()].includes(element)) element.remove();
 
-  let wide = 0;
-  for (const { style } of body.querySelectorAll<HTMLElement>("section.docx")) {
-    // In points, as the file has them. A file that does not say gets a Letter page.
-    const words = ((parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) || 468) * 4) / 3;
-    style.width = `${words}px`;
-    wide = Math.max(wide, words + 2 * SIDE);
-  }
   return { page, wide, lines, cells, outside: [...outside.values()] };
+}
+
+/**
+ * Gives a picture the place it has in Word. docx-preview cuts a cropped picture around its middle, and lets a turned one lie
+ * over its neighbors. A picture that is wider than the page gets smaller.
+ */
+function frame(picture: HTMLImageElement, words: number) {
+  const { width, height, clipPath, transform } = picture.style;
+  const [wide, high] = [width, height].map((size) => (parseFloat(size) * 4) / 3);
+  if (!wide || !high) return;
+  const [top, right, bottom, left] = clipPath.match(/[\d.]+/g)?.map((share) => Number(share) / 100) ?? [0, 1, 1, 0];
+  const [whole, tall] = [wide / (right - left), high / (bottom - top)];
+  picture.style.cssText = `width:${whole}px;height:${tall}px;margin:${-top * tall}px 0 0 ${-left * whole}px`;
+  const [turn = "", angle = "0"] = /rotate\((.*?)deg\)/.exec(transform) ?? [];
+  const [sin, cos] = [Math.sin, Math.cos].map((of) => Math.abs(of((Number(angle) * Math.PI) / 180)));
+  const place = document.createElement("span");
+  place.className = "picture";
+  place.style.cssText = `width:${wide}px;height:${high}px;transform:${turn || "none"};margin:${(wide * sin + high * cos - high) / 2}px ${(wide * cos + high * sin - wide) / 2}px;zoom:${Math.min(words / wide, 1)}`;
+  picture.replaceWith(place);
+  place.append(picture);
 }
 
 /** One part of a line, for what docx-preview does not draw. */

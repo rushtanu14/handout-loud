@@ -4,9 +4,8 @@ import { type CSSProperties, type MouseEvent, useEffect, useRef, useState } from
 import { type Bench, inPlace } from "@/lib/bench";
 import { nameOf, type Spot, type Stop } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
-import { measure, type Rect, type Strip } from "@/lib/places";
+import { measure, type Rect, type Strip, WIDE } from "@/lib/places";
 
-const WIDE = 760;
 const FINGER = 13; // a finger needs 44 pixels, and a strip is 18 high
 
 /** A drawing on the screen, with what belongs to it. After a fix the old one stays until all of the new one is ready. */
@@ -100,7 +99,7 @@ export function Sheet({ bench, onFail }: { bench: Bench; onFail: () => void }) {
   };
 
   return (
-    <div className={cn("relative isolate w-[760px] [overflow-anchor:none]", !shown && "bg-paper shadow-paper")} style={{ height: shown?.high ?? "60vh" }} onClick={pressed}>
+    <div className={cn("relative isolate [overflow-anchor:none]", !shown && "bg-paper shadow-paper")} style={{ width: WIDE, height: shown?.high ?? "60vh" }} onClick={pressed}>
       <div ref={host} aria-hidden inert />
       {outside.map((spot) => (
         <span key={spot.key}>{strip(spot)}</span>
