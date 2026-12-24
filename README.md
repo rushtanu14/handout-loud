@@ -2,7 +2,7 @@
 
 Hear your Word worksheet before a student does.
 
-A teacher drops in a Word file. Handout Loud shows the page as it looks, next to words that come close to what a screen reader says. It reads them out and marks the silent places it can find. The teacher fixes each spot where it is and gets one web page that every student can complete: real headings, math a screen reader can say, and a named box for each answer place it finds. There is also a copy of the Word file with the same fixes in it, for whoever works with the file itself.
+A teacher drops in a Word file. Handout Loud shows the page as it looks, next to words that come close to what a screen reader says. It reads them out and marks the silent places it can find. The teacher fixes each spot where it is and gets one web page that every student can complete: real headings, math a screen reader can say, and a named box for each answer place it finds. The student hands in a saved copy with the answers in it, or prints it to a PDF. There is also a copy of the Word file with the same fixes in it, for whoever works with the file itself.
 
 All of it happens in the browser. There is no account and no upload, and the server stores nothing.
 
