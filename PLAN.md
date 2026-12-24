@@ -100,6 +100,8 @@ web/      React, Tailwind, shadcn/ui on Base UI, Motion, Phosphor icons
 server/   a small Hono server: the built page, strict headers, /health. It stores nothing. The rules in policy.ts are also
           written into the page when it is built.
 video/    the demo film, made from the real app
+proof/    two pages for the real NVDA to read on one of GitHub's Windows machines, and the count of the lines that are the same.
+          It has not run yet.
 public/sample.docx   the sample, written by `node core/sample.ts`
 ```
 

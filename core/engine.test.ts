@@ -138,26 +138,32 @@ test('blanks: silent at NVDA defaults, counted at "most", a labelled box once fi
 test('every way teachers make a blank is one blank, and look-alikes are none', () => {
   const tabs = (leader: string, ...at: number[]) => `<w:tabs>${at.map((pos) => `<w:tab w:val="left" w:leader="${leader}" w:pos="${pos}"/>`).join('')}</w:tabs>`;
   const count = (body: string) => partsOf(body).filter((i) => i.type === 'blank').length;
-  const one: [string, string][] = [
+  const one: [name: string, body: string, heard?: string][] = [
     ['underlined tabs', p(run('Speed: ') + run('\t\t', UNDERLINE))],
     ['underlined with its label', p(run('Speed:      ', UNDERLINE))],
     ['underlined spaces around underscores', p(run('Speed: ') + run('    ____    ', UNDERLINE))],
     ['spaced underscores', p(run('Speed: _ _ _ _'))],
     ['dots', p(run('Speed: ..........'))],
     ['ellipsis characters', p(run('Speed: …………'))],
-    ['two underscores alone', p(run('Speed: __ m'))],
-    ['split over runs', p(run('Speed: __') + run('__', '<w:b/>') + run('_____ m'))],
+    ['spaced dots', p(run('Speed: . . . . . . . .')), 'Speed: dot dot dot dot dot dot dot dot'],
+    ['spaced dashes', p(run('Speed: – – – – –'))],
+    ['two underscores alone', p(run('Speed: __ m')), 'Speed: m'],
+    ['split over runs', p(run('Speed: __') + run('__', '<w:b/>') + run('_____ m')), 'Speed: m'],
     ['dotted tab', p(run('Speed:\t'), tabs('dot', 9000))],
-    ['underscore tab, then a unit', p(run('Speed:\t m'), tabs('underscore', 5000))],
-    ['second stop has the leader', p(run('a)\tSpeed\t'), '<w:tabs><w:tab w:val="left" w:pos="400"/><w:tab w:val="right" w:leader="dot" w:pos="9000"/></w:tabs>')],
-    ['Word placeholder', p(`${run('Speed: ')}<w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent>${run('Click or tap here to enter text.')}</w:sdtContent></w:sdt>`)],
+    ['underscore tab, then a unit', p(run('Speed:\t m'), tabs('underscore', 5000)), 'Speed: m'],
+    ['second stop has the leader', p(run('a)\tSpeed:\t'), '<w:tabs><w:tab w:val="left" w:pos="400"/><w:tab w:val="right" w:leader="dot" w:pos="9000"/></w:tabs>'), 'a) Speed:'],
+    ['Word placeholder', p(`${run('Speed: ')}<w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent>${run('Click or tap here to enter text.')}</w:sdtContent></w:sdt>`), 'Speed: Click or tap here to enter text.'],
     ['old form field', p(`${run('Speed: ')}<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:textInput/></w:ffData></w:fldChar></w:r>`)],
   ];
-  for (const [name, body] of one) assert.equal(count(body), 1, name);
+  for (const [name, body, heard = 'Speed:'] of one) {
+    assert.equal(count(body), 1, name);
+    const sounds = hear(read(body).blocks[0]);
+    assert.deepEqual([sounds.map(({ text }) => text).join(''), sounds.some(({ silent }) => silent)], [heard, !/dot|text/.test(heard)], name);
+  }
   assert.equal(count(p(run('The ____ ____ sat')) ), 2);
   assert.equal(count(p(run('Name\tDate\t'), tabs('underscore', 4000, 9000))), 2);
   for (const [name, body] of [
-    ['snake_case', p(run('Call my_function in Python'))], ['dunder', p(run('Write __init__ first'))], ['a pause...', p(run('Wait... what....'))],
+    ['snake_case', p(run('Call my_function in Python'))], ['dunder', p(run('Write __init__ first'))], ['a pause...', p(run('Wait... what....'))], ['a longer pause', p(run('He said . . . . and left.'))],
     ['contents line', p(run('Chapter one\t12'), tabs('dot', 9000))], ['underlined words', p(run('the big cat', UNDERLINE))], ['plain tab', p(run('A. 3\tB. 4'))],
   ]) assert.equal(count(body), 0, name);
 });
@@ -191,7 +197,7 @@ test('signs that are left out without a word: found, with the line in words, and
 test('the signs of a school worksheet are heard by the names NVDA has for them', () => {
   for (const [line, heard] of [
     ['In △ABC, AB ⊥ BC and m∠A = 40°.', 'In triangle ABC, AB perpendicular to BC and m angle A equals 40 degrees.'], ['Shade ⅔ of 1¼ bars.', 'Shade two thirds of 1 one quarter bars.'],
-    ['5 × 10⁴ and H₂O', '5 times 10 superscript 4 and H subscript 2 O'], ['A ∩ B = {3}', 'A intersection B equals 3'], ['4 · 3', '4 3'], ['See p.5 of school.edu by 9 a.m. on 3.5.', 'See p dot 5 of school dot edu by 9 a dot m. on 3.5.'],
+    ['5 × 10⁴ and H₂O', '5 times 10 superscript 4 and H subscript 2 O'], ['A ∩ B = {3}', 'A intersection B equals 3'], ['4 · 3', '4 3'], ['3.5 + .5 = 4.', '3.5 plus .5 equals 4.'], ['It is 4 .', 'It is 4 dot'], ['See p.5 of school.edu by 9 a.m. on 3.5.', 'See p dot 5 of school dot edu by 9 a dot m. on 3.5.'],
   ]) assert.equal(words(read(p(run(line))))[0], heard);
 });
 

@@ -12,7 +12,7 @@
     "dev": "vite",
     "build": "vite build",
     "start": "node server/main.ts",
-    "test": "node --test --test-timeout=120000 \"core/*.test.ts\" \"server/*.test.ts\" \"web/lib/*.test.ts\"",
+    "test": "node --test --test-timeout=120000 \"core/*.test.ts\" \"proof/*.test.ts\" \"server/*.test.ts\" \"web/lib/*.test.ts\"",
     "e2e": "node --test --test-timeout=120000 --test-concurrency=1 \"web/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "film": "node video/render.ts"

@@ -13,7 +13,7 @@ const DEFAULT = 1; // NVDA punctuation level "some" (its default)
 export const MOST = 2;
 
 // sign: [spoken name, level at which it is spoken]. The signs that school worksheets use (facts checked in NVDA source/locale/en/symbols.dic).
-const SYMBOL: Record<string, [name: string, level: number]> = {
+export const SYMBOL: Record<string, [name: string, level: number]> = {
   '=': ['equals', 1], '+': ['plus', 1], '−': ['minus', 1], '×': ['times', 1], '⋅': ['times', 1], '÷': ['divide by', 1], '*': ['star', 1], '/': ['slash', 1], '%': ['percent', 1], '#': ['number', 1], '&': ['and', 1], '@': ['at', 1], '°': ['degrees', 1], '<': ['less', 1], '>': ['greater', 1], '□': ['white square', 1], '•': ['bullet', 1], '✓': ['check', 1],
   '±': ['plus or minus', 1], '≈': ['almost equal to', 1], '≅': ['approximately equal to', 1], '∼': ['similar to', 1], '∞': ['infinity', 1], '△': ['triangle', 1], '∠': ['angle', 1], '⊥': ['perpendicular to', 1], '∥': ['parallel to', 1], '∪': ['union', 1], '∩': ['intersection', 1], '∈': ['element of', 1], '⊂': ['subset of', 1], '⊆': ['subset of or equal to', 1], '∅': ['empty set', 1], '¬': ['not', 1], '∧': ['and', 1], '∨': ['or', 1], '′': ['prime', 1], '″': ['double prime', 1],
   '←': ['left arrow', 1], '→': ['right arrow', 1], '↑': ['up arrow', 1], '↓': ['down arrow', 1], '¼': ['one quarter', 1], '½': ['one half', 0], '¾': ['three quarters', 1], '⅓': ['one third', 1], '⅔': ['two thirds', 1], '⅛': ['one eighth', 1],
@@ -23,7 +23,7 @@ const SYMBOL: Record<string, [name: string, level: number]> = {
 const SMALL = /[⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉₊₋]/u; // raised and lowered digits that are signs of their own
 // Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
 const PASSED_ON = new Set(['-', '(', ')']);
-const SIGNS = /((?<![\p{L}\p{N}_])[-−](?=[$£€]?\.?\d))|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N}))|./gsu; // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu".
+const SIGNS = /((?<![\p{L}\p{N}_])[-−](?=[$£€]?\.?\d))|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|./gsu; // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
 
 /** What is said for one letter or sign, or for a row of the same one. Nothing when the voice leaves it out. */
 function saySign(match: string, repeated: string | undefined, level: number): string | undefined {
@@ -67,14 +67,14 @@ function wordsFor(mathml: string): string {
 }
 
 const LINE_BREAK = '\uE000'; // a private character no worksheet uses
-/** The pieces of one line with one space between two words and none before a comma or a closing bracket, also where one piece ends and the next begins. */
+/** The pieces of one line with one space between two words and none before a comma or a closing bracket, also where one piece ends and the next begins. "3.5 plus .5" keeps its space. */
 function tidy(sounds: Sound[]): Sound[] {
   let [begun, gap] = [false, false];
   return sounds.flatMap((sound) => {
     const text = sound.text.replace(/(\s*)(\S*)/g, (_, space: string, word: string) => {
       gap ||= space !== '';
       if (!word) return '';
-      const before = begun && gap && !/^[.,;:?!)\uE000]/.test(word) ? ' ' : '';
+      const before = begun && gap && !/^(?:[,;:?!)\uE000]|\.(?!\d))/.test(word) ? ' ' : '';
       [begun, gap] = [true, false];
       return before + word;
     }).replaceAll(LINE_BREAK, '\n');
@@ -105,7 +105,11 @@ export function hear(block: Block, { level = DEFAULT, boxes }: Hearing = {}): So
   const partOf = (i: Part, part: number): Sound[] => {
     const whole = (text: string): Sound => ({ text, part, ...(!text.trim() && { silent: true }) });
     if (i.type === 'math') return [whole(` ${sayMath(boxes ? numberBlanks(i.mathml) : i.mathml).replace(/ (?=(?:Case|Line) \d+: )/g, LINE_BREAK)} `), ...boxesAt(i, { part })];
-    if (i.type === 'blank') return boxes ? boxesAt(i, { part }) : [whole(sayText(i.raw, level).replace(/[▢⬜⬚☐]/gu, ' '))];
+    if (i.type === 'blank') {
+      if (boxes) return boxesAt(i, { part });
+      const text = sayText(` ${i.raw}`, level).replace(/[▢⬜⬚☐]/gu, ' ');
+      return [whole(/[\p{L}\p{N}]/u.test(text) ? text : ' ')]; // a row of dots or dashes is only a pause
+    }
     if (i.type === 'text') {
       const start = startOf(block.parts, part);
       const isLost = (at: number) => lost.some(({ from, to }) => start + at >= from && start + at < to);

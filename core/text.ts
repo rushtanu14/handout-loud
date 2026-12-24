@@ -10,9 +10,9 @@ export type Look = Omit<TextPart, 'type' | 'text'>;
 /** Words next to each other that look the same are one part. */
 export const sameLook = (a: Look, b: Look) => (['bold', 'italic', 'struck', 'script', 'line', 'href', 'colour', 'mark'] as const).every((key) => (a[key] || 0) === (b[key] || 0));
 
-// Three or more underscores, or a lone pair (so __init__ is left alone), or a dotted line.
+// Three or more underscores, or a lone pair (so __init__ is left alone), or a dotted line, which has more dots than any pause.
 // Dashes only after words, because a row of them alone divides the page. "- - - ->" is an arrow.
-const LINE = String.raw`_{3,}|_(?:[ \u00a0]_){2,}(?!_)|(?<![\p{L}\p{N}_])__(?![\p{L}\p{N}_])|…{3,}|[.…]{6,}|(?<=[\p{L}\p{N}:=).,?][ \u00a0]*)[-–—](?:[ \u00a0]?[-–—]){3,}(?![ \u00a0]*[-–—>→▶])`;
+const LINE = String.raw`_{3,}|_(?:[ \u00a0]_){2,}(?!_)|(?<![\p{L}\p{N}_])__(?![\p{L}\p{N}_])|…{3,}|[.…](?:[ \u00a0]?[.…]){5,}|(?<=[\p{L}\p{N}:=).,?][ \u00a0]*)[-–—](?:[ \u00a0]?[-–—]){3,}(?![ \u00a0]*[-–—>→▶])`;
 // A square to write in or tick, drawn or typed as [  ].
 const SQUARE = String.raw`[□▢⬜⬚☐]|\[[ \u00a0]+\]|\([ \u00a0]{2,}\)`;
 const BLANK = new RegExp(`${LINE}|${SQUARE}`, 'gu');
