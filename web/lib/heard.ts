@@ -34,8 +34,8 @@ function* allIn(block: Block, path: Path): Generator<[path: Path, thing: Block |
   }
 }
 
-/** The spots of one line or cell. Without `boxes` the places to answer have their boxes already. */
-function spotsAt(path: Path, thing: Block | [], problems: Problem[], boxes?: Boxes): Spot[] {
+/** The spots of one line or cell: what the teacher has to mend, and where the student has to answer. */
+function spotsAt(path: Path, thing: Block | [], problems: Problem[], boxes: Boxes): Spot[] {
   const [line, ...at] = path;
   const parts = "parts" in thing ? thing.parts : [];
   const wrong = problems
@@ -45,7 +45,7 @@ function spotsAt(path: Path, thing: Block | [], problems: Problem[], boxes?: Box
       return { key: keyOf(line, problem), path, problem, said: "", ...where };
     });
   const answers = (key: object, name: string, where: Partial<Spot> = {}) =>
-    (boxes?.get(key) ?? []).map((_, nth): Spot => ({ key: [line, at, name, nth].join(" "), path, said: "", ...where, ...(name === "equation" && { nth }) }));
+    (boxes.get(key) ?? []).map((box, nth): Spot => ({ key: [line, at, name, nth].join(" "), path, box, said: "", ...where, ...(name === "equation" && { nth }) }));
   return [
     ...wrong,
     ...parts.flatMap((part, k) => (part.type === "blank" ? answers(part, `blank ${part.n}`, { part: k, letters: reach(parts, k) }) : answers(part, "equation", { part: k }))),
@@ -85,11 +85,16 @@ export function listen(line: number, block: Block, problems: Problem[], boxes: B
 }
 
 function stopsOf(line: number, block: Block, problems: Problem[], boxes: Boxes, given: boolean): Stop[] {
-  const places = new Map(Array.from(allIn(block, [line]), ([path, thing]) => [path.join(), { thing, spots: spotsAt(path, thing, problems, given ? undefined : boxes) }]));
-  const left = new Set([...places.values()].flatMap(({ spots }) => spots));
+  const places = new Map(
+    Array.from(allIn(block, [line]), ([path, thing]) => {
+      const { missing = [], there = [] } = Object.groupBy(spotsAt(path, thing, problems, boxes), ({ box }) => (given && box ? "there" : "missing"));
+      return [path.join(), { thing, missing, there }];
+    }),
+  );
+  const left = new Set([...places.values()].flatMap(({ missing }) => missing));
   const rows: Piece[][] = [[]];
   function add(text: string, spot?: Spot, box?: Box) {
-    if (spot) left.delete(spot), (spot.said += text);
+    if (spot && !box) left.delete(spot), (spot.said += text);
     const last = rows.at(-1)!.at(-1);
     if (last && !box && !last.box && last.spot === spot) last.text += text;
     else rows.at(-1)!.push({ text, ...(spot && { spot }), ...(box && { box }) });
@@ -100,32 +105,33 @@ function stopsOf(line: number, block: Block, problems: Problem[], boxes: Boxes, 
   let here = places.get("")!;
   for (const sound of hear(block, given ? { boxes } : {})) {
     const place = places.get([line, ...(sound.at ?? [])].join())!;
-    const { thing, spots } = place;
+    const { thing, missing, there } = place;
     if (place !== here) {
-      if (here && !("rows" in here.thing)) addSilent(here.spots);
+      if (here && !("rows" in here.thing)) addSilent(here.missing);
       here = place;
-      if ("parts" in thing) addSilent(spots, ({ problem, part, letters }) => !!problem && part === undefined && !letters);
+      if ("parts" in thing) addSilent(missing, ({ problem, part, letters }) => !!problem && part === undefined && !letters);
     }
     if ("rows" in thing && sound.text.startsWith("\n")) {
-      addSilent(spots);
+      addSilent(missing);
       rows.push([]);
       add(sound.text.slice(1));
-    } else if (sound.box) add(sound.text, undefined, sound.box);
-    else if (sound.from !== undefined) {
+    } else if (sound.box) {
+      add(sound.text, there.find(({ box }) => box === sound.box), sound.box);
+    } else if (sound.from !== undefined) {
       const { parts } = thing as TextBlock;
       const [start] = reach(parts, sound.part!);
-      for (const { text, from, to } of cut(sound, start, parts.map(lettersOf).join(""), spots.flatMap(({ letters = [] }) => letters))) {
-        add(text, spots.find(({ part, letters }) => part === undefined && letters && letters[0] < start + to! && letters[1] > start + from!));
+      for (const { text, from, to } of cut(sound, start, parts.map(lettersOf).join(""), missing.flatMap(({ letters = [] }) => letters))) {
+        add(text, missing.find(({ part, letters }) => part === undefined && letters && letters[0] < start + to! && letters[1] > start + from!));
       }
     } else if (sound.part !== undefined) {
-      const own = spots.filter(({ part }) => part === sound.part);
+      const own = missing.filter(({ part }) => part === sound.part);
       const whole = own.find(({ nth }) => nth === undefined);
       const blanks = own.filter(({ nth }) => nth !== undefined);
       const words = sound.text.split(/\b(blank)\b/); // the word the voice has for a blank in an equation, and what stands around it
       if (blanks.length && words.length === 2 * blanks.length + 1) words.forEach((text, k) => (text || k % 2) && add(text, k % 2 ? blanks[(k - 1) / 2] : whole));
       else add(sound.text, whole ?? blanks[0]);
       addSilent(own);
-    } else add(sound.text, Array.isArray(thing) ? spots[0] : undefined);
+    } else add(sound.text, Array.isArray(thing) ? missing[0] : undefined);
   }
   addSilent([...left]);
   return rows.map((pieces, k) => ({ id: k ? `${line + 1}.${k}` : `${line + 1}`, line, ...(k > 0 && { row: k - 1 }), pieces }));

@@ -10,24 +10,6 @@ import { Textarea } from "@/components/ui/textarea";
 
 const EquationField = lazy(() => import("@/components/equation-field").then((part) => ({ default: part.EquationField })));
 
-/** What each spot is called before it is opened. */
-export const SPOT: Record<Exclude<ProblemCode, "blank" | "not-read" | "outside-page">, string> = {
-  "fake-heading": "Only looks like a heading",
-  "picture-no-description": "Picture with no description",
-  "equation-picture": "Maybe a picture of an equation",
-  "equation-unsure": "Equation that may be heard wrong",
-  "typed-math": "Math typed as plain text",
-  "needs-colour": "Needs color to follow",
-  "needs-position": "Points to a place on the page",
-  "needs-look": "Only works by eye",
-  "needs-pen": "Needs a pen",
-  "table-no-header": "Table with no column names",
-  "table-merged": "Joined cells",
-  "text-box": "Floating text box",
-  "choices-or-parts": "Choices or parts?",
-  sign: "Sign that is not said",
-};
-
 /** What to ask for when a line needs new words. */
 const ASK: Partial<Record<ProblemCode, string>> = {
   "needs-colour": "Say it without color",
@@ -35,6 +17,13 @@ const ASK: Partial<Record<ProblemCode, string>> = {
   "needs-look": "Say it without relying on how the words look",
   "needs-pen": "Say what to type instead",
   sign: "Say the sign in words",
+};
+
+/** What to do in Word where this page has no form for it. */
+const ADVICE: Partial<Record<ProblemCode, string>> = {
+  "table-merged": "If you can, split the joined cells",
+  "text-box": "Check that the words make sense at this point. If they do not, move them out of the box",
+  "outside-page": "If the student needs it, move it to a line of the page itself",
 };
 
 const LEVELS = ["the title", "a main part", "inside a part", "", "", ""];
@@ -47,7 +36,8 @@ export interface Draft {
 }
 
 interface FormProps {
-  block: Block;
+  /** Missing for what is in no line, such as the header of the file. */
+  block?: Block;
   problem: Problem;
   draft?: Draft;
   onDraft: (draft: Draft) => void;
@@ -72,8 +62,7 @@ export function FixForm(props: FormProps) {
     <Form {...props} asks={advice}>
       {() => (
         <p id={advice} className="text-lg">
-          {problem.code === "table-merged" ? "If you can, split the joined cells" : "Check that the words make sense at this point. If they do not, move them out of the box"} in Word and save. Then open the file again from the start page. Your other
-          fixes are put back.
+          {ADVICE[problem.code]} in Word and save. Then open the file again from the start page. Your other fixes are put back.
         </p>
       )}
     </Form>
@@ -336,7 +325,7 @@ function Equation({ block, problem, typed, other, draft, onDraft, onFix, onLeave
   );
 }
 
-function Picture({ block, part }: { block: Block; part: number }) {
+function Picture({ block, part }: { block?: Block; part: number }) {
   const picture = (block as TextBlock).parts[part];
   if (picture.type !== "image") return null;
   if (!picture.src) return <p className="text-lg">This kind of picture cannot be shown here. Look for it in your Word file.</p>;
@@ -346,7 +335,7 @@ function Picture({ block, part }: { block: Block; part: number }) {
       src={picture.src}
       alt="The picture from the worksheet"
       style={high ? { height: `${high}in`, aspectRatio: `${wide} / ${high}` } : undefined} // its place is kept while it loads, so the buttons stay in view
-      className="max-h-[clamp(8rem,100vh-36rem,14rem)] min-h-20 max-w-full justify-self-start rounded-paper bg-[#fff] object-contain forced-color-adjust-none shadow-paper dark:brightness-[0.82]"
+      className="max-h-[clamp(8rem,100vh-36rem,14rem)] min-h-20 max-w-full justify-self-start bg-[#fff] object-contain forced-color-adjust-none shadow-paper"
     />
   );
 }

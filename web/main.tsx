@@ -32,7 +32,7 @@ class Broken extends Component<{ children: ReactNode }> {
   render() {
     if (!this.state.broken) return this.props.children;
     return (
-      <main className="mx-auto max-w-7xl px-4 py-16 sm:px-8">
+      <main className="page py-16">
         <h1 className="text-4xl font-bold">Something on this page stopped working</h1>
         <p className="mt-4 mb-8 max-w-[60ch] text-lg">Check your connection, then load the page again. A worksheet you had open is kept in this browser, with your fixes. If that does not help, open the file again from the start page.</p>
         <div className="flex flex-wrap gap-3">

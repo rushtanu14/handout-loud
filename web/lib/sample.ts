@@ -4,7 +4,7 @@ import { review } from "../../core/listen.ts";
 import { toPage } from "../../core/page.ts";
 import { readDocx } from "../../core/read-docx.ts";
 import type { Fix, Problem, ProblemCode, Worksheet } from "../../core/types.ts";
-import { pieces } from "./heard.ts";
+import { listen } from "./heard.ts";
 
 /** One teacher's fixes for the sample worksheet, by what each one mends, in the order they come on the page. */
 const MENDS: Partial<Record<ProblemCode, [done: string, fix: (at: Problem) => Fix]>> = {
@@ -31,8 +31,7 @@ export function prepare(bytes: Uint8Array) {
     page: toPage(after, "Sample worksheet.docx"),
     rows: rows.map(({ code, done, at, why }) => {
       const { block, problems } = review(before).blocks[at];
-      // A table only loses its column names once it is a web page, so that is how it is read here, before it has any boxes.
-      return { code, done, why, block, before: pieces(block, problems, block.kind === "table" ? new Map() : undefined), after: pieces(after.blocks[at], [], boxes) };
+      return { code, done, why, block, before: listen(at, block, problems.filter((problem) => problem.code !== "blank"), new Map(), false), after: listen(at, after.blocks[at], [], boxes, true) };
     }),
   };
 }

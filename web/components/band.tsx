@@ -1,0 +1,134 @@
+// The band along the bottom: the line that is read, in large type, and under it the whole worksheet as a track to jump on.
+import { PauseIcon, PlayIcon } from "@phosphor-icons/react";
+import { memo, type PointerEvent, useEffect, useRef } from "react";
+import { clip } from "../../core/text.ts";
+import { Heard } from "@/components/heard";
+import { Select } from "@/components/ui/select";
+import type { Bench } from "@/lib/bench";
+import { useDesk } from "@/lib/desk";
+import { spoken, type Stop } from "@/lib/line";
+import { byKeyboard } from "@/lib/motion";
+import { rate, setRate, stop, useReadingAt, useVoiceState } from "@/lib/voice";
+
+/** `keys`: Space plays, and Up and Down go from line to line, wherever the focus is. */
+export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
+  const { blocks, stops, spots, current, playing, playFrom, moveTo } = bench;
+  const { unkept } = useDesk();
+  const voice = useVoiceState();
+  const at = useReadingAt(current.id);
+  const words = useRef<HTMLParagraphElement>(null);
+  const i = stops.indexOf(current);
+  const toggle = () => (playing ? stop() : void playFrom());
+
+  useEffect(() => {
+    if (!keys) return;
+    const press = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const on = (what: string) => !!(event.target as Element).closest?.(what);
+      if (on("input, select, textarea, math-field, summary, [role=slider]")) return;
+      if (event.key === " " && !on("a, button")) toggle();
+      else if (event.key === "ArrowDown") moveTo(i + 1);
+      else if (event.key === "ArrowUp") moveTo(i - 1);
+      else return;
+      event.preventDefault();
+    };
+    addEventListener("keydown", press);
+    return () => removeEventListener("keydown", press);
+  }, [keys, stops, i, playing]);
+
+  // Turns to the word that is said, like a page, when it is out of sight.
+  useEffect(() => {
+    const line = words.current!;
+    const word = line.querySelector<HTMLElement>(".reading");
+    const { scrollLeft, scrollTop, clientWidth, clientHeight } = line;
+    const seen = word && word.offsetLeft >= scrollLeft && word.offsetLeft + word.offsetWidth <= scrollLeft + clientWidth && word.offsetTop >= scrollTop && word.offsetTop + word.offsetHeight <= scrollTop + clientHeight + 4;
+    if (!seen) line.scrollTo({ left: word?.offsetLeft ?? 0, top: word?.offsetTop ?? 0, behavior: byKeyboard() ? "instant" : "smooth" });
+  }, [at, current]);
+
+  return (
+    <section aria-label="Listen" className="z-10 bg-band text-band-foreground tall:fixed tall:inset-x-0 tall:bottom-0">
+      <div className="mx-auto max-w-[79rem] px-4 pt-4 pb-3 sheet:px-12 sheet:pt-5.5">
+        <div className="flex items-center gap-4 sheet:gap-5.5">
+          <button type="button" aria-label={playing ? "Pause" : `Play from line ${current.line + 1}`} onClick={toggle} className="grid size-12 shrink-0 place-items-center rounded-full bg-band-foreground text-ink transition-[scale] duration-150 ease-out active:scale-[0.95] sheet:size-16">
+            {playing ? <PauseIcon weight="fill" className="size-6" /> : <PlayIcon weight="fill" className="size-6" />}
+          </button>
+          <p ref={words} aria-hidden className="relative max-h-[2lh] min-w-0 flex-1 overflow-hidden text-[1.625rem] leading-[1.25] font-medium sheet:text-[2.625rem] sheet:whitespace-nowrap">
+            <Heard pieces={current.pieces} at={at} />
+          </p>
+        </div>
+        <Track stops={stops} i={i} moveTo={moveTo} />
+        <div className="flex items-center justify-between gap-4 text-band-muted sheet:text-[1.0625rem]">
+          {/* It can come up in the middle of the work, so it stands where the teacher looks. */}
+          {unkept ? (
+            <p role="alert" className="font-semibold text-band-foreground">
+              {unkept}, so finish before you close or refresh this page.
+            </p>
+          ) : (
+            <p>
+              Line {current.line + 1} of {blocks.length}. {spots.length === 1 ? "1 spot" : `${spots.length || "No"} spots`} a blind student would miss.
+              {voice === "none" && " This browser has no English voice of its own, so the words show without sound."}
+            </p>
+          )}
+          <Select aria-label="Speed" defaultValue={rate} onChange={(event) => setRate(Number(event.target.value))} className="border-transparent bg-transparent text-band-foreground [&>option]:text-ink">
+            {[0.75, 1, 1.5, 2].map((speed) => (
+              <option key={speed} value={speed}>
+                {speed}x
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** One bar for each line, as long as the line takes, and yellow where something is missing. A press goes to that line. */
+function Track({ stops, i, moveTo }: { stops: Stop[]; i: number; moveTo: (i: number) => void }) {
+  const jump = ({ clientX, buttons, currentTarget }: PointerEvent) => {
+    if (!buttons) return;
+    const to = Array.from(currentTarget.children).findLastIndex((bar) => bar.getBoundingClientRect().left <= clientX);
+    if (to !== i) moveTo(to);
+  };
+  const { line, row, pieces } = stops[i];
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      aria-label="Line"
+      aria-valuemin={1}
+      aria-valuemax={stops.length}
+      aria-valuenow={i + 1}
+      aria-valuetext={`Line ${line + 1}${row === undefined ? "" : `, row ${row + 1}`}: ${clip(spoken(pieces), 12) || "nothing is said"}`}
+      className="-my-0.5 flex h-11 cursor-pointer touch-none items-center"
+      style={{ columnGap: `min(5px, ${25 / stops.length}%)` }}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        jump(event);
+      }}
+      onPointerMove={jump}
+      onKeyDown={(event) => {
+        const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: stops.length - 1 }[event.key];
+        if (to === undefined) return;
+        event.preventDefault();
+        moveTo(to);
+      }}
+    >
+      {stops.map((stop, k) => (
+        <Bar key={stop.id} pieces={stop.pieces} read={k <= i} />
+      ))}
+    </div>
+  );
+}
+
+const Bar = memo(function Bar({ pieces, read }: Pick<Stop, "pieces"> & { read: boolean }) {
+  // Yellow keeps 3 pixels as long as there is room, so it can still be seen in a packet of thirty pages.
+  const parts = pieces.map(({ text, spot, box }) => (spot && !box ? { missing: true, long: Math.max(text.length, 6), least: 3 } : { missing: false, long: text.length, least: 0 }));
+  const sum = (of: "long" | "least") => parts.reduce((sum, part) => sum + part[of], 0);
+  return (
+    <span className={`flex items-center gap-px ${read ? "text-band-foreground" : "text-to-come"}`} style={{ flex: `${sum("long")} 1 ${sum("least")}px` }}>
+      {parts.map(({ missing, long, least }, i) => (
+        <span key={i} className={missing ? "domes h-3.5" : "h-1.5 bg-current"} style={{ flex: `${long} 1 ${least}px` }} />
+      ))}
+    </span>
+  );
+});

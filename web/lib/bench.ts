@@ -1,0 +1,161 @@
+// Everything the page of a worksheet knows and can do. The sheet, the list, the band and the column all show this one state.
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { boxesOf } from "../../core/boxes.ts";
+import { review, say } from "../../core/listen.ts";
+import { clip } from "../../core/text.ts";
+import type { Problem } from "../../core/types.ts";
+import { type Open, setSteps, type Step } from "./desk.ts";
+import { withSteps } from "./engine.ts";
+import { keyOf, listen } from "./heard.ts";
+import { type Spot, spoken, spotsIn } from "./line.ts";
+import { byKeyboard } from "./motion.ts";
+import { play, stop } from "./voice.ts";
+
+export type Bench = ReturnType<typeof useBench>;
+
+/** Where a line stands on the screen, whichever way it is shown. */
+const placeOf = (id: string) => document.querySelector<HTMLElement>(`[data-stop="${id}"]`);
+
+/** Changes the page around a line, and keeps the line where it is in the window. */
+export function inPlace(id: string, change: () => void) {
+  const top = () => placeOf(id)?.getBoundingClientRect().top;
+  const before = top();
+  flushSync(change);
+  if (before !== undefined) scrollBy({ top: (top() ?? before) - before, behavior: "instant" });
+}
+
+/** How tall something can be and still show whole, between whatever covers the top and the bottom of the window. */
+export function room(part: Element) {
+  const { scrollMarginTop, scrollMarginBottom } = getComputedStyle(part);
+  return innerHeight - parseFloat(scrollMarginTop) - parseFloat(scrollMarginBottom);
+}
+
+export function useBench(open: Open) {
+  const { worksheet, steps, note } = open;
+  const sheet = useMemo(() => withSteps(worksheet, steps), [worksheet, steps]);
+  const { blocks, file } = useMemo(() => review(sheet), [sheet]);
+  const boxes = useMemo(() => boxesOf(sheet.blocks), [sheet]);
+  const given = steps.some((step) => step.boxes);
+
+  /** What is read, line by line, everything a blind student would miss in it, and what else there is to know about the file. */
+  const { stops, spots, notes } = useMemo(() => {
+    const line = (step: Step) => step.path[0] ?? -1;
+    const left = new Set(steps.flatMap((step) => (step.problem && !step.fix ? [keyOf(line(step), step.problem)] : [])));
+    const open = (i: number, problems: Problem[]) => problems.filter((problem) => problem.code !== "blank" && !left.has(keyOf(i, problem)));
+    const stops = blocks.flatMap(({ block, problems }, i) => listen(i, block, open(i, problems), boxes, given));
+    // Headers, footers and notes are on the page and in no line. Hidden and white text is not even on the page.
+    const outside = file.filter(({ code }) => code === "outside-page").filter((_, k) => !/text$/.test(sheet.elsewhere[k][0]));
+    const notes = file.filter((problem) => !outside.includes(problem));
+    return { stops, notes, spots: [...open(-1, outside).map((problem): Spot => ({ key: keyOf(-1, problem), path: [], problem, said: "" })), ...spotsIn(stops)] };
+  }, [sheet, steps]);
+
+  /** The line that is read, or that would be read next. */
+  const [at, setAt] = useState("1");
+  const [playing, setPlaying] = useState(false);
+  const [openKey, setOpenKey] = useState<string>();
+  /** What the last press did, and the line where it was pressed, for as long as nothing else is done. */
+  const [done, setDone] = useState<{ line: number; steps: Step[] }>();
+  const [news, setNews] = useState(note ?? "");
+  const opened = spots.find(({ key }) => key === openKey);
+  const current = stops.find(({ id }) => id === at) ?? stops.find(({ line }) => line === parseInt(at) - 1) ?? stops[0];
+
+  // The page follows the voice until the teacher scrolls somewhere else.
+  const away = useRef(false);
+  useEffect(() => {
+    const listening = new AbortController();
+    const leave = (event: Event) => void (away.current ||= !(event instanceof KeyboardEvent) || /^(?:Page|Home|End)/.test(event.key));
+    for (const type of ["wheel", "touchmove", "keydown"]) addEventListener(type, leave, { signal: listening.signal, passive: true });
+    return () => {
+      listening.abort();
+      stop();
+    };
+  }, []);
+  useEffect(() => {
+    const line = placeOf(at);
+    if (line && !(playing && away.current)) line.scrollIntoView({ block: line.offsetHeight < room(line) ? "nearest" : "start", behavior: byKeyboard() ? "instant" : "smooth" });
+  }, [at]);
+
+  /** Counts the times something started to play, so an older run knows that it is over. */
+  const run = useRef(0);
+  async function playFrom(from = stops.indexOf(current)) {
+    const mine = ++run.current;
+    away.current = false;
+    setPlaying(true);
+    for (const { id, pieces } of stops.slice(from)) {
+      setAt(id);
+      if (!(await play(id, spoken(pieces))) || mine !== run.current) break;
+    }
+    if (mine === run.current) setPlaying(false);
+  }
+  /** Goes to another line. A voice that is reading goes on from there. */
+  function moveTo(i: number) {
+    const to = Math.min(Math.max(i, 0), stops.length - 1);
+    if (playing) return void playFrom(to);
+    setAt(stops[to].id);
+  }
+
+  function openSpot(spot: Spot) {
+    stop();
+    setDone(undefined);
+    setOpenKey(spot.key);
+    const its = stops.find(({ pieces }) => pieces.some((piece) => piece.spot === spot));
+    if (its) setAt(its.id);
+  }
+  /** Closes the open spot. What was typed into it is kept. */
+  function close() {
+    const strip = document.querySelector<HTMLElement>("[data-spot][aria-expanded=true]");
+    setOpenKey(undefined);
+    strip?.focus({ preventScroll: true });
+  }
+  /** Opens the first spot from this line on, then from the top. */
+  function openNext() {
+    const next = spots.find(({ path }) => path[0] >= current.line) ?? spots[0];
+    if (next) openSpot(next);
+  }
+
+  /** A press on a spot opens or closes it, and a press anywhere else on a line goes to that line. */
+  function press({ target }: MouseEvent) {
+    const [spotKey, id] = ["spot", "stop"].map((what) => (target as Element).closest<HTMLElement>(`[data-${what}]`)?.dataset[what]);
+    const spot = spots.find(({ key }) => key === spotKey);
+    if (spot) return spot === opened ? close() : openSpot(spot);
+    if (id) moveTo(stops.findIndex((stop) => stop.id === id));
+  }
+
+  /** What to say once the words have changed. */
+  const said = useRef("");
+  useEffect(() => {
+    if (said.current) setNews(`${said.current} ${spots.length ? `${spots.length} left.` : "That was the last one."}`);
+    said.current = "";
+  }, [spots]);
+
+  /** Does something to the worksheet. What is done with one press is undone with one press. */
+  function add(...more: Step[]) {
+    const [{ path, fix, boxes: all }] = more;
+    const line = path[0];
+    stop();
+    said.current = all ? "Every place to answer has its box now." : fix ? `Fixed. The student now hears: ${clip(say(withSteps(sheet, more).blocks[line]), 25).replace(/([^.])$/, "$1.")}` : "Left as it is.";
+    inPlace(current.id, () => {
+      setSteps([...steps, ...more]);
+      setOpenKey(undefined);
+      setDone({ line: opened ? (opened.path[0] ?? -1) : current.line, steps: more });
+    });
+  }
+  /** Takes steps back. A step that a later one on the same line stands on has to stay. */
+  function undo(...these: Step[]) {
+    const back = these.filter((step) => !steps.slice(steps.indexOf(step) + 1).some((later) => !these.includes(later) && later.path[0] === step.path[0]));
+    stop();
+    said.current = "Undone.";
+    inPlace(current.id, () => {
+      setSteps(steps.filter((step) => !back.includes(step)));
+      setDone(undefined);
+      const [{ path, problem }] = these;
+      setOpenKey(these.length === 1 && problem ? keyOf(path[0] ?? -1, problem) : undefined);
+    });
+  }
+  /** One answer can go for all the lines that look the same: a worksheet may have twenty questions with a), b), c) under them. */
+  const alike = ({ fix, problem }: Step): Step[] =>
+    fix?.kind !== "letters" ? [] : spots.flatMap((spot) => (spot.problem?.letters?.guess === problem!.letters!.guess ? [{ path: spot.path, fix, problem: spot.problem }] : []));
+
+  return { open, sheet, blocks, boxes, given, stops, spots, notes, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
+}

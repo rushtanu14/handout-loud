@@ -6,7 +6,7 @@ import { KeptList } from "@/components/kept";
 import { SiteHeader } from "@/components/site";
 import { Button } from "@/components/ui/button";
 import { answerLine, spoken } from "@/lib/line";
-import { play, stop, useReadingId, useVoiceState } from "@/lib/voice";
+import { play, stop, useReadingAt, useVoiceState } from "@/lib/voice";
 
 // The examples need a download of their own. If it fails, the rest of the page still works without them.
 const example = (pick: (demo: typeof import("@/components/demo")) => ComponentType) =>
@@ -37,17 +37,18 @@ export function Landing() {
 function Hero() {
   const [labelled, setLabelled] = useState(false);
   const [heard, setHeard] = useState(false);
-  const reading = useReadingId() === "hero";
+  const at = useReadingAt("hero");
+  const reading = at >= 0;
   const voice = useVoiceState();
   const line = answerLine(labelled);
 
   return (
-    <section className="mx-auto max-w-7xl px-4 pt-1 pb-10 sm:px-8 sm:pt-2">
+    <section className="page pt-1 pb-10 sm:pt-2">
       <h1 className="text-[clamp(1.75rem,7.6vw,3rem)] leading-[1.08] font-bold tracking-[-0.015em]">Hear your Word worksheet before a student does.</h1>
       <p className="mt-3 text-lg sm:text-xl">Find the spots that go silent, fix them in place, and hand out one page every student can complete.</p>
 
-      <div aria-hidden className="mt-6 mr-[calc(50%-50vw)] rounded-l-paper bg-card py-4 pr-4 pl-4 shadow-paper sm:pl-6">
-        <p className="text-lg text-muted-foreground">
+      <div aria-hidden className="mt-6 mr-[calc(50%-50vw)] bg-paper text-ink py-4 pr-4 pl-4 shadow-paper sm:pl-6">
+        <p className="text-lg">
           Use the formula below to solve{" "}
           <span className="whitespace-nowrap">
             x<sup>2</sup> - 5x + 6 = 0.
@@ -66,9 +67,10 @@ function Hero() {
         </div>
       </div>
 
-      <div className="twin mt-4 px-4 font-medium sm:pl-6">
-        <Heard id="hero" line={line} />
-      </div>
+      <p aria-hidden className="mt-4 px-4 text-[clamp(1.6rem,6.4vw,3.6rem)] leading-[1.4] font-medium sm:pl-6">
+        <Heard pieces={line} at={at} />
+      </p>
+      <p className="sr-only">{line.map(({ text, box }) => text || (box ? "" : " (silent) ")).join("")}</p>
 
       <div className="mt-5 flex flex-wrap items-center gap-3 sm:pl-6">
         <Button
@@ -122,20 +124,20 @@ function Examples() {
   const pageRoom = <p className="h-[42rem] text-lg text-muted-foreground">The student page is loading.</p>;
   return (
     <>
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-8 sm:py-20">
+      <section className="page py-14 sm:py-20">
         <h2 className="text-3xl font-bold tracking-[-0.01em] sm:text-4xl">What goes silent</h2>
         <p className="mt-3 mb-6 max-w-[60ch] text-lg">Six more spots from the same worksheet. On paper they look fine.</p>
         <Suspense fallback={spotsRoom}>{show ? <Spots /> : spotsRoom}</Suspense>
       </section>
 
-      <section className="mx-auto grid max-w-7xl gap-8 px-4 py-14 sm:px-8 sm:py-20 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-14">
+      <section className="page grid gap-8 py-14 sm:py-20 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-14">
         <div>
           <h2 className="text-3xl font-bold tracking-[-0.01em] sm:text-4xl">What the student gets</h2>
           <p className="mt-4 text-lg">One web page in one file. It has real headings to jump between, math a screen reader can say, and a named box for each blank, empty table cell and open question it finds. You can add a box to any other line.</p>
           <p className="mt-4 text-lg">The answers stay in the browser while the student types. One button saves a copy with the answers in it, to hand in. None of it needs the internet.</p>
           <p className="mt-4 text-lg">
             This one is live, made from the sample. Try it with the Tab key, or{" "}
-            <a href="#limits" className="rounded-paper font-semibold underline underline-offset-4 pointer-coarse:py-2.5">
+            <a href="#limits" className="font-semibold underline underline-offset-4 pointer-coarse:py-2.5">
               skip past it
             </a>
             .
@@ -157,7 +159,7 @@ const LIMITS = [
 
 function Limits() {
   return (
-    <section id="limits" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-14 sm:px-8 sm:py-20">
+    <section id="limits" tabIndex={-1} className="page py-14 sm:py-20">
       <h2 className="text-3xl font-bold tracking-[-0.01em] sm:text-4xl">What it does not do</h2>
       <ul className="mt-8 gap-14 text-lg md:columns-2">
         {LIMITS.map(([limit, more]) => (
@@ -182,7 +184,7 @@ const NEIGHBOURS = [
 
 function Neighbours() {
   return (
-    <section className="mx-auto max-w-7xl px-4 py-14 sm:px-8 sm:py-20">
+    <section className="page py-14 sm:py-20">
       <h2 className="text-3xl font-bold tracking-[-0.01em] sm:text-4xl">Other tools that may suit you better</h2>
       <ul className="mt-8 grid gap-5 text-lg">
         {NEIGHBOURS.map(([name, link, better]) => (
@@ -201,7 +203,7 @@ function Neighbours() {
 function Footer() {
   return (
     <footer className="border-t-2 border-border">
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-8">
+      <div className="page py-10">
         <p className="max-w-[65ch] text-lg">Handout Loud is free. There is no account and no upload: the worksheet is read inside this browser and stays on this device.</p>
         <p className="mt-4 max-w-[75ch] text-muted-foreground">
           The words for equations come from speech-rule-engine and the picture of the page from docx-preview (both Apache 2.0). It also uses MathLive, React, Base UI, Motion, Phosphor Icons, Tailwind CSS, Hono and fflate (all MIT). The

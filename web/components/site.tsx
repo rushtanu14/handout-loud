@@ -1,8 +1,5 @@
-import { MoonIcon, SunIcon } from "@phosphor-icons/react";
-import type { ComponentProps, MouseEvent } from "react";
-import { Button } from "@/components/ui/button";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { go } from "@/lib/route";
-import { useTheme } from "@/lib/theme";
 
 /** A link inside the page. It keeps the open worksheet in memory, for browsers that keep nothing else. */
 export function PageLink({ to, run = () => go(to), ...props }: { to: "/" | "/worksheet"; run?: () => void } & ComponentProps<"a">) {
@@ -14,23 +11,14 @@ export function PageLink({ to, run = () => go(to), ...props }: { to: "/" | "/wor
   return <a href={to} onClick={open} {...props} />;
 }
 
-export function ThemeToggle() {
-  const { dark, toggle } = useTheme();
+/** The name, with a strip of domes where a voice would say nothing, and what else a page has to say in its first row. */
+export function SiteHeader({ children }: { children?: ReactNode }) {
   return (
-    <Button variant="ghost" size="icon" onClick={toggle} aria-label={dark ? "Use the light theme" : "Use the dark theme"}>
-      {dark ? <SunIcon /> : <MoonIcon />}
-    </Button>
-  );
-}
-
-export function SiteHeader() {
-  return (
-    <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-3 sm:px-8">
-      <PageLink to="/" className="-ml-1 inline-flex min-h-11 items-center gap-2.5 rounded-control px-1 text-lg font-bold">
-        <img src="/icon.svg" alt="" width="28" height="28" />
-        Handout Loud
+    <header className="page flex min-h-15 items-center justify-between gap-x-5 text-lg">
+      <PageLink to="/" aria-label="Handout Loud, start page" className="inline-flex min-h-11 shrink-0 items-center font-bold">
+        Handout <span className="domes mx-[5px] h-4 w-10" /> Loud
       </PageLink>
-      <ThemeToggle />
+      {children}
     </header>
   );
 }

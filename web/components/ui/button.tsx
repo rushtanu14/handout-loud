@@ -7,15 +7,13 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        /* Yellow means "press this", so only the next step gets it. */
-        primary: "border-transparent bg-primary text-primary-foreground hover:bg-primary-press",
-        secondary: "border-input bg-card hover:border-foreground",
-        ghost: "border-transparent hover:bg-muted",
+        /* Ink, for the next step only. */
+        primary: "border-transparent bg-foreground text-background hover:bg-press",
+        secondary: "border-foreground hover:bg-muted",
         link: "border-transparent underline underline-offset-4 hover:decoration-2",
       },
       size: {
         default: "min-h-11 px-4 py-2",
-        icon: "size-11",
       },
     },
     compoundVariants: [{ variant: "link", className: "px-0" }],

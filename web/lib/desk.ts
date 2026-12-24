@@ -5,11 +5,13 @@ import type { Draft } from "../components/fix.tsx";
 import { go } from "./route.ts";
 import { opened, shelf } from "./shelf.ts";
 
-/** One thing the teacher did. `fix: null` means "leave it as it is". */
+/** One thing the teacher did. `fix: null` means "leave it as it is". The path is empty for what is in no line. */
 export interface Step {
   path: Path;
   fix: Fix | null;
   problem?: Problem;
+  /** The teacher's yes to the answer boxes. The student page has them anyway. From this step on they stand on the sheet too, and are heard. */
+  boxes?: true;
 }
 
 /** What was done to a worksheet. It is kept in this browser until the teacher forgets it. */

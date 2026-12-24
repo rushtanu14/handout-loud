@@ -50,11 +50,12 @@ export function refit(worksheet: Worksheet, work: Work) {
 
 /** What the teacher did to an earlier copy of a file, for the lines that are still the same, at the place they are now. */
 function moved({ steps, drafts }: Work, places: Map<number, number>) {
-  const to = ([block, ...rest]: Path): Path => [places.get(block)!, ...rest];
+  const to = ([block, ...rest]: Path): Path => (block === undefined ? [] : [places.get(block)!, ...rest]);
   return {
+    // What was done to no line in particular, such as putting in the boxes, holds wherever the lines went. With no line left it goes too.
     steps: steps
-      .filter(({ path }) => places.has(path[0]))
-      .map(({ path, fix, problem }) => ({ path: to(path), fix, ...(problem && { problem: { ...problem, ...(problem.at && { at: to(problem.at) }) } }) })),
+      .filter(({ path }) => (path.length ? places.has(path[0]) : places.size))
+      .map((step) => ({ ...step, path: to(step.path), ...(step.problem && { problem: { ...step.problem, ...(step.problem.at && { at: to(step.problem.at) }) } }) })),
     // The name of a spot starts with its line.
     drafts: new Map([...drafts].filter(([spot]) => places.has(parseInt(spot))).map(([spot, draft]) => [spot.replace(/^\d+/, (line) => `${places.get(+line)}`), draft])),
   };

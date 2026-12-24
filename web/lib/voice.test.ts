@@ -81,8 +81,10 @@ test("a new speed starts with the next line and leaves this one alone", async ()
   assert.deepEqual(synth.spoken.map(({ rate }) => rate), [1, 1.5]);
 });
 
-test("a line with nothing to say ends at once, so what follows it is still read", async () => {
+test("a line where nothing is said lasts a moment, then what follows it is read", async () => {
+  const start = performance.now();
   assert.equal(await play("a", " "), true);
+  assert.ok(performance.now() - start > 250);
   assert.equal(synth.spoken.length, 0);
 });
 

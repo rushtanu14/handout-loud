@@ -34,7 +34,7 @@ export function Drop() {
   }, [refused]);
 
   return (
-    <div className={`rounded-control border-2 px-4 py-4 transition-colors duration-150 ease-out sm:px-6 ${over ? "border-foreground bg-primary text-primary-foreground" : "border-border bg-muted"}`}>
+    <div className={`rounded-control border-2 px-4 py-4 transition-colors duration-150 ease-out sm:px-6 ${over ? "border-foreground bg-foreground text-background" : "border-border bg-muted"}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
         <p className="mr-auto min-w-0 text-lg font-semibold break-words">{reading ? `Reading ${reading}` : over ? "Let go to open it" : "Drop a Word worksheet here"}</p>
         <p role="status" className="sr-only">
