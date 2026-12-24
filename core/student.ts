@@ -11,7 +11,7 @@ export const SCRIPT = `(() => {
   const keep = () => {
     // Answers that are in the file already get no copy, or the next person at this computer would find them.
     try { boxes.every((b) => b.value === b.defaultValue) ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(boxes.map((b) => b.value))); kept = true; } catch { kept = false; }
-    note.textContent = kept ? 'Your answers are kept in this browser until you press Save my answers at the end of the page. On a shared computer, press Clear my answers if you leave without saving.' : 'This browser cannot keep your answers. Press Save my answers at the end of the page before you close it.';
+    note.textContent = kept ? 'Your answers stay in this browser until you press Save my answers at the end of the page. On a shared computer, press Clear my answers before you leave.' : 'This browser cannot keep your answers. Press Save my answers at the end of the page before you close it.';
   };
   try {
     const old = JSON.parse(localStorage.getItem(key));
@@ -73,24 +73,35 @@ export const SCRIPT = `(() => {
 export const MOST_ROWS = 8;
 
 export const STYLE = `
-:root { color-scheme: light dark; --ink: light-dark(#1a1a1a, #f0f0ec); --paper: light-dark(#fff, #1c1c1a); --edge: light-dark(#5c5c5c, #a5a5a0); }
+:root { color-scheme: light dark; --ink: light-dark(#1b1a16, #f0f0ec); --paper: light-dark(#fff, #20201c); --desk: light-dark(#ebebe8, #131311); --edge: light-dark(#5c5c56, #a5a5a0); --yellow: #fdc90a; background: var(--desk); }
 * { box-sizing: border-box; }
-body { font: 1.125rem/1.6 system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; color: var(--ink); background: var(--paper); overflow-wrap: break-word; }
+body { font: 1.125rem/1.6 "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif; margin: 0; padding: clamp(0rem, 5vw - 1.25rem, 2.5rem); color: var(--ink); overflow-wrap: break-word; }
+/* A sheet of paper, as wide as its text. Only a wide table makes it wider. */
+main { width: fit-content; min-width: min(50rem, 100%); max-width: 100%; margin: 0 auto; padding: clamp(1.25rem, 5vw, 3.5rem); background: var(--paper); border-radius: 6px; box-shadow: 0 1px 2px #0003, 0 12px 32px #0001; }
+main > * { max-width: 43rem; }
+h1, h2, h3, h4, h5, h6 { line-height: 1.2; margin: 2.75rem 0 1rem; }
+h1 { font-size: 2.125rem; letter-spacing: -.01em; }
+main > :first-child { margin-top: 0; }
+ol, ul { padding-left: 2.25rem; }
+li::marker { font-weight: 700; }
+#note { padding: .75rem 1rem; background: var(--desk); border-radius: 6px; font-size: 1rem; }
 a { color: light-dark(#0b4fb3, #9cc4ff); }
-input, textarea, button { font: inherit; color: inherit; background: var(--paper); border: 2px solid var(--edge); border-radius: 4px; padding: .3rem .5rem; max-width: 100%; min-height: 2.75rem; }
+input, textarea, button { font: inherit; color: inherit; background: var(--paper); border: 2px solid var(--edge); border-radius: 6px; padding: .3rem .6rem; max-width: 100%; min-height: 2.75rem; }
 input, textarea { field-sizing: content; }
-input { margin: .125rem 0; min-width: min(11rem, 100%); }
+input { margin: .25rem 0; min-width: min(11rem, 100%); }
 textarea { display: block; width: 100%; margin: .5rem 0; }
 ${Array.from({ length: MOST_ROWS - 1 }, (_, i) => `[rows="${i + 2}"] { min-height: ${(i + 2) * 1.8 + 0.85}rem; }`).join('\n')}
 td textarea { min-width: 9rem; margin: 0; }
 tr:has(> :nth-child(6)) textarea { min-width: 5rem; }
 button { padding: .3rem 1rem; margin: 0 .5rem .5rem 0; cursor: pointer; }
 #hand-in { margin-top: 2.5rem; }
-#save { font-weight: 700; border-color: var(--ink); }
-:focus-visible { outline: 3px solid light-dark(#0b4fb3, #9cc4ff); outline-offset: 2px; }
-.wide-table { overflow-x: auto; margin: 1rem 0; width: fit-content; max-width: calc(50vw + 50% - 1rem); }
+#status { margin-bottom: 0; }
+#save { font-weight: 700; color: #1b1a16; background: var(--yellow); border-color: #1b1a16; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: -2px; box-shadow: 0 0 0 5px var(--yellow); }
+.wide-table { overflow-x: auto; margin: 1rem 0; width: fit-content; max-width: 100%; }
 table { border-collapse: collapse; }
-th, td { border: 1px solid var(--edge); padding: .3rem .8rem; text-align: left; vertical-align: top; overflow-wrap: normal; }
+th { background: var(--desk); }
+th, td { border: 1px solid var(--edge); padding: .4rem .8rem; text-align: left; vertical-align: top; overflow-wrap: normal; }
 th p, td p { margin: 0; }
 li { margin: .5rem 0; }
 .own { list-style: none; }
@@ -106,10 +117,11 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
   main > p > .with-box, main > :is(ol, ul) > li > .with-box { display: inline-block; max-width: 100%; }
   main > p > .with-box > input, main > :is(ol, ul) > li > .with-box > input { min-width: 11rem; }
 }
-@media (forced-colors: active) { mark { color: MarkText; background: Mark; } }
+@media (forced-colors: active) { mark { color: MarkText; background: Mark; } #save { color: ButtonText; background: ButtonFace; } }
 @media print {
-  :root { color-scheme: light; }
-  body { margin: 0; max-width: none; }
+  :root { color-scheme: light; background: none; }
+  body, main { width: auto; padding: 0; box-shadow: none; }
+  main > * { max-width: none; }
   #note, #hand-in, :is(input, textarea):has(+ ins) { display: none; }
   ins { white-space: pre-wrap; }
   textarea + ins { display: block; }
@@ -124,5 +136,5 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 `;
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
-export const SCRIPT_HASH = '55MThbI2Uq1uz8yYcdKUYpb7K9oStCpVyhXOGEjowU0=';
-export const STYLE_HASH = 'vsy30LwnNOvVT80UhDqfbDbl4ALpvZ3mCVNJW1CVhgw=';
+export const SCRIPT_HASH = 'VjFGuboHen8V0zWoQLGWwKxNzPF2b41yOYQxezXwfwY=';
+export const STYLE_HASH = 'VLW5S1epk6e+5voOM/PZgSemdQPnNotjHvrrqm1S3Ow=';
