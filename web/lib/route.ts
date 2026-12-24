@@ -7,8 +7,10 @@ const watch = (changed: () => void) => {
 
 export const useRoute = () => useSyncExternalStore(watch, () => location.pathname);
 
+export type Path = "/" | "/worksheet" | "/about";
+
 /** `id` is the worksheet to show there. */
-export function go(path: "/" | "/worksheet", id?: string) {
+export function go(path: Path, id?: string) {
   history.pushState({ id }, "", path);
   dispatchEvent(new PopStateEvent("popstate"));
 }
