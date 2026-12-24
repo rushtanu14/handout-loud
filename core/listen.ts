@@ -166,8 +166,11 @@ type Look = 'line' | 'bold' | 'italic' | 'struck';
 const FILE_NAME = /^\S+\.(?:png|jpe?g|gif|bmp|webp|emf|wmf|svg|tiff?)$|^(?:image|picture|img|photo|screenshot|graphic|chart|diagram)[\s_-]*\d*$/i;
 const GUESSED = /(?<!\s)\s*(?:description automatically generated(?: with \w+ confidence)?|AI-generated content may be incorrect)\.?/gi;
 export const ownWords = (alt: string) => (FILE_NAME.test(alt) ? '' : alt.replace(GUESSED, '').trim());
+/** Words that say what a picture shows. A few of them, such as "Quadratic formula", only name an equation, and its code says nothing to a listener. */
+const describes = (alt: string) => ownWords(alt) === alt && !/mathtype|[\\^{}]/i.test(alt) && (/=|\bequals?\b/i.test(alt) || alt.split(/\s+/).length > 10);
 
 function looksLikeEquation({ alt, name, ole, inches: [wide, high] = [0, 0] }: Picture): boolean {
+  if (describes(alt)) return false;
   if (/^(?:equation|mathtype)/i.test(ole ?? '') || /equation|formula|mathtype|\\frac|\\sqrt/i.test(`${alt} ${name}`)) return true;
   // shortcut: a size guess, so it only asks the teacher; measure it on real worksheets before trusting it more
   return !ownWords(alt) && high > 0 && high <= 0.8 && wide <= 5 && wide / high >= 1.8;

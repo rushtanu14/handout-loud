@@ -46,6 +46,31 @@ test('a heading is a Word heading that looks the way the line did', () => {
   assert.equal(partOf(bytes, 'word/styles.xml'), LOOKS); // a style that is there is used as it is
 });
 
+test('nothing of a heading style moves a line or changes its font', () => {
+  const styles = (heading: [line: string, words: string], sheet: [line: string, words: string] = ['', '']) => `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cstheme="minorBidi"/></w:rPr></w:rPrDefault></w:docDefaults>${[['a" w:default="1', 'Normal', sheet], ['b1', 'heading 1', heading]].map(([id, name, [line, words]]) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:pPr>${line}</w:pPr><w:rPr>${words}</w:rPr></w:style>`).join('')}</w:styles>`;
+  const after = (sheet: string, line = '', words = '') => {
+    const { bytes, left } = write(makeDocx(p(run('Unit 4', words), line) + LOOK, [], { 'word/styles.xml': sheet }), [0, heading(1)]);
+    assert.deepEqual(left, []);
+    const [, now, own, look] = /^<w:p><w:pPr><w:pStyle w:val="b1"\/>(.*?)(?:<w:rPr>(.*?)<\/w:rPr>)?<\/w:pPr><w:r>(?:<w:rPr>(.*?)<\/w:rPr>)?/.exec(bodyOf(bytes))!;
+    if (!words) assert.equal(own, look); // the end of the line, which has none of its own, looks like its words
+    return [now, look];
+  };
+  const NO_SHADE = '<w:shd w:val="clear" w:color="auto" w:fill="auto"/>';
+  assert.deepEqual(after(styles(['<w:pageBreakBefore/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9000"/></w:tabs>', '<w:highlight w:val="yellow"/><w:bdr w:val="single"/><w:shd w:val="clear" w:fill="1F3864"/>'])),
+    ['<w:pageBreakBefore w:val="0"/><w:tabs><w:tab w:val="clear" w:leader="dot" w:pos="9000"/></w:tabs>', `<w:highlight w:val="none"/><w:bdr w:val="nil"/>${NO_SHADE}`]);
+  // A yellow line in the old style would count as one the teacher marked by hand, so it is not set. A gray one is.
+  assert.deepEqual(after(styles(['', ''], ['', '<w:highlight w:val="yellow"/><w:shd w:val="clear" w:fill="D9D9D9"/>'])), ['', '<w:shd w:val="clear" w:fill="D9D9D9"/>']);
+  // The first line goes in or out, never both: Word would only look at the second.
+  const out = styles(['<w:ind w:left="432" w:hanging="432"/>', '']);
+  assert.deepEqual(after(out, '<w:ind w:firstLine="1440"/>')[0], '<w:ind w:firstLine="1440" w:left="0"/>');
+  assert.deepEqual(after(out)[0], '<w:ind w:left="0" w:firstLine="0"/>');
+  assert.deepEqual(after(styles(['<w:ind w:hanging="432"/>', ''], ['<w:ind w:firstLine="720"/>', '']))[0], '<w:ind w:firstLine="720"/>');
+  // Every kind of font by itself, by its name or by its name in the theme.
+  const serif = styles(['', '<w:rFonts w:asciiTheme="majorHAnsi" w:hAnsi="Cambria" w:eastAsia="Cambria" w:cs="Cambria"/>']);
+  assert.deepEqual(after(serif)[1], '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cstheme="minorBidi" w:eastAsia="Times New Roman"/>');
+  assert.deepEqual(after(serif, '', '<w:rFonts w:cs="Arial" w:asciiTheme="minorHAnsi"/>')[1], '<w:rFonts w:cs="Arial" w:asciiTheme="minorHAnsi" w:hAnsi="Arial" w:eastAsia="Times New Roman"/>');
+});
+
 test('a heading style that the file does not have is added once, without a look of its own', () => {
   const bytes = makeDocx(p(run('Part A', BOLD)) + p(run('Part B', BOLD)) + LOOK);
   const copy = write(bytes, [0, heading(4)], [1, heading(4)]).bytes;
@@ -101,7 +126,7 @@ test('new words take the place and the look of the old ones, and all that stands
   const text = (s: string) => `<w:t xml:space="preserve">${s}</w:t>`;
   assert.equal(
     fixed(p(`${run('Use the ', RED)}${open}${run('red', BOLD + RED)}${close}${run(' line', RED)}${gone}${run('.', RED)}`), [0, reword('Use the steep line: ____.')]),
-    p(`${run('Use the ', RED)}${open}${run('steep line: ____', RED)}${close}${gone}${run('.', RED)}`),
+    p(`${run('Use the ', RED)}${open}${run('steep', BOLD + RED)}${close}${run(' line: ____', RED)}${gone}${run('.', RED)}`),
   );
   // Words in a link stay in it, and a tab and a new line are what Word makes of them.
   const link = (inner: string) => `<w:hyperlink r:id="k">${inner}</w:hyperlink>`;
@@ -110,6 +135,34 @@ test('new words take the place and the look of the old ones, and all that stands
   // What nobody else in the line has is taken off, also when it comes from a style. A sign that XML cannot hold is left out.
   assert.equal(fixed(p(run('All bold', BOLD) + run(' and red', `${BOLD}<w:i/><w:color w:val="C00000"/>`)), [0, reword('New\u0001 & old')]), p(run('New & old', BOLD).replace('&amp;', '&#38;')));
   assert.equal(fixed(p(run('A') + run('B', '<w:rStyle w:val="x"/>'), style('Heading1')), [0, reword('C')]), p(`<w:r>${text('C')}</w:r>`, style('Heading1')));
+});
+
+test('only the words that differ are written, and everything between the others stays where it was', () => {
+  const BIG = '<w:rFonts w:ascii="Arial Black"/><w:b/><w:sz w:val="28"/>';
+  const note = '<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="2"/></w:r>';
+  const [SMALL, CROSSED, UNCROSSED] = ['<w:sz w:val="16"/>', '<w:strike/>', '<w:strike w:val="0"/><w:dstrike w:val="0"/>'];
+  const line = (find: string, speed: string, of: string, marks: string) =>
+    p(`${run('3. ', BIG)}${run(find)}<w:commentRangeStart w:id="2"/>${speed && run(speed, '<w:u w:val="single"/>')}<w:commentRangeEnd w:id="2"/>${note}${run(of)}${run('ANSWER 5', '<w:vanish/>')}${marks}`);
+  const [FIND, OF, MARKS] = ['Use the red line to find the ', ' of the red cart. ', run('(2 marks)', CROSSED + SMALL)];
+  const after = (words: string, part = 0) => fixed(line(FIND, 'speed', OF, MARKS), [0, reword(words, part)]);
+  assert.equal(after('3. Use the steep line to find the speeds of the last cart. (2 marks)'), line('Use the steep line to find the ', 'speeds', ' of the last cart. ', MARKS));
+  // New words are not crossed out. Only the fix for that spot takes the line off the others, and it takes nothing else.
+  assert.equal(after('3. Use the red line to find the top speed of the red cart. (3 marks)'), line(`${FIND}top `, 'speed', OF, `${run('(', CROSSED + SMALL)}${run('3', UNCROSSED + SMALL)}${run(' marks)', CROSSED + SMALL)}`));
+  assert.equal(after('3. Use the red line to find the of the red cart. (2 marks', 4), line(FIND, '', 'of the red cart. ', run('(2 marks', UNCROSSED + SMALL)));
+  // Next to words that Word fills in by itself, new ones go into the words of the teacher.
+  const see = (front: string, back: string) => p(`${run(front)}<w:fldSimple w:instr=" REF q1 ">${run('Figure 1 on page 2')}</w:fldSimple>${run(back)}`);
+  assert.equal(fixed(see('See ', '.'), [0, reword('See also Figure 1 on page 2 first.')]), see('See also ', ' first.'));
+});
+
+test('white words in a box or a shaded cell stay white, and no other words turn white', () => {
+  const WHITE = '<w:color w:val="FFFFFF"/>';
+  const line = (question: string, answer: string) => p(`${run('3. ', BOLD)}${run(question)}${run(answer, WHITE)}${run(' (2 marks)', '<w:i/>')}`);
+  const box = (inner: string) => p(`${run('Main')}<w:r><w:drawing><wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx></w:drawing></w:r>`);
+  const cell = (inner: string) => `<w:tbl><w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/></w:tcPr>${inner}</w:tc></w:tr></w:tbl>`;
+  for (const [around, path] of [[box, [1]], [cell, [0, 0, 0, 0]]] as const) {
+    const after = (question: string, answer: string) => fixed(around(line('Is the red line steep? ', 'It climbs 5 m every second.')), [[...path], reword(`3. ${question}${answer} (2 marks)`)]);
+    for (const [question, answer] of [['Is the first line steep? ', 'It climbs 5 m every second.'], ['Is the red line steep? ', 'It climbs 6 m every second.'], ['Is the red line steep? Explain. ', 'It climbs 5 m every second.']]) assert.equal(after(question, answer), around(line(question, answer)));
+  }
 });
 
 test('a typed equation is a real Word equation, in the line or on a line of its own', () => {
@@ -129,6 +182,10 @@ test('a typed equation is a real Word equation, in the line or on a line of its 
   assert.equal(fixed(p(`<m:oMathPara>${math(r('x'))}</m:oMathPara>`), [0, equation()]), p(`<m:oMathPara>${V()}</m:oMathPara>`));
   const both = image(2, 'Formula', 1, 1).replace('<w:drawing>', '<mc:AlternateContent><mc:Choice Requires="wps"><w:drawing>').replace('</w:drawing>', '</w:drawing></mc:Choice><mc:Fallback><w:pict/></mc:Fallback></mc:AlternateContent>');
   assert.equal(fixed(p(run('Use ') + both + run('.')), [0, equation(1)]), p(`${run('Use ')}${V()}${run('.')}`));
+  // The shape a picture fills, the outline it is cut to and the frame of an old equation are the picture itself.
+  const shaped = '<w:drawing><wp:docPr id="7" name="Formula"/><wps:wsp><a:custGeom xmlns:a="a"><a:rect/></a:custGeom><a:blip xmlns:a="a" r:embed="rIdImg1"/></wps:wsp></w:drawing>';
+  const old = '<w:object><v:shapetype/><v:shape><v:imagedata r:id="rIdImg1"/></v:shape><o:OLEObject ProgID="Equation.3"/></w:object>';
+  for (const picture of [shaped, old]) assert.equal(fixed(p(`${run('Use ')}<w:r>${picture}</w:r>`), [0, equation(1)]), p(run('Use ') + V()));
   // Old Word equations and new words can change places in one line.
   assert.equal(fixed(p(math(r('x')) + run(' is x.')), [0, reword('So it is.', 1)], [0, equation(0)]), p(`${V()}${run('So it is.')}`));
 });
@@ -158,6 +215,9 @@ test('what has no safe place is left alone and named, and the other lines are st
   const field = `${char('begin')}<w:r><w:instrText> REF q1 </w:instrText></w:r>${char('separate')}${run('red')}${char('end')}`;
   const NEW = reword('Use the steep line');
   const shape = `<w:r><w:drawing><wp:docPr id="7" name="Box"/><a:blip xmlns:a="a" r:embed="rIdImg1"/><wps:txbx><w:txbxContent>${p(run('Hint'))}</w:txbxContent></wps:txbx></w:drawing></w:r>`;
+  const photo = '<pic:pic xmlns:pic="pic"><a:blip xmlns:a="a" r:embed="rIdImg1"/></pic:pic>';
+  const group = (other: string) => `<w:r><w:drawing><wp:docPr id="7" name="Group"/><wpg:wgp xmlns:wpg="wpg">${photo}${other}</wpg:wgp></w:drawing></w:r>`;
+  const old = (other: string) => `<w:r><w:pict><v:shape><v:imagedata r:id="rIdImg1"/></v:shape>${other}</w:pict></w:r>`;
   const ODD: [name: string, line: string, fix: Fix][] = [
     ['words that Word works out', field, NEW],
     ['the same in short', `<w:fldSimple w:instr=" REF q1 ">${run('red')}</w:fldSimple>`, NEW],
@@ -165,9 +225,15 @@ test('what has no safe place is left alone and named, and the other lines are st
     ['a list to pick from', box('<w:comboBox/>'), NEW],
     ['an equation in a box for words', box('<w:text/>', BOLD), equation(1)],
     ['the start of a page', '<w:r><w:br w:type="page"/></w:r>', NEW],
-    ['half of the words in a symbol font', run('abc', '<w:rFonts w:ascii="Symbol"/>'), reword('Use the αβ')], // drawn as αβχ
+    ['half of the words in a symbol font', run('abc d', '<w:rFonts w:ascii="Symbol"/>'), reword('Use the αβχ π')], // drawn as αβχ δ
     ['a picture with a text box in it', shape, equation(1)],
+    ['a picture with a circle drawn on it', group('<wps:wsp><wps:spPr/></wps:wsp>'), equation(1)],
+    ['a picture with a chart next to it', group('<wpg:graphicFrame/>'), equation(1)],
+    ['a picture with a line drawn on it by hand', group('<w:contentPart/>'), equation(1)],
+    ['a picture with another one next to it', group(photo), equation(1)],
+    ['an old picture with an arrow drawn on it', old('<v:line/>'), equation(1)],
     ['a Word equation that cannot be made', '', equation(0, '<mmultiscripts><mi>x</mi><mn>1</mn><mn>2</mn></mmultiscripts>')],
+    ['an accent that is a number', '', equation(0, '<mover accent="true"><mi>A</mi><mo>730</mo></mover>')],
   ];
   for (const [name, odd, fix] of ODD) {
     const line = p(run('Use the ') + odd);
@@ -175,6 +241,17 @@ test('what has no safe place is left alone and named, and the other lines are st
     assert.deepEqual(left, [[0]], name);
     assert.equal(bodyOf(bytes), line + p(run('Part B', BOLD), style('Heading4')) + LOOK, name);
   }
+});
+
+test('a file in the strict format gets only addresses of that format', () => {
+  const strict = (bytes: Uint8Array) => zipSync(Object.fromEntries(Object.entries(unzipSync(bytes)).map(([name, part]) => [name, /\.(?:xml|rels)$/.test(name) ? strToU8(strFromU8(part).replace(/http:\/\/schemas\.openxmlformats\.org\/(?!package)(\w+)\/2006/g, 'http://purl.oclc.org/ooxml/$1')) : part])));
+  const file = unzipSync(strict(makeDocx(p(run('Part A', BOLD)) + p(run('y = 2')) + p(image(1, 'Line', 4, 3)) + LOOK)));
+  delete file['word/styles.xml'];
+  file['word/_rels/document.xml.rels'] = strToU8(strFromU8(file['word/_rels/document.xml.rels']).replace(/<Relationship [^>]*styles[^>]*>/, ''));
+  const { bytes, left } = write(zipSync(file), [0, heading(1)], [1, equation()], [2, decorative()]);
+  assert.deepEqual(left, []);
+  for (const name of ['word/document.xml', 'word/styles.xml', 'word/_rels/document.xml.rels']) assert.doesNotMatch(partOf(bytes, name), /openxmlformats\.org\/(?!package)\w+\/2006/, name);
+  assert.match(bodyOf(bytes), /<m:oMath>.*<a:extLst xmlns:a="http:\/\/purl\.oclc\.org\/ooxml\/drawingml\/main">/);
 });
 
 test('nothing to write gives the same file back, and writing the same fixes again changes nothing', () => {

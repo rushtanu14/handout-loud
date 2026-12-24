@@ -1,7 +1,7 @@
 // One fix by the teacher -> a new worksheet. The old one is never changed, so undo means keeping it.
 import { safeMathml } from './mathml.ts';
 import { withLetters } from './questions.ts';
-import { cutBlanks, textBlocks, type TextPart, typedMath, wordsAround } from './text.ts';
+import { cutBlanks, sameLook, textBlocks, type TextPart, typedMath, wordsAround } from './text.ts';
 import type { Block, Fix, Part, Path, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 function blockIn(blocks: Block[], [i, row, column, ...rest]: Path): Block {
@@ -43,13 +43,78 @@ function fixed(worksheet: Worksheet, block: Block, fix: Exclude<Fix, { kind: 'le
     if (part?.type !== 'text') throw new TypeError('Only words can be reworded.');
     let n = Math.max(0, ...Array.from(textBlocks(worksheet.blocks), (b) => b.block.parts).flat().map((p) => (p.type === 'blank' ? p.n : 0)));
     const [from, to] = wordsAround(block.parts, fix.part);
-    const run = block.parts.slice(from, to) as TextPart[];
-    const look = Object.fromEntries(Object.entries(run[0]).filter(([key, value]) => key !== 'struck' && run.every((words) => words[key as keyof TextPart] === value)));
-    return { ...block, parts: block.parts.toSpliced(from, to - from, ...cutBlanks([{ ...look, type: 'text', text: fix.text }], () => ++n)) };
+    const words = reworded(block.parts.slice(from, to) as TextPart[], fix.text, !!part.struck);
+    return { ...block, parts: block.parts.toSpliced(from, to - from, ...cutBlanks(words, () => ++n)) };
   }
   if (part?.type !== 'image') throw new TypeError('Only a picture can be described.');
   const described = fix.kind === 'describe' ? { alt: fix.text.trim(), decorative: false, checked: true as const } : { alt: '', decorative: true };
   return { ...block, parts: block.parts.with(fix.part, { ...part, ...described }) };
+}
+
+/** How many things two lists share at the start, and how many of the others at the end. */
+export function ends<A, B>(a: ArrayLike<A>, b: ArrayLike<B>, same: (a: A, b: B) => boolean): [front: number, back: number] {
+  const most = Math.min(a.length, b.length);
+  let [front, back] = [0, 0];
+  while (front < most && same(a[front], b[front])) front++;
+  while (back < most - front && same(a[a.length - 1 - back], b[b.length - 1 - back])) back++;
+  return [front, back];
+}
+
+/** Where a line in other words differs from the old one: each stretch of the old line that goes, and the words that come there. A word goes as a whole. */
+export function changes(was: string, now: string): [from: number, to: number, words: string][] {
+  const [a, b] = [was, now].map((text) => Array.from(text.matchAll(/[\p{L}\p{M}\p{N}]+|[^\s\p{L}\p{M}\p{N}]/gu), (m) => ({ word: m[0], start: m.index, end: m.index + m[0].length })));
+  const [front, back] = ends(a, b, (x, y) => x.word === y.word);
+  // shortcut: only the first thousand words after the first change are compared, and the rest counts as new. Enough for any line of a worksheet.
+  const [old, next] = [a, b].map((words) => words.slice(front, words.length - back).slice(0, 1000));
+  /** How many words can stay at most, from these two on. */
+  const most = Array.from({ length: old.length + 1 }, () => new Uint16Array(next.length + 1));
+  for (let i = old.length; i--; ) for (let j = next.length; j--; ) most[i][j] = old[i].word === next[j].word ? most[i + 1][j + 1] + 1 : Math.max(most[i + 1][j], most[i][j + 1]);
+
+  const stay = a.slice(0, front).map((word, i) => [word, b[i]]);
+  for (let i = 0, j = 0; i < old.length && j < next.length; ) {
+    if (old[i].word === next[j].word) stay.push([old[i++], next[j++]]);
+    else if (most[i + 1][j] >= most[i][j + 1]) i++;
+    else j++;
+  }
+  stay.push(...a.slice(a.length - back).map((word, i) => [word, b[b.length - back + i]]));
+  stay.push([{ word: '', start: was.length, end: 0 }, { word: '', start: now.length, end: 0 }]);
+
+  let [from, at] = [0, 0];
+  return stay.flatMap(([x, y]): [number, number, string][] => {
+    const [gone, come, start] = [was.slice(from, x.start), now.slice(at, y.start), from];
+    const [left, right] = ends(gone, come, (one, other) => one === other && !one.trim()); // the spaces next to a word that stays
+    [from, at] = [x.end, y.end];
+    return gone === come ? [] : [[start + left, x.start - right, come.slice(left, come.length - right)]];
+  });
+}
+
+/** The words that stay keep their look. New ones get the look that all the words they replace have, or else the words on both sides of them. */
+function reworded(was: TextPart[], text: string, crossedOut: boolean): TextPart[] {
+  const cut = (from: number, to: number): TextPart[] => {
+    let at = 0;
+    return was.flatMap((part) => {
+      const text = part.text.slice(Math.max(0, from - at), Math.max(0, to - at));
+      at += part.text.length;
+      return text ? [{ ...part, text, ...(crossedOut && { struck: false }) }] : [];
+    });
+  };
+  const out: TextPart[] = [];
+  const add = (part: TextPart) => {
+    const last = out.at(-1);
+    if (last && sameLook(last, part)) last.text += part.text;
+    else out.push(part);
+  };
+  let at = 0;
+  for (const [from, to, words] of changes(was.map((part) => part.text).join(''), text)) {
+    cut(at, from).forEach(add);
+    const old = cut(from, to).filter((part) => part.text.trim());
+    const like = old.length ? old : cut(from - 1, to + 1);
+    const look = Object.fromEntries(Object.entries(like[0]).filter(([key, value]) => key !== 'struck' && like.every((part) => part[key as keyof TextPart] === value)));
+    if (words) add({ ...look, type: 'text', text: words });
+    at = to;
+  }
+  cut(at, Infinity).forEach(add);
+  return out;
 }
 
 function withEquation(block: TextBlock, at: number, equation: Part): TextBlock {

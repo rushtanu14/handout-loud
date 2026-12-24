@@ -2,7 +2,7 @@
 import { strFromU8, unzipSync, type Unzipped, zipSync } from 'fflate';
 import { attr, flat, HIDDEN, kid, kids, ommlToMathml, on, tag } from './omml.ts';
 import { asks, asksFor, markQuestions } from './questions.ts';
-import { cutBlanks, flatText, LONE_LABEL, NotReadable, textBlocks, type TextPart } from './text.ts';
+import { cutBlanks, flatText, LONE_LABEL, type Look, NotReadable, sameLook, textBlocks, type TextPart } from './text.ts';
 import type { Block, Hue, ListInfo, Part, Picture, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 export { NotReadable };
@@ -12,7 +12,6 @@ const MAX_TEXT = 20 * 1024 * 1024; // a full novel in Word is under 5 MB of this
 
 type Maybe<T> = T | null | undefined;
 export type Parser = new () => { parseFromString(text: string, type: 'text/xml'): unknown };
-type Look = Omit<TextPart, 'type' | 'text'>;
 
 // Looked up with words from the file, so they must not answer to inherited names such as "constructor".
 const IMAGE = new Map([['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['gif', 'image/gif'], ['webp', 'image/webp'], ['bmp', 'image/bmp']]);
@@ -286,7 +285,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       if (blank) spots.push({ start: length, end: length + text.length, ...blank });
       length += text.length;
       const last = run.at(-1);
-      if (last && (['bold', 'italic', 'struck', 'script', 'line', 'href', 'colour', 'mark'] as const).every((key) => last[key] === look[key])) last.text += text;
+      if (last && sameLook(last, look)) last.text += text;
       else run.push({ type: 'text', text, ...look });
     };
     const flush = () => {

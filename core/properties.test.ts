@@ -10,7 +10,7 @@ import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
 import { inside, readDocx, type Trace } from './read-docx.ts';
 import { image, M, makeDocx, p, run, style } from './sample.ts';
-import { flatText, textBlocks } from './text.ts';
+import { flatText, textBlocks, wordsAround } from './text.ts';
 import type { Block, Fix, Path, Worksheet } from './types.ts';
 import { writeDocx } from './write-docx.ts';
 
@@ -38,7 +38,7 @@ function sheet(seed: number) {
   let mathBlanks = 0;
   let emptyCells = 0;
   const words = () => `${pick(WORDS)} ${random() < 0.3 ? `${pick(HOSTILE)} ` : ''}${mark()} `;
-  const looks = ['', '', '<w:b/>', '<w:i/>', '<w:vertAlign w:val="superscript"/>', '<w:u w:val="single"/>', '<w:rStyle w:val="toString"/>', '<w:color w:val="C00000"/>', '<w:highlight w:val="yellow"/>'];
+  const looks = ['', '', '<w:b/>', '<w:i/>', '<w:vertAlign w:val="superscript"/>', '<w:u w:val="single"/>', '<w:strike/>', '<w:rStyle w:val="toString"/>', '<w:color w:val="C00000"/>', '<w:highlight w:val="yellow"/>'];
   const math = (): string => {
     const atom = () => (random() < 0.15 ? (mathBlanks++, M.r('___')) : M.r(pick(['x', '2', 'ab', '3.5', '−', '=', '<', '&', '"'])));
     const e = (deep: number): string => (deep && random() < 0.6 ? pick([() => M.frac(e(deep - 1), e(deep - 1)), () => M.sup(e(deep - 1), e(deep - 1)), () => M.sqrt(e(deep - 1)), () => M.paren(pick(['(', '[', '&quot;', '&lt;']), ')', e(deep - 1)), () => M.matrix([[e(0), e(0)]]), () => M.nary('∑', e(0), e(0), e(deep - 1))])() : atom());
@@ -83,7 +83,11 @@ function anyFix(worksheet: Worksheet, { below, pick }: Pick<ReturnType<typeof sh
     if (block.kind === 'table') return spots.push({ path, fix: { kind: 'header-row' } }), block.rows.forEach((row, r) => row.forEach((cell, c) => visit(cell, [...path, r, c])));
     spots.push({ path, fix: { kind: 'heading', level: 1 + below(6) } }, { path, fix: { kind: 'answer-space', lines: pick([0, 1, 3] as const) } });
     block.parts.forEach((q, part) => {
-      if (q.type === 'text') spots.push({ path, fix: { kind: 'reword', part, text: `${pick(HOSTILE)} ____ new` } });
+      if (q.type === 'text') {
+        const words = flatText(block.parts.slice(...wordsAround(block.parts, part))).split(' ');
+        words.splice(below(words.length), below(3), ...pick([[], ['new'], [pick(HOSTILE), '____', 'new']]));
+        for (const text of [`${pick(HOSTILE)} ____ new`, words.join(' ')]) if (text.trim()) spots.push({ path, fix: { kind: 'reword', part, text } });
+      }
       if (q.type === 'image') spots.push({ path, fix: { kind: 'describe', part, text: pick(HOSTILE) } }, { path, fix: { kind: 'decorative', part } });
       if (q.type !== 'blank') spots.push({ path, fix: { kind: 'equation', part, mathml: '<mfrac><mi>d</mi><mi>t</mi></mfrac>' } });
     });
@@ -148,7 +152,7 @@ test(`${RUNS} random worksheets: the preview says every box by the name it has o
 
 // Reads the page strictly: anything that looks like a tag has to be one the page is allowed to write.
 const ALLOWED = new Map(Object.entries({
-  h1: '', h2: '', h3: '', p: 'id role', label: '', strong: '', u: '', sup: '', sub: '', em: '', br: '', a: 'href', img: 'src alt width', span: 'class aria-hidden', mark: 'class', input: 'type autocomplete aria-label data-name', textarea: 'rows autocomplete aria-label data-name', ul: '', ol: 'type', li: 'value class',
+  h1: '', h2: '', h3: '', p: 'id role', label: '', strong: '', u: '', s: '', sup: '', sub: '', em: '', br: '', a: 'href', img: 'src alt width', span: 'class aria-hidden', mark: 'class', input: 'type autocomplete aria-label data-name', textarea: 'rows autocomplete aria-label data-name', ul: '', ol: 'type', li: 'value class',
   div: 'class role aria-label tabindex id hidden', table: '', thead: '', tbody: '', tr: '', th: 'scope colspan rowspan', td: 'colspan rowspan', section: 'id aria-label', button: 'type id', main: '',
   math: 'xmlns display', mrow: '', mi: 'mathvariant', mn: 'mathvariant', mo: '', mtext: '', mfrac: 'linethickness', msqrt: '', mroot: '', msup: '', msub: '', msubsup: '', munder: '', mover: 'accent', munderover: '', mtable: '', mtr: '', mtd: '',
 }).map(([name, attributes]) => [name, new Set(attributes.split(' '))]));
@@ -194,6 +198,7 @@ test(`${RUNS} random worksheets: one fix changes one block and nothing else, and
       assert.equal(target.parts.filter((q) => q.type === 'math' && q.mathml.includes('<mi>d</mi><mi>t</mi>')).length, 1);
       assert.ok(keep(target) >= keep(before)); // no blank, picture or other equation went missing
     }
+    if (fix.kind === 'reword' && target.kind !== 'table') assert.ok(target.parts.map((q) => (q.type === 'text' ? q.text : q.type === 'blank' ? q.raw : '\n')).join('').includes(fix.text));
     const numbers = Array.from(textBlocks(next.blocks), ({ block }) => block.parts.flatMap((q) => (q.type === 'blank' ? [q.n] : []))).flat();
     assert.equal(new Set(numbers).size, numbers.length);
     for (const { block, problems } of review(next).blocks) {

@@ -660,6 +660,12 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await openFile(page, "Rivers fixed.docx", file);
       await button(page, "1 spot to fix").waitFor(); // the one that was left alone
       await page.getByText("x squared equals 9").first().waitFor();
+
+      await openFile(page, "Rivers.docm", Buffer.from(makeDocx(p(words("Look at the graph on the right."))))); // dropped on the page, a file with macros opens too
+      await button(page, "Points to a place on the page").click();
+      await reword("Look at Figure 1.");
+      const [macros] = await Promise.all([page.waitForEvent("download"), word.click()]);
+      assert.equal(macros.suggestedFilename(), "Rivers fixed.docm");
     }));
 
   test("one answer about a) and b) can go for every question like it, and undo takes it back", () =>

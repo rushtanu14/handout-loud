@@ -1,10 +1,10 @@
 // The teacher's fixes in a copy of the Word file. The file is never written anew: its own text is cut and joined, so everything
 // the fixes do not touch stays as it was, to the byte. A line that cannot be written safely is left alone and named.
 import { strToU8, type Unzipped, zipSync } from 'fflate';
-import { applyFix, blockAt } from './fix.ts';
+import { applyFix, blockAt, changes, ends } from './fix.ts';
 import { attr, esc, flat, kid, kids, on, tag } from './omml.ts';
 import { all, hueOf, inside, type Parser, readDocx, type Trace, val, within } from './read-docx.ts';
-import type { TextPart } from './text.ts';
+import { sameLook, type TextPart } from './text.ts';
 import { toOmml } from './to-omml.ts';
 import type { Fix, Part, Path, Picture, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -14,7 +14,7 @@ interface Reading { worksheet: Worksheet; trace: Trace }
 /** Properties by name, each as it stands in the file. */
 type Props = Map<string, string>;
 /** One character of a line, one picture or one equation, with the element it stands in. */
-interface Sign { from: Element; text: string; look: string }
+interface Sign { from: Element; text: string; part: Part }
 
 // The order the file format demands. '*' stands for whatever is newer than these lists.
 const LINE = 'pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle * rPr sectPr pPrChange'.split(' ');
@@ -22,11 +22,14 @@ const WORDS = 'ins del moveFrom moveTo rStyle rFonts b bCs i iCs caps smallCaps 
 const ROW = 'cnfStyle divId gridBefore gridAfter wBefore wAfter cantSplit trHeight tblHeader tblCellSpacing jc hidden * ins del trPrChange'.split(' ');
 const set = (name: string, value: string | number) => `<w:${name} w:val="${value}"/>`;
 // What a heading style can change in the look of a line and of its words, with what Word does when no style says anything.
-const LINE_LOOK = Object.entries({ numPr: `<w:numPr>${set('ilvl', 0)}${set('numId', 0)}</w:numPr>`, pBdr: `<w:pBdr>${['top', 'left', 'bottom', 'right'].map((edge) => set(edge, 'nil')).join('')}</w:pBdr>`, shd: '<w:shd w:val="clear" w:color="auto" w:fill="auto"/>', tabs: '', contextualSpacing: set('contextualSpacing', 0), jc: set('jc', 'left') });
+const NO_SHADE = '<w:shd w:val="clear" w:color="auto" w:fill="auto"/>';
+const LINE_LOOK = Object.entries({ pageBreakBefore: set('pageBreakBefore', 0), numPr: `<w:numPr>${set('ilvl', 0)}${set('numId', 0)}</w:numPr>`, pBdr: `<w:pBdr>${['top', 'left', 'bottom', 'right'].map((edge) => set(edge, 'nil')).join('')}</w:pBdr>`, shd: NO_SHADE, tabs: '', contextualSpacing: set('contextualSpacing', 0), jc: set('jc', 'left') });
 const WORD_LOOK = [
-  ['rFonts', '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>'],
-  ...Object.entries({ b: 0, bCs: 0, i: 0, iCs: 0, caps: 0, smallCaps: 0, strike: 0, dstrike: 0, outline: 0, shadow: 0, emboss: 0, imprint: 0, vanish: 0, color: 'auto', spacing: 0, w: 100, kern: 0, position: 0, sz: 20, szCs: 20, u: 'none', vertAlign: 'baseline' }).map(([name, none]) => [name, set(name, none)]),
+  ['shd', NO_SHADE],
+  ...Object.entries({ b: 0, bCs: 0, i: 0, iCs: 0, caps: 0, smallCaps: 0, strike: 0, dstrike: 0, outline: 0, shadow: 0, emboss: 0, imprint: 0, vanish: 0, color: 'auto', spacing: 0, w: 100, kern: 0, position: 0, sz: 20, szCs: 20, highlight: 'none', u: 'none', bdr: 'nil', vertAlign: 'baseline' }).map(([name, none]) => [name, set(name, none)]),
 ];
+/** The same for the parts of a space and of a font. All others are 0. */
+const NO_PART: Record<string, string> = { line: '240', lineRule: 'auto', ascii: 'Times New Roman', hAnsi: 'Times New Roman', eastAsia: 'Times New Roman', cs: 'Times New Roman', hint: 'default' };
 /** What an equation takes from the words around it. Its font and its slant are its own. */
 const MATH_LOOK = ['color', 'sz', 'szCs', 'highlight', 'shd'];
 /** How each part of a look is taken off a run, also when a style gives it. */
@@ -40,7 +43,8 @@ const PLAIN: Record<string, (props: Props) => unknown> = {
   mark: (props) => (props.delete('highlight'), props.delete('shd')),
 };
 const LOOKS = Object.keys(PLAIN) as (keyof TextPart)[];
-const MATH = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+/** What can be drawn in one place with a picture, such as an arrow: in the format of today, and in the one before Word 2007. */
+const drawn = (n: Element) => /^(?:wsp|sp|cxnSp|graphicFrame|contentPart)$/.test(n.localName) || (/:vml$/.test(n.namespaceURI ?? '') && /^(?:shape|oval|line|rect|roundrect|arc|curve|polyline)$/.test(n.localName));
 const PACKAGE = 'http://schemas.openxmlformats.org/package/2006';
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
@@ -51,7 +55,7 @@ const written = (name: string, props: Props, order: string[]) => {
   const place = (prop: string) => order.indexOf(order.includes(prop) ? prop : '*');
   return props.size ? `<w:${name}>${[...props].sort(([a], [b]) => place(a) - place(b)).map(([, xml]) => xml).join('')}</w:${name}>` : '';
 };
-const lookOf = (part: Part) => (part.type === 'text' ? JSON.stringify(LOOKS.map((look) => part[look] || 0)) : '');
+const signsOf = (part: Part) => (part.type === 'text' ? part.text.split('') : part.type === 'blank' ? part.raw.split('') : ['']);
 /** A start tag, or an element with nothing in it, with one attribute set. */
 function withAttr(opening: string, name: string, value: string): string {
   const now = `${name}="${esc(clean(value)).replace(/[\t\n]/g, (c) => `&#${c.charCodeAt(0)};`)}"`;
@@ -63,14 +67,6 @@ function withAttr(opening: string, name: string, value: string): string {
 function grown(xml: string, more: string): string {
   const end = xml.lastIndexOf('</');
   return end < 0 ? xml.replace(/<([^\s<>/]+)([^<]*?)\s*\/>(\s*)$/, (_, name, attributes, rest) => `<${name}${attributes}>${more}</${name}>${rest}`) : xml.slice(0, end) + more + xml.slice(end);
-}
-/** How many things two lists share at the start, and how many of the others at the end. */
-function ends<A, B>(a: A[], b: B[], same: (a: A, b: B) => boolean): [front: number, back: number] {
-  const most = Math.min(a.length, b.length);
-  let [front, back] = [0, 0];
-  while (front < most && same(a[front], b[front])) front++;
-  while (back < most - front && same(a[a.length - 1 - back], b[b.length - 1 - back])) back++;
-  return [front, back];
 }
 
 interface Place { start: number; inner: number; end: number }
@@ -116,6 +112,9 @@ function build({ worksheet, trace }: Reading, steps: Step[], parse: (xml: string
   const putFirst = (n: Element, text: string) => put(at.get(n)!.start, at.get(n)!.inner, cut(at.get(n)!.start, at.get(n)!.inner) + text);
   const read = (pr?: Element): Props => new Map(kids(pr).map((c) => [c.namespaceURI === pr!.namespaceURI ? c.localName : c.nodeName, now(c)]));
 
+  /** The address of a part of the format. A file saved as Strict Open XML has others. */
+  const address = (family: string, part: string) => (root.namespaceURI!.includes('/2006/') ? `http://schemas.openxmlformats.org/${family}/2006/${part}` : `http://purl.oclc.org/ooxml/${family}/${part}`);
+
   // ---- styles
   const sheetPath = [...rels.values()].find((r) => r.type === 'styles' && !r.external && zip[r.target])?.target;
   const sheet = sheetPath ? parse(text(sheetPath)) : undefined;
@@ -146,39 +145,37 @@ function build({ worksheet, trace }: Reading, steps: Step[], parse: (xml: string
     added.set(level, `<w:style w:type="paragraph" w:styleId="${id}">${set('name', `heading ${level}`)}${on}${set('uiPriority', 9)}<w:unhideWhenUsed/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>${set('outlineLvl', level - 1)}</w:pPr></w:style>`);
     return { id, next: chain(normal) };
   }
-  /** Sets by hand what the old style gave a line or its words and the heading style would change. */
-  function keep(props: Props, group: 'pPr' | 'rPr', was: Element[], next: Element[], own: Element[] = []): Props {
+  /** The properties of a line or of words. What the old style gave them and the heading style would change is set by hand. */
+  function keep(pr: Element | undefined, group: 'pPr' | 'rPr', was: Element[], next: Element[], named: Element[] = []): Props {
+    const props = read(pr);
+    const inSheet = (n: Element) => text(sheetPath!).slice(sheetAt!.get(n)!.start, sheetAt!.get(n)!.end);
     for (const [name, none] of group === 'pPr' ? LINE_LOOK : WORD_LOOK) {
-      if (props.has(name) || says(was, group, name) === says(next, group, name)) continue;
-      const old = says([...own, ...was], group, name) ?? byDefault(group, name);
-      if (name === 'color' && hueOf(val(old))) continue; // set by hand it would count as a color the teacher gave these words
-      const { start, end } = sheetAt?.get(old!) ?? { start: 0, end: 0 };
-      const xml = old ? text(sheetPath!).slice(start, end) : none;
-      if (xml) props.set(name, xml);
+      const then = says(next, group, name);
+      if (props.has(name) || says(was, group, name) === then) continue;
+      const old = says([...named, ...was], group, name) ?? byDefault(group, name);
+      if (group === 'rPr' && (name === 'highlight' ? old : hueOf(attr(old, name === 'shd' ? 'fill' : 'val')))) continue; // set by hand it would count as a color the teacher gave these words
+      props.set(name, old ? inSheet(old) : name === 'tabs' ? inSheet(then!).replace(/(?<=:val=["'])\w+/g, 'clear') : none);
+    }
+    // Every number of a space and every kind of font can come from another style.
+    for (const name of group === 'pPr' ? ['spacing', 'ind'] : ['rFonts']) {
+      if (name === 'ind' && kid(pr, 'numPr')) continue; // a list has room of its own
+      const listed = name === 'ind' && says(was, 'pPr', 'numPr');
+      // Two names can stand for one thing: the first line goes in or out, and a font has its own name or one from the theme.
+      const parts = (from: (Element | undefined)[]) => new Map(from.flatMap((n) => Array.from(n?.attributes ?? [], (a): [string, string] => [a.localName.replace('hanging', 'firstLine').replace(/theme$/i, ''), ` w:${a.localName}="${esc(a.value)}"`])));
+      const [old, then] = [was, next].map((chain) => parts([byDefault(group, name), ...[...named, ...chain].map((s) => kid(kid(s, group), name)).reverse()]));
+      const own = parts([kid(pr, name)]);
+      const more = [...new Set([...old.keys(), ...then.keys()])].filter((key) => !own.has(key) && old.get(key) !== then.get(key) && (old.has(key) || !listed));
+      if (more.length) props.set(name, `${(props.get(name) ?? `<w:${name}`).replace(/\s*\/?>[^]*$/, '')}${more.map((key) => old.get(key) ?? ` w:${key}="${NO_PART[key] ?? 0}"`).join('')}/>`);
     }
     return props;
-  }
-  /** The same for the space around a line. Every number of it can come from another style. */
-  function keepSpace(props: Props, pPr: Element | undefined, was: Element[], next: Element[]) {
-    for (const name of ['spacing', 'ind']) {
-      if (name === 'ind' && kid(pPr, 'numPr')) continue; // a list has room of its own
-      const listed = name === 'ind' && says(was, 'pPr', 'numPr');
-      const sizes = (from: (Element | undefined)[]) => new Map(from.flatMap((n) => Array.from(n?.attributes ?? [], (a): [string, string] => [a.localName, a.value])));
-      const [old, then] = [was, next].map((chain) => sizes([byDefault('pPr', name), ...chain.map((s) => kid(kid(s, 'pPr'), name)).reverse()]));
-      const own = sizes([kid(pPr, name)]);
-      for (const key of new Set([...old.keys(), ...then.keys()])) if (!own.has(key) && old.get(key) !== then.get(key) && (old.has(key) || !listed)) own.set(key, old.get(key) ?? { line: '240', lineRule: 'auto' }[key] ?? '0');
-      if (own.size) props.set(name, `<w:${name}${[...own].map(([key, value]) => ` w:${key}="${esc(value)}"`).join('')}/>`);
-    }
   }
   function heading(p: Element, level: number) {
     const { id, next } = headingStyle(level);
     const pPr = kid(p, 'pPr');
     const was = styleOfLine(pPr);
-    const props = read(pPr).set('pStyle', set('pStyle', esc(id)));
+    const props = keep(pPr, 'pPr', was, next).set('pStyle', set('pStyle', esc(id)));
     props.delete('outlineLvl');
-    keep(props, 'pPr', was, next);
-    keepSpace(props, pPr, was, next);
-    const end = keep(read(kid(pPr, 'rPr')), 'rPr', was, next); // the end of the line has a look too, and its number takes it
+    const end = keep(kid(pPr, 'rPr'), 'rPr', was, next); // the end of the line has a look too, and its number takes it
     if (end.size) props.set('rPr', written('rPr', end, WORDS));
     if (pPr) swap(pPr, written('pPr', props, LINE));
     else putFirst(p, written('pPr', props, LINE));
@@ -186,7 +183,7 @@ function build({ worksheet, trace }: Reading, steps: Step[], parse: (xml: string
     for (const r of [...within(p, 'r').filter((r) => kids(r).length), ...within(p, 'ctrlPr').filter((c) => kid(c, 'rPr'))]) {
       const [rPr, mathPr] = [kid(r, 'rPr'), kid(r, 'm:rPr')];
       const own = read(rPr);
-      const look = [...keep(new Map(own), 'rPr', was, next, chain(styleOf(val(kid(rPr, 'rStyle')))))];
+      const look = [...keep(rPr, 'rPr', was, next, chain(styleOf(val(kid(rPr, 'rStyle')))))];
       const xml = written('rPr', new Map(tag(r) === 'r' ? look : look.filter(([name]) => own.has(name) || ['b', 'bCs', ...MATH_LOOK].includes(name))), WORDS);
       if (rPr) swap(rPr, xml);
       else if (mathPr) swap(mathPr, now(mathPr) + xml);
@@ -209,77 +206,103 @@ function build({ worksheet, trace }: Reading, steps: Step[], parse: (xml: string
   /** Puts new words, or an equation, in the place of the old words, picture or equation. */
   function replaced(was: TextBlock, next: TextBlock) {
     const { p, pieces } = lines.get(was.parts)!;
-    const signs = pieces.flatMap(([from, text]) => Array.from(text, (text) => ({ from, text })));
-    const old = was.parts.map((part): Sign[] => {
-      if (part.type === 'math' || part.type === 'image') return [{ from: trace.parts.get(part)!.from, text: '', look: '' }];
-      const words = part.type === 'text' ? part.text : part.raw;
-      const own = signs.splice(0, Array.from(words).length);
-      if (own.map((s) => s.text).join('') !== words) throw new Error('These words do not stand in the file like this.');
-      return own.map((s) => ({ ...s, look: lookOf(part) }));
+    const signs = pieces.flatMap(([from, text]) => text.split('').map((text) => ({ from, text })));
+    const line = was.parts.flatMap((part): Sign[] => {
+      const words = signsOf(part);
+      if (!words[0]) return [{ from: trace.parts.get(part)!.from, text: '', part }];
+      const own = signs.splice(0, words.length);
+      if (own.some((s, i) => s.text !== words[i])) throw new Error('These words do not stand in the file like this.');
+      return own.map((s) => ({ ...s, part }));
     });
     // One stretch of the line has new parts, and in it only the words that differ are replaced.
     const [first, last] = ends(was.parts, next.parts, (a, b) => a === b);
-    const here = old.slice(first, old.length - last).flat();
-    const fresh = next.parts.slice(first, next.parts.length - last);
-    const typed = fresh.find((part) => part.type === 'math');
-    const look = fresh.map(lookOf).find((look) => look) ?? here[0].look; // a new blank looks like the words around it
-    const wanted = fresh.flatMap((part) => (part.type === 'text' || part.type === 'blank' ? Array.from(part.type === 'text' ? part.text : part.raw, (text) => ({ text, look: lookOf(part) || look })) : [{ text: '', look: '' }]));
-    const [front, back] = ends(here, wanted, (a, b) => !!a.text && a.text === b.text && a.look === b.look);
-    const gone = new Set(here.slice(front, here.length - back));
-    const words = wanted.slice(front, wanted.length - back).map((one) => one.text).join('');
-    if (!gone.size && !words) return;
-    const behind = !gone.size && front > 0; // nothing goes, so the new words follow the last one that stays
-    const spot = here[behind ? front - 1 : front];
+    const old = was.parts.slice(first, was.parts.length - last);
+    const here = line.filter((s) => old.includes(s.part));
+    const fresh = next.parts.slice(first, next.parts.length - last).flatMap((part) => signsOf(part).map((text) => ({ text, part })));
+    const typed = fresh.map(({ part }) => part).find((part) => part.type === 'math');
+    const [front, back] = ends(here, fresh, (a, b) => !!a.text && a.text === b.text);
+    const said = (some: { text: string }[]) => some.map((s) => s.text).join('');
+    const places = typed ? [[front, here.length - back, ''] as const] : changes(said(here), said(fresh));
+    const gone = new Set(places.flatMap(([from, to]) => here.slice(from, to)));
+    const struck = ({ part }: { part: Part }) => part.type === 'text' && !!part.struck;
+    const uncrossed = new Set(typed || fresh.some(struck) ? [] : here.filter(struck)); // the fix for crossed out words takes the line off the ones that stay too
+    const lookOf = (s: Sign) => (uncrossed.has(s) ? { ...s.part, struck: false } : s.part) as TextPart;
 
-    const line = old.flat();
-    const touched = [...new Set([...gone, spot].map((s) => s.from))];
+    const runOf = (s: Sign) => inside(s.from, (up) => tag(up) === 'r')!;
+    const runs = Map.groupBy(here, runOf);
+    const poor = (r: Element) => Number(filledIn(r) || /^f{6}$/i.test(val(kid(kid(r, 'rPr'), 'color')) ?? ''));
+    let moved = 0;
+    const news = places.flatMap(([from, to, words]) => {
+      const look = fresh.slice(from + moved, from + moved + words.length).find(({ part }) => part.type === 'text')?.part as TextPart | undefined; // a new blank has none
+      moved += words.length - (to - from);
+      if (!words && !typed) return [];
+      // New words go into the run of the words they replace, or else of the ones around them. Of two such runs the longer one is how the line looks, unless its words are white or Word fills them in.
+      const taken = here.slice(from, to).filter((s) => s.text.trim());
+      const near = taken.length ? taken : here.slice(Math.max(0, from - 1), to + 1);
+      const fit = near.filter((s) => !look || sameLook(lookOf(s), look));
+      const [[like, [spot]]] = [...Map.groupBy(fit.length ? fit : near, runOf)].toSorted(([a], [b]) => poor(a) - poor(b) || runs.get(b)!.length - runs.get(a)!.length);
+      return [{ words, like, spot, behind: spot === here[from - 1], look: fit.length ? undefined : look }];
+    });
+
+    const changed = [...gone, ...uncrossed, ...news.map((one) => one.spot)];
+    const touched = new Set(changed.map((s) => s.from));
     for (const from of touched) {
       const own = line.filter((s) => s.from === from);
       if (filledIn(from)) throw new Error('Word fills this in by itself.');
       if (!own[0].text) {
-        if ([...trace.parts.values()].filter((other) => other.from === from).length > 1 || all(from, 'txbxContent').length) throw new Error('Something else stands in the same drawing.');
+        const [picture, more] = ['blip', 'imagedata'].flatMap((name) => within(from, name));
+        const others = picture && within(from, '*').some((c) => drawn(c) && !inside(picture, (up) => up === c));
+        if (more || others || all(from, 'txbxContent').length) throw new Error('Something else stands in the same drawing.');
         continue;
       }
       if (tag(from.parentNode as Element) !== 'r') throw new Error('These words stand in something else.');
       if (own.some((s) => gone.has(s)) && (!/^(?:t|tab|br|cr|sym|noBreakHyphen)$/.test(tag(from)) || /^(?:page|column)$/.test(attr(from, 'type') ?? ''))) throw new Error('This is more than words, such as the start of a page.');
       if (tag(from) === 't' && own.some((s) => !gone.has(s)) && own.map((s) => s.text).join('') !== from.textContent) throw new Error('The signs of a symbol font cannot be cut.');
     }
-    if (typed && tag(spot.from) === 'm:oMath') return swap(spot.from, equation(typed.mathml, all(spot.from, 'r')[0]));
+    if (typed && tag(here[0].from) === 'm:oMath') return swap(here[0].from, equation(typed.mathml, all(here[0].from, 'r')[0]));
 
-    // New words take the look of the run they stand in, or else of the one with most of the old words that look like this.
-    const runOf = (s: Sign) => inside(s.from, (up) => tag(up) === 'r')!;
-    const runs = [...Map.groupBy(here, runOf)];
-    const fit = runs.filter(([, [sign]]) => sign.look === look);
-    const [like, [{ look: had }]] = fit.find(([r]) => r === runOf(spot)) ?? (fit.length ? fit : runs).toSorted(([, a], [, b]) => b.length - a.length)[0];
-    const props = read(kid(like, 'rPr'));
-    if (!fit.length) LOOKS.forEach((name, i) => JSON.parse(had)[i] && !JSON.parse(look)[i] && PLAIN[name](props));
-
-    const holds = (c: Element) => line.filter((s) => s.from === c || inside(s.from, (up) => up === c));
+    /** The signs by what holds them in their run. */
+    const held = Map.groupBy(line, (s) => (tag(s.from.parentNode as Element) === 'r' ? s.from : inside(s.from, (up) => tag(up.parentNode as Element) === 'r')));
     // On a line of its own an equation gets the room it needs. In a list or next to other things it stands in the line.
-    const alone = next.parts.length === 1 && !next.list && within(p, 'r').every((r) => kids(r).every((c) => tag(c) === 'rPr' || (holds(c).length > 0 && holds(c).every((s) => gone.has(s)))));
+    const alone = next.parts.length === 1 && !next.list && within(p, 'r').every((r) => kids(r).every((c) => tag(c) === 'rPr' || held.get(c)?.every((s) => gone.has(s))));
     const side = val(kid(kid(p, 'pPr'), 'jc') ?? says(styleOfLine(kid(p, 'pPr')), 'pPr', 'jc')) ?? '';
-    const math = typed && equation(typed.mathml, like);
-    const made = !math ? `<w:r>${written('rPr', props, WORDS)}${content(words)}</w:r>` : alone ? `<m:oMathPara><m:oMathParaPr><m:jc m:val="${{ center: 'center', right: 'right', end: 'right' }[side] ?? 'left'}"/></m:oMathParaPr>${math}</m:oMathPara>` : math;
+    /** The look of a run without some parts of it. */
+    const without = (r: Element, looks: (keyof TextPart)[]) => {
+      const props = read(kid(r, 'rPr'));
+      for (const name of looks) PLAIN[name](props);
+      return written('rPr', props, WORDS);
+    };
+    /** What does not fit into a run that is there. */
+    const made = news.map(({ words, like, spot, look }) => {
+      const math = typed && equation(typed.mathml, like);
+      if (math) return alone ? `<m:oMathPara><m:oMathParaPr><m:jc m:val="${{ center: 'center', right: 'right', end: 'right' }[side] ?? 'left'}"/></m:oMathParaPr>${math}</m:oMathPara>` : math;
+      return look && `<w:r>${without(like, LOOKS.filter((name) => (spot.part as TextPart)[name] && !look[name]))}${content(words)}</w:r>`;
+    });
 
-    for (const r of new Set([...gone, spot].map(runOf))) {
+    for (const r of new Set(changed.map(runOf))) {
       const rest = kids(r).filter((c) => tag(c) !== 'rPr');
-      const head = cut(at.get(r)!.start, at.get(rest[0])!.start);
-      let [out, inner, kept] = ['', '', ''];
+      const { start, inner: open } = at.get(r)!;
+      const [whole, bare] = [cut(start, at.get(rest[0])!.start), cut(start, open) + without(r, ['struck'])];
+      let [out, inner, kept, head] = ['', '', '', whole];
       const flush = () => ((inner += content(kept)), (kept = ''));
       const close = () => (flush(), (out += inner && `${head}${inner}</${r.nodeName}>`), (inner = ''));
-      const add = () => {
-        if (!math && like === r && fit.length) kept += words;
-        else if (math || words) close(), (out += made);
-      };
+      const add = (s: Sign, after: boolean) => news.forEach(({ words, spot, behind }, i) => {
+        if (spot !== s || behind !== after) return;
+        if (made[i]) close(), (out += made[i]);
+        else kept += words;
+      });
       for (const c of rest) {
-        const own = touched.some((from) => from === c || inside(from, (up) => up === c)) ? holds(c) : [];
-        if (!own.length) flush(), (inner += now(c));
+        const own = held.get(c) ?? [];
         for (const s of own) {
-          if (s === spot && !behind) add();
+          const its = uncrossed.has(s) ? bare : whole;
+          if (its !== head) close(), (head = its);
+          if (!touched.has(s.from)) break;
+          add(s, false);
           if (!gone.has(s) && tag(s.from) === 't') kept += s.text;
           else if (!gone.has(s)) flush(), (inner += now(c));
-          if (s === spot && behind) add();
+          add(s, true);
         }
+        if (!own.some((s) => touched.has(s.from))) flush(), (inner += now(c));
       }
       close();
       swap(r, out);
@@ -298,7 +321,7 @@ function build({ worksheet, trace }: Reading, steps: Step[], parse: (xml: string
     else if (decorative && list) swap(list, grown(now(list), ext(list.prefix ?? 'a')));
     const { start, inner, end } = at.get(about)!;
     const xml = withAttr(cut(start, inner), old ? 'alt' : 'descr', alt) + cut(inner, end);
-    swap(about, decorative && !mark && !list ? grown(xml, `<a:extLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${ext('a')}</a:extLst>`) : xml);
+    swap(about, decorative && !mark && !list ? grown(xml, `<a:extLst xmlns:a="${address('drawingml', 'main')}">${ext('a')}</a:extLst>`) : xml);
   }
 
   // ---- tables
@@ -346,7 +369,7 @@ function build({ worksheet, trace }: Reading, steps: Step[], parse: (xml: string
     if (copy && body.slice(start, end) === body.slice(at.get(n)!.start, at.get(n)!.end)) swap(copy, now(n));
   }
 
-  for (const [prefix, uri] of [['w', root.namespaceURI!], ['m', MATH]]) {
+  for (const [prefix, uri] of [['w', root.namespaceURI!], ['m', address('officeDocument', 'math')]]) {
     const known = root.lookupNamespaceURI(prefix);
     if (known === uri || !edits.some(({ text }) => text.includes(`<${prefix}:`))) continue;
     if (known) throw new Error(`This file uses the name ${prefix} for something else.`);
@@ -367,7 +390,7 @@ function build({ worksheet, trace }: Reading, steps: Step[], parse: (xml: string
     while (rels.has(id)) id += '1';
     const [links, types] = [`${folder}_rels/${name}.rels`, '[Content_Types].xml'];
     parts[folder + file] = strToU8(`${XML}<w:styles ${w}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>${sheets}</w:styles>`);
-    parts[links] = strToU8(grown(parts[links] ? text(links) : `${XML}<Relationships xmlns="${PACKAGE}/relationships"/>`, `<Relationship xmlns="${PACKAGE}/relationships" Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="${file}"/>`));
+    parts[links] = strToU8(grown(parts[links] ? text(links) : `${XML}<Relationships xmlns="${PACKAGE}/relationships"/>`, `<Relationship xmlns="${PACKAGE}/relationships" Id="${id}" Type="${address('officeDocument', 'relationships')}/styles" Target="${file}"/>`));
     parts[types] = strToU8(grown(text(types), `<Override xmlns="${PACKAGE}/content-types" PartName="/${folder}${file}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>`));
   }
   return parts;
