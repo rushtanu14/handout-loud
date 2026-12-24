@@ -96,7 +96,7 @@ Other screen readers, settings and voices will say some things differently. Befo
 - It finds the questions by rules of thumb and misses some. In the After view you can give a line or a picture an answer box yourself. Inside a table you cannot, so add an empty cell in Word.
 - It flags many directions that only work by eye, such as "the red line", "the graph on the right" or "the underlined word", and ones that need a pen, such as "circle the verb". It misses others.
 - It does not change your own Word file. The copy it saves has no answer boxes: those are only on the student page. Test copies were read back with python-docx, macOS's own reader and docx-preview, and checked against the published rules of the format. None has been opened in Word itself yet, so look yours over there before you pass it on.
-- It is tested in Chrome on a Mac. One walk from the sample to a saved student page was also done in Safari's engine. It has not been tested in Firefox, on a real phone, or with files from Google Docs.
+- It is tested in Chrome on a Mac. In Safari's engine there was one walk from the sample to a saved student page, and eight student pages were filled in. It has not been tested in Firefox, on a real phone, or with files from Google Docs.
 
 ## The film
 

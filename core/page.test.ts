@@ -453,15 +453,15 @@ test('where the style sheet cannot grow a box, the script does', async (t: TestC
   await page.close();
 });
 
-test('only an equation wider than the page takes a Tab stop, and it has a name', async (t: TestContext) => {
+test('only an equation or a table wider than the page takes a Tab stop, and it has a name', async (t: TestContext) => {
   if (skip) return t.skip(skip);
   const page = await browser.newPage();
   await page.goto(save('equation.html', toPage(read(LONG), 'Long.docx')));
-  const stops = () => page.$$eval('.equation', (all) => all.map((e) => [e.getAttribute('tabindex'), e.getAttribute('aria-label')].join()));
-  assert.deepEqual(await stops(), [',', ',']);
+  const stops = () => page.$$eval('.equation, .wide-table', (all) => all.map((e) => [e.getAttribute('tabindex'), e.getAttribute('aria-label')].join()));
+  assert.deepEqual(await stops(), [',', ',', ',Table 1']);
   await page.setViewportSize({ width: 320, height: 256 }); // what is left of 1280 by 1024 at 400% zoom
   await page.waitForFunction(() => document.querySelector('.equation')!.hasAttribute('tabindex'));
-  assert.deepEqual(await stops(), ['0,Equation', '0,Equation']);
+  assert.deepEqual(await stops(), ['0,Equation', '0,Equation', '0,Table 1']);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.close();
 });
@@ -504,12 +504,12 @@ test('Chrome gives assistive technology the labels, headings, column names and m
   // With the keyboard alone: through the page, an answer in every box, then hand in.
   const stops: (string | null)[] = [];
   await page.locator('h1').click();
-  for (let i = 0; i < 13; i++) {
+  for (let i = 0; i < 12; i++) {
     await page.keyboard.press('Tab');
     stops.push(await page.evaluate(() => document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.textContent));
     if (await page.evaluate(() => document.activeElement!.matches('[data-q]'))) await page.keyboard.type('5');
   }
-  assert.deepEqual(stops, [...boxes, 'Table 1', ...cells, 'Get my answers ready', 'Save as a file', 'Print or save as PDF', 'Clear my answers']);
+  assert.deepEqual(stops, [...boxes, ...cells, 'Get my answers ready', 'Save as a file', 'Print or save as PDF', 'Clear my answers']);
   assert.equal(await page.locator('#count').innerText(), 'Answered: 8 of 8.');
   await page.keyboard.press('Enter');
   assert.equal(await focused(page), 'no');

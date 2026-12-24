@@ -112,7 +112,7 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
     }).join('')}</tr>`);
     const joinedDown = t.spans?.slice(0, top + 1).some((row, r) => row.some(([, high]) => r + high > top + 1)); // a joined cell cannot reach from the head of a table into its body
     const head = named && !joinedDown ? `<thead>${rows.splice(0, top + 1).join('')}</thead>` : '';
-    return `<div class="wide-table" role="region" aria-label="Table ${number}" tabindex="0"><table>${head}<tbody>${rows.join('')}</tbody></table></div>`;
+    return `<div class="wide-table" role="region" aria-label="Table ${number}"><table>${head}<tbody>${rows.join('')}</tbody></table></div>`;
   }
 
   function render(siblings: Block[]): string {

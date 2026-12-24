@@ -149,12 +149,14 @@ export const SCRIPT = `(() => {
   addEventListener('beforeprint', () => boxes().forEach((b) => { if (b.value) b.after(Object.assign(document.createElement('ins'), { textContent: b.value })); }));
   addEventListener('afterprint', () => document.querySelectorAll('ins').forEach((words) => words.remove()));
 
-  // 5. An equation wider than the page scrolls by itself. Only then does it need a name and a place in the Tab order.
-  const reach = () => document.querySelectorAll('.equation').forEach((e) => {
+  // 5. An equation or a table wider than the page scrolls by itself. Only then does it need a place in the Tab order, and the equation a name.
+  const reach = () => document.querySelectorAll('.equation, .wide-table').forEach((e) => {
     const long = e.scrollWidth > e.clientWidth;
-    Object.entries({ tabindex: 0, role: 'group', 'aria-label': 'Equation' }).forEach(([name, value]) => long ? e.setAttribute(name, value) : e.removeAttribute(name));
+    const needs = { tabindex: 0, ...(e.matches('.equation') && { role: 'group', 'aria-label': 'Equation' }) };
+    Object.entries(needs).forEach(([name, value]) => long ? e.setAttribute(name, value) : e.removeAttribute(name));
   });
   reach();
+  document.fonts.ready.then(reach); // the typeface makes the words wider or narrower
   addEventListener('resize', reach);
   // In a table that scrolls, the browser brings only the start of a box into view.
   document.addEventListener('focusin', (e) => { if (e.target.closest('td')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
@@ -257,5 +259,5 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 `;
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
-export const SCRIPT_HASH = 'RHpWft9YvgO6IVrMaC72ox2KMGHGP8Upk+MChqZpyRc=';
+export const SCRIPT_HASH = 'Zb1Wv7X1fWRWy2jI/HK8cjzNar76EPXzTuqNX6MzI/Y=';
 export const STYLE_HASH = 'nvABQdgwsOUcp/zMSi0oQVwKOD+s1bpXkg08OWWGru4=';
