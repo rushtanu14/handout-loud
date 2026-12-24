@@ -4,7 +4,7 @@ import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { boxesOf } from './boxes.ts';
 import { groupsOf } from './groups.ts';
-import { review, startSpeech } from './listen.ts';
+import { startSpeech } from './listen.ts';
 import { toPage } from './page.ts';
 import { readDocx } from './read-docx.ts';
 import { makeDocx, p, run } from './sample.ts';
@@ -50,11 +50,23 @@ test('typed math becomes an equation without asking only where its small letters
   for (const look of ['<w:strike/>', '<w:color w:val="C00000"/>', '<w:u w:val="single"/>', '<w:highlight w:val="yellow"/>']) assert.deepEqual(groups(p(run('3x', look) + run('2', '<w:vertAlign w:val="superscript"/>') + run(' + 1 = 4'))).sure, [], look);
 });
 
-test('a bold line becomes a heading without asking, but no name line, answer line, question or line that ends in a colon', () => {
-  const bold = (text: string) => p(run('Rivers'), '<w:pStyle w:val="Heading1"/>') + p(run(text, '<w:b/>')) + p(run('A river runs to the sea.'));
-  for (const line of ['Part B', 'Word Bank', 'Part 2: Reading a map']) assert.deepEqual(groups(bold(line)).sure.map(({ kind, now }) => [kind, now]), [['heading', `heading level 2, ${line}`]], line);
-  for (const line of ['Directions:', 'Date', 'Score', '1) Solve for x', 'T   F', '5 + 7 =']) assert.deepEqual(groups(bold(line)).sure.filter(({ kind }) => kind === 'heading'), [], line);
-  for (const line of ['Name:', 'Date:', 'Answer', 'Your answer:', 'Total points:']) assert.deepEqual(review(read(bold(line))).blocks[1].problems, [], line);
+test('a bold line becomes a heading without asking only where it can be nothing else', () => {
+  const bold = (text: string) => p(run(text, '<w:b/>'));
+  const [title, text] = [p(run('Rivers'), '<w:pStyle w:val="Heading1"/>'), p(run('A river runs to the sea.'))];
+  /** The lines that one press makes headings, with their levels, and the ones the teacher decides about. */
+  const headings = (body: string) => {
+    const { sure, yours } = groups(body);
+    return [sure.flatMap(({ kind, spots }) => (kind === 'heading' ? spots.map(({ path, fix }) => [path[0], (fix as { level: number }).level]) : [])), yours.map(({ path }) => path[0])];
+  };
+  for (const line of ['Part B', 'Word Bank', 'Part 2: Reading a map', 'Study Guide', 'How Plants Grow', 'Grade 5 Math Review']) assert.deepEqual(headings(title + bold(line) + text), [[[1, 2]], []], line);
+  for (const line of ['Directions:', '1) Solve for x', 'T   F', 'x = 5', 'Read the passage', 'Match each word with its meaning', 'mitochondria']) assert.deepEqual(headings(title + bold(line) + text), [[], [1]], line);
+  for (const line of ['Name:', 'Name   Date', 'Total points:', 'Answer', 'Directions: Read each question', 'Show all your work']) assert.deepEqual(headings(title + bold(line) + text), [[], []], line); // no heading, so no spot
+  // It stands over something, and a list of bold words does not. The title has nothing above it but the line for the name.
+  assert.deepEqual(headings(title + bold('Atom') + bold('Cell') + bold('Nucleus') + text), [[], [1, 2, 3]]);
+  assert.deepEqual(headings(title + text + bold('Good luck')), [[], [2]]);
+  assert.deepEqual(headings(p(run('Name: ____ Date: ____')) + bold('Unit 4 Review') + bold('Part A') + text), [[[1, 1], [2, 2]], []]);
+  assert.deepEqual(headings(text + bold('Part B') + text), [[], [1]]);
+  assert.deepEqual(headings(bold('Part A') + title + text), [[], [0]]);
 });
 
 test('the boxes: one number everywhere, whatever they are for', () => {

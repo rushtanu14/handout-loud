@@ -2,11 +2,11 @@
 // paper said something else.
 import type { Box, Boxes } from './boxes.ts';
 import { applyFix, blockAt } from './fix.ts';
-import { review, say } from './listen.ts';
-import { ANSWER, FORM_LINE, isPair, isSum, label } from './questions.ts';
+import { review, say, sayCell, tableLines } from './listen.ts';
+import { asks, DO, FORM_WORDS, isPair, label } from './questions.ts';
 import { raisedMath } from './raised.ts';
-import { flatText, typedMath } from './text.ts';
-import type { Block, Fix, Path, Problem, TextBlock, Worksheet } from './types.ts';
+import { flatText, textBlocks, typedMath } from './text.ts';
+import type { Block, Fix, Path, Problem, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 /** Spots of one kind that are put right together. */
 export interface Group {
@@ -34,19 +34,30 @@ function* boxesIn(blocks: Block[], boxes: Boxes, above: Path = []): Generator<{ 
 /** What is heard on a line, and for an empty cell on its row of the table. */
 function heardAt(worksheet: Worksheet, path: Path, boxes?: Boxes): string {
   if (path.length % 3) return say(blockAt(worksheet, path), { boxes });
-  return say(blockAt(worksheet, path.slice(0, -2)), { boxes }).split('\n')[path.at(-2)! + 1];
+  const table = blockAt(worksheet, path.slice(0, -2)) as TableBlock;
+  const lines = tableLines(table, { boxes }); // with its boxes a frame around one cell has no rows
+  return (lines[path.at(-2)! + 1] ?? lines[0]).map(({ before, cell }) => before + (cell ? sayCell(table, cell, { boxes }) : '')).join(', ');
 }
 
-/** "Part B", but not "Directions:", "Name", "Answer" or "1. Solve for x". */
-function isHeading(block: TextBlock): boolean {
+/** Whether a bold line can only be a heading: "Part B" or "Study Guide", but not "Directions:", "1. Forces", "Read the text" or "x = 5". */
+function isHeading(blocks: ReturnType<typeof review>['blocks'], i: number, level: number): boolean {
+  const block = blocks[i].block as TextBlock;
   const text = flatText(block.parts).trim();
-  return !/:\W*$/.test(text) && !FORM_LINE.test(text) && !ANSWER.test(text) && !label(block) && !isSum(block) && !isPair(block);
+  if (/:\W*$/.test(text)) return false;
+  if (block.title) return true; // Word's own style for it
+  const long = text.split(/\s+/).slice(1).filter((word) => word.length > 3);
+  const order = (asks(text) || DO.test(text)) && !(long.length && long.every((word) => /^\p{Lu}\p{Ll}/u.test(word)));
+  if (order || /^\P{L}*\p{Ll}|=/u.test(text) || label(block) || isPair(block)) return false;
+  // Above the title of the page there is nothing but the line for the name.
+  if (level === 1) return Array.from(textBlocks(blocks.slice(0, i).map((above) => above.block)), (above) => flatText(above.block.parts)).every((above) => !/\p{L}/u.test(above) || FORM_WORDS.test(above));
+  // Any other one stands under a title and over something. Bold lines in a row may be a list of words.
+  const suggested = (k: number) => blocks[k]?.problems.find(({ code }) => code === 'fake-heading')?.suggest ?? 0;
+  return blocks.slice(0, i).some((above, k) => above.block.kind === 'heading' || suggested(k)) && i + 1 < blocks.length && suggested(i + 1) < 2 && suggested(i - 1) < 2;
 }
 
-/** The fix for a spot, where nobody could have meant anything else. */
-function certain(block: Block, { code, part, found, suggest }: Problem): Fix | undefined {
+/** The equation for typed math, where nobody could have meant another one. */
+function equation(block: Block, { code, part, found }: Problem): Fix | undefined {
   if (block.kind === 'table') return;
-  if (code === 'fake-heading' && isHeading(block)) return { kind: 'heading', level: suggest! };
   const typed = code === 'typed-math' && typedMath(block.parts).find(({ text, from }) => text === found && from[0] === part);
   const mathml = typed && raisedMath(block.parts, typed);
   if (mathml) return { kind: 'equation', part: part!, mathml, found };
@@ -54,10 +65,12 @@ function certain(block: Block, { code, part, found, suggest }: Problem): Fix | u
 
 /** Everything a blind student would miss, in two piles. */
 export function groupsOf(worksheet: Worksheet, boxes: Boxes): { sure: Group[]; yours: { path: Path; problem: Problem }[] } {
-  const spots = review(worksheet).blocks.flatMap(({ path: line, problems }) =>
+  const { blocks } = review(worksheet);
+  const spots = blocks.flatMap(({ path: line, problems }, i) =>
     problems.filter(({ code }) => code !== 'blank').map((problem) => { // every blank has its box
-      const path = problem.at ?? line;
-      return { path, problem, fix: certain(blockAt(worksheet, path), problem) };
+      const { at: path = line, code, suggest: level = 1 } = problem;
+      const heading: Fix | false = code === 'fake-heading' && isHeading(blocks, i, level) && { kind: 'heading', level };
+      return { path, problem, fix: heading || equation(blockAt(worksheet, path), problem) };
     }));
   function group(kind: Group['kind'], spots: Group['spots'], examples = spots): Group[] {
     if (!spots.length) return [];

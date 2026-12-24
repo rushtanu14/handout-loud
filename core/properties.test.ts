@@ -70,8 +70,8 @@ function sheet(seed: number) {
     cells.forEach((row, r) => row.forEach((content, c) => { if (!content && !(corner && r + c === 0)) emptyCells++; }));
     return `<w:tbl>${cells.map((row, r) => `<w:tr>${r === 0 && random() < 0.4 ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${row.map((content) => `<w:tc>${content || p('')}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
   };
-  const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : random() < 0.1 ? p(run(`${pick(['Part', 'Name:', 'Answer', '2.', 'Why'])} ${random() < 0.5 ? mark() : ''}`, '<w:b/>')) : paragraph());
-  const body = some(7, () => block(2));
+  const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : random() < 0.2 ? p(run(`${pick(['Part', 'Part', 'Part', 'Name:', 'Answer', 'Why'])} ${random() < 0.5 ? mark() : ''}`, '<w:b/>')) : paragraph());
+  const body = (random() < 0.5 ? p(run(mark()), style('Heading1')) : '') + some(7, () => block(2));
   const bytes = makeDocx(body, [['good', 'hyperlink', 'https://example.org/?a=1&b="2"', 'External'], ['bad', 'hyperlink', 'javascript:alert(1)', 'External']]);
   const trace = {} as Trace;
   return { bytes, trace, worksheet: readDocx(bytes, DOMParser, trace), marks, blanks, mathBlanks, emptyCells, random, below, pick };

@@ -4,7 +4,7 @@
 import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
 import { CHOOSE } from './omml.ts';
-import { ANSWER, columnOf, FORM_LINE, isFrame, isGrid, label, listsOf, namedBy, namesColumns, numberBlanks, unclearLetters } from './questions.ts';
+import { ADVICE, ANSWER, columnOf, FORM_WORDS, isFrame, isGrid, label, listsOf, namedBy, namesColumns, numberBlanks, unclearLetters } from './questions.ts';
 import { inWords } from './signs.ts';
 import { canShow, clip, clipAround, flatText, lostIn, placeOf, startOf, textBlocks, type TypedMath, typedMath, wordsAround } from './text.ts';
 import type { Block, Part, Path, Picture, Problem, ProblemCode, Sound, TableBlock, TextBlock, Worksheet } from './types.ts';
@@ -263,8 +263,7 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
   const line = text.replaceAll('\uFFFC', '').trim();
   const allBold = !!line && parts.every((i) => i.type === 'image' || (i.type === 'text' && (i.bold || !i.text.trim()))); // a logo may share the line with the title
   const inTable = path.length > 1; // a bold cell is a column name, not a heading
-  const isForm = ANSWER.test(line) || (FORM_LINE.test(line) && line.endsWith(':')); // a bold "Name:" is no heading
-  if (block.kind === 'paragraph' && !inTable && ((allBold && line.length <= 80 && !/[.,;?!]$/.test(line) && !isForm) || block.title))
+  if (block.kind === 'paragraph' && !inTable && ((allBold && line.length <= 80 && !/[.,;?!]$/.test(line) && ![ANSWER, FORM_WORDS, ADVICE].some((other) => other.test(line))) || block.title))
     flag('fake-heading', 'The student hears this as ordinary text and cannot jump to it, because it only looks like a heading.', { suggest: block.title || !above ? 1 : Math.min(Math.max(2, above), 6) });
   for (const [part, i] of parts.entries()) {
     if (i.type === 'image' && !i.decorative && !i.checked) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
-import { strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { applyFix, blockAt, sameBlocks } from './fix.ts';
 import { boxesOf } from './boxes.ts';
 import { hear, MOST, problems, review, say, sayMath, startSpeech } from './listen.ts';
@@ -696,4 +696,18 @@ test('bad files: one plain sentence or two that say what to do, as NotReadable',
   for (const [name, bytes, says] of cases) {
     assert.throws(() => readDocx(bytes, DOMParser), (e: Error) => e instanceof NotReadable && says.test(e.message) && !/[–—·]/.test(e.message), name);
   }
+});
+
+test('30 pages are heard and checked within a tenth of a second, so the page can do it again after every fix', () => {
+  const body = /<w:body>(.*)<w:sectPr>/s.exec(strFromU8(unzipSync(makeDocx())['word/document.xml']))![1];
+  const packet = read(body.repeat(30));
+  assert.equal(packet.blocks.length, 30 * read().blocks.length);
+  const time = () => {
+    const start = performance.now();
+    review(packet);
+    packet.blocks.forEach((block) => hear(block));
+    return performance.now() - start;
+  };
+  time(); // the first time puts every equation into words
+  assert.ok(Math.min(...Array.from({ length: 5 }, time)) < 100);
 });
