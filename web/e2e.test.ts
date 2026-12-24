@@ -22,7 +22,7 @@ async function describePicture(page: Page, text: string) {
 async function reload(page: Page) {
   await page.evaluate(() => new Promise<void>((kept) => {
     const request = indexedDB.open("handout-loud");
-    request.onsuccess = () => (request.result.transaction("desk").objectStore("desk").get("steps").onsuccess = () => kept()); // it waits for the ones before it
+    request.onsuccess = () => (request.result.transaction("works").objectStore("works").count().onsuccess = () => kept()); // it waits for the ones before it
   }));
   await page.reload();
 }
