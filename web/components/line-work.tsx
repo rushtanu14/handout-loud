@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import type { Bench } from "@/lib/bench";
 import { keep, setSteps } from "@/lib/desk";
+import { sayWords } from "@/lib/heard";
 import type { Spot } from "@/lib/line";
 import { stop } from "@/lib/voice";
 
@@ -104,7 +105,7 @@ function OpenSpot({ bench, spot }: { bench: Bench; spot: Spot }) {
           }}
         >
           <p id="box-why">
-            {said ? `The student hears "${said.trim()}" and has nowhere to type.` : spot.part === undefined ? "There is nowhere to type the answer." : "The student hears nothing here, so nobody knows that there is something to fill in."} Its box will be heard as "{box!.name}".
+            {said ? `The student hears "${said.trim()}" and has nowhere to type.` : spot.part === undefined ? "There is nowhere to type the answer." : "The student hears nothing here, so nobody knows that there is something to fill in."} Its box will be heard as "{sayWords(box!.name)}".
           </p>
           <Button type="submit" variant="primary" autoFocus aria-describedby="box-why">
             {count === 1 ? "Put in the box" : `Put in all ${count} boxes`}
