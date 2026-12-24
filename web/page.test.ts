@@ -84,9 +84,10 @@ describe("the student page, from the built site", { skip, timeout: 110_000 }, ()
   test("handed out again after a correction, it has every answer that was typed, each at its own question", async () => {
     const context = await browser!.newContext();
     const [teacher, student] = [await context.newPage(), await context.newPage()];
+    const press = (name: string | RegExp) => teacher.getByRole("button", { name }).first().click();
     const handOut = async (name: string) => {
-      await teacher.getByRole("button", { name: /^Finish/ }).first().click();
-      const [file] = await Promise.all([teacher.waitForEvent("download"), teacher.getByRole("button", { name: "Get the student page" }).click()]);
+      await press(/^Finish/);
+      const [file] = await Promise.all([teacher.waitForEvent("download"), press("Get the student page")]);
       await file.saveAs(join(folder, name));
       await student.goto(pathToFileURL(join(folder, name)).href);
     };
@@ -100,8 +101,8 @@ describe("the student page, from the built site", { skip, timeout: 110_000 }, ()
     await box(student, /^Answer to 1/).fill("3");
     await box(student, /^Answer to 2/).fill("It has a bigger motor.");
 
-    await teacher.getByRole("button", { name: "Back to the worksheet" }).click();
-    await teacher.getByRole("button", { name: "Needs color to follow" }).click();
+    await press("Back to the worksheet");
+    await press("red line, Needs color to follow");
     await teacher.getByLabel("Say it without color").fill("1. Use the steep line to find the speed. ");
     await teacher.keyboard.press("Enter");
     await handOut("second.html");
