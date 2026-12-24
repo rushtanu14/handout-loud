@@ -1,7 +1,9 @@
 // A page for tests and builders, not for teachers: the dark, the light after it and the finish, wired the way the workspace can do it.
-import { StrictMode, useState } from "react";
+import { StrictMode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Box } from "../core/boxes.ts";
+import { review } from "../core/listen.ts";
+import { readDocx } from "../core/read-docx.ts";
 import { fixes } from "../video/teacher.ts";
 import { Dark } from "@/components/dark";
 import { Finish } from "@/components/finish";
@@ -10,8 +12,8 @@ import { Lines } from "@/components/lines";
 import { Sheet } from "@/components/sheet";
 import { SiteHeader } from "@/components/site";
 import { Button } from "@/components/ui/button";
-import { useBench } from "@/lib/bench";
-import { type Open, openFile, setSteps, useDesk } from "@/lib/desk";
+import { bringUp, useBench } from "@/lib/bench";
+import { type Open, openFile, setSteps, type Step, useDesk } from "@/lib/desk";
 import { inTheDark, questionsOf } from "@/lib/walk";
 import "./index.css";
 
@@ -20,8 +22,11 @@ const ask = new URLSearchParams(location.search);
 const file = await (await fetch(ask.get("file") ?? "/sample.docx")).blob();
 await openFile(new File([file], "Sample worksheet.docx"), true);
 const left = (ask.get("left") ?? "").split(",").filter(Boolean).map(Number);
-const steps = ask.has("file") ? [] : fixes(new Uint8Array(await file.arrayBuffer())).filter(({ path }) => !left.includes(path[0]));
-setSteps([{ path: [], fix: null, boxes: true }, ...steps]);
+const bytes = new Uint8Array(await file.arrayBuffer());
+const { blocks } = review(readDocx(bytes));
+const steps = ask.has("file") ? [] : fixes(bytes).filter(({ path }) => !left.includes(path[0]));
+// With the problem that it mends, a step can be taken back and its form opens again.
+setSteps([{ path: [], fix: null, boxes: true }, ...steps.map((step): Step => ({ ...step, problem: blocks[step.path[0]].problems.find(({ part }) => "part" in step.fix && step.fix.part === part) }))]);
 
 function Work({ open }: { open: Open }) {
   const bench = useBench(open);
@@ -32,6 +37,7 @@ function Work({ open }: { open: Open }) {
   /** What was answered in the dark, until the teacher says whether it can be. */
   const [typed, setTyped] = useState<ReadonlyMap<Box, string>>(new Map());
 
+  const title = useRef<HTMLHeadingElement>(null);
   const questions = questionsOf(sheet.blocks, boxes);
   const question = questions.find(({ boxes }) => boxes.some((box) => typed.has(box)));
   /** The words the teacher wrote for it: about its picture, or else instead of its color or its place. */
@@ -40,7 +46,9 @@ function Work({ open }: { open: Open }) {
   return (
     <div id="worksheet">
       <SiteHeader>
-        <h1 className="ml-auto min-w-0 truncate max-sm:sr-only">{open.name}</h1>
+        <h1 ref={title} tabIndex={-1} className="ml-auto min-w-0 truncate max-sm:sr-only">
+          {open.name}
+        </h1>
       </SiteHeader>
       <main className="page pt-3 pb-8">
         {finishing && !typed.size ? (
@@ -64,13 +72,17 @@ function Work({ open }: { open: Open }) {
                     blocks={sheet.blocks}
                     boxes={boxes}
                     typed={typed}
-                    onDone={() => setTyped(new Map())}
+                    onDone={() => {
+                      setTyped(new Map());
+                      title.current!.focus({ preventScroll: true }); // the button that had the focus goes away
+                    }}
                     onWords={
                       mine &&
                       (() => {
                         setTyped(new Map());
                         setFinishing(false);
                         undo(mine);
+                        bringUp(stops.find(({ line }) => line === mine.path[0])!.id); // the form is open there
                       })
                     }
                   />

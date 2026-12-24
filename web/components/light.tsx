@@ -18,7 +18,12 @@ interface Props {
 
 export function Light({ blocks, boxes, typed, onDone, onWords }: Props) {
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => title.current!.focus(), []);
+  useEffect(() => {
+    title.current!.focus({ preventScroll: true });
+    // On a phone the list goes to its line in this same moment, and what is said here comes first.
+    const frame = requestAnimationFrame(() => title.current!.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   return (
     <section aria-labelledby="light" className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-4 text-lg">
       <h2 id="light" ref={title} tabIndex={-1} className="text-[2.125rem] leading-[1.1] font-bold">
