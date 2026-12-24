@@ -192,18 +192,20 @@ export async function restore() {
   // One that this browser does not keep stays on the screen, because there is no other copy of it.
   if (desk.open && (desk.unkept || !wanted || wanted === desk.open.id)) return remember(desk.open.id);
   const mine = ++newest;
+  /** Whether the teacher went elsewhere while this one is being read, such as back to another worksheet. */
+  const left = () => mine !== newest || location.pathname !== "/worksheet" || history.state?.id !== wanted;
   try {
     // A tab that cannot say which one it showed gets the only one there is. With more of them the teacher chooses.
     const kept = (await stored(({ id }, _, all) => (wanted ? id === wanted : all.length === 1))).find(({ bytes }) => bytes);
-    if (mine !== newest) return;
+    if (left()) return;
     if (!kept) return set({ open: undefined, refused: wanted && "The worksheet that was open here is no longer in this browser. To go on with it, open its Word file again." });
     set({ open: undefined, reading: kept.name, refused: undefined });
     const { readDocx, refit, linesOf, cleanPictures } = await engine();
-    if (mine !== newest) return;
+    if (left()) return;
     const worksheet = readDocx(kept.bytes);
     const open = { ...kept, ...refit(worksheet, kept), lines: linesOf(worksheet), worksheet };
     await cleanPictures(worksheet);
-    if (mine !== newest) return;
+    if (left()) return;
     set({ open, unkept: undefined });
     remember(kept.id);
     // What is kept is this tab's from here on. An older tab with the same worksheet can no longer write over it.

@@ -405,21 +405,29 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
       const file = sheet("Use the red line.", PICTURE);
       const steps = [{ path: [1], fix: { kind: "describe", part: 0, text: "A river with two bends." }, problem: { code: "picture-no-description", part: 0, why: "" } }];
       await page.route("**/before", (route) => route.fulfill({ contentType: "text/html", body: '<link rel="icon" href="data:,">' }));
-      await page.goto(`${base}/before`); // the same site, without the app
-      await page.evaluate(
-        ([bytes, work]) =>
-          new Promise<void>((resolve) => {
-            const request = indexedDB.open("handout-loud", 1);
-            request.onupgradeneeded = () => {
-              const desk = request.result.createObjectStore("desk");
-              desk.put({ name: "Rivers.docx", bytes: new Uint8Array(bytes) }, "file");
-              desk.put(work, "steps");
-            };
-            request.onsuccess = () => resolve(request.result.close());
-          }),
-        [[...file], { id: `${Date.UTC(2026, 11, 1, 12)} 0.5`, lines: linesOf(readDocx(file, DOMParser)), steps }] as const,
-      );
-      await page.goto(base);
+      const first = async (work?: object) => {
+        await page.goto(`${base}/before`); // the same site, without the app
+        await page.evaluate(
+          ([bytes, work]) =>
+            new Promise<void>((resolve) => {
+              indexedDB.deleteDatabase("handout-loud");
+              const request = indexedDB.open("handout-loud", 1);
+              request.onupgradeneeded = () => {
+                const desk = request.result.createObjectStore("desk");
+                desk.put({ name: "Rivers.docx", bytes: new Uint8Array(bytes) }, "file");
+                if (work) desk.put(work, "steps");
+              };
+              request.onsuccess = () => resolve(request.result.close());
+            }),
+          [[...file], work] as const,
+        );
+        await page.goto(base);
+      };
+      await first(); // a file that nothing is known about still comes back
+      await goBack(page, "Rivers.docx").click();
+      await button(page, "2 spots to fix").waitFor();
+
+      await first({ id: `${Date.UTC(2026, 11, 1, 12)} 0.5`, lines: linesOf(readDocx(file, DOMParser)), steps });
       await page.getByText("1 spot done, last open Dec 1, 2026").waitFor();
       await goBack(page, "Rivers.docx").click();
       await button(page, "1 spot to fix").waitFor();
@@ -500,6 +508,29 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
       await first.getByRole("heading", { name: "No worksheet is open" }).waitFor();
       await first.getByRole("alert").filter({ hasText: "The worksheet that was open here is no longer in this browser." }).waitFor();
       assert.deepEqual(await keptNames(first), ["History.docx"]);
+    }));
+
+  test("going back while a worksheet is still being opened shows the one that was there", () =>
+    visit({}, async (page) => {
+      await openFile(page, "Biology.docx", sheet("Look at the cell."));
+      await openFile(page, "History.docx", sheet("Study the map."));
+      await page.getByRole("link", { name: "Handout Loud, start page" }).click();
+      await goBack(page, "Biology.docx").evaluate(async (link: HTMLElement) => {
+        const back = () =>
+          new Promise((resolve) => {
+            addEventListener("popstate", resolve, { once: true });
+            history.back();
+          });
+        link.click();
+        while (!document.querySelector("h1")?.textContent.startsWith("Opening")) await new Promise((resolve) => setTimeout(resolve));
+        await back(); // to the start page
+        await back(); // to History.docx, and the page is held up here until Biology.docx is ready to be shown
+        for (const until = performance.now() + 150; performance.now() < until; );
+      });
+      const title = page.getByRole("heading", { name: "History.docx", exact: true });
+      await title.waitFor();
+      await page.waitForTimeout(300);
+      assert.ok(await title.isVisible());
     }));
 
   test("a fix belongs to one line of one file, and comes back when that file is opened again", () =>
@@ -598,7 +629,7 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
     visit(
       {},
       async (page) => {
-        const chooser = page.waitForEvent("filechooser"); // asked for early, or Chrome may open a real one first
+        const chooser = page.waitForEvent("filechooser", { timeout: 30_000 }); // asked for early, or Chrome may open a real one first
         await page.goto(base);
         await tabTo(button(page, "Choose a Word file"));
         await page.keyboard.press("Enter");

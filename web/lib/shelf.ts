@@ -16,7 +16,7 @@ function database(): Promise<IDBDatabase> {
       const [file, work] = [desk.get("file"), desk.get("steps")];
       work.onsuccess = () => {
         if (file.result) {
-          const { id, lines, steps } = work.result;
+          const { id = `${Date.now()} 0`, lines = "", steps = [] } = work.result ?? {};
           works.put({ id, name: file.result.name, at: parseInt(id), lines, steps, drafts: new Map() } satisfies Work);
           files.put(file.result.bytes, id);
         }
