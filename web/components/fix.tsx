@@ -26,7 +26,7 @@ export const SPOT: Record<Exclude<ProblemCode, "blank" | "not-read" | "outside-p
 };
 
 /** What the new words of a line have to do without. */
-const WITHOUT: Partial<Record<ProblemCode, string>> = { "needs-colour": "colour", "needs-position": "pointing at the page", "needs-look": "how the words look" };
+const WITHOUT: Partial<Record<ProblemCode, string>> = { "needs-colour": "colour", "needs-position": "pointing at the page", "needs-look": "relying on how the words look" };
 
 const LEVELS = ["the title", "a main part", "inside a part", "", "", ""];
 
@@ -295,7 +295,7 @@ function Picture({ block, part }: { block: Block; part: number }) {
       src={picture.src}
       alt="The picture from the worksheet"
       style={high ? { height: `${high}in`, aspectRatio: `${wide} / ${high}` } : undefined} // its place is kept while it loads, so the buttons stay in view
-      className="max-h-[clamp(8rem,100vh-36rem,14rem)] min-h-20 max-w-full justify-self-start rounded-paper bg-card object-contain shadow-paper dark:brightness-[0.82]"
+      className="max-h-[clamp(8rem,100vh-36rem,14rem)] min-h-20 max-w-full justify-self-start rounded-paper bg-white object-contain forced-color-adjust-none shadow-paper dark:brightness-[0.82]"
     />
   );
 }

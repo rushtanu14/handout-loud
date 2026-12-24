@@ -63,7 +63,10 @@ test("/health answers for the host", async () => {
 });
 
 test("the settings for a plain file host send the same headers as this server", async () => {
-  const { headers } = await app.request("/");
+  const sent = Object.fromEntries((await app.request("/")).headers);
+  for (const own of ["cache-control", "content-type", "vary"]) delete sent[own]; // about one file, not about safety
   const settings = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
-  for (const { key, value } of settings.headers[0].headers) assert.equal(value, headers.get(key), key);
+  const written = Object.fromEntries(settings.headers[0].headers.map(({ key, value }: Record<string, string>) => [key, value]));
+  assert.deepEqual(written, sent);
+  assert.equal(written["cross-origin-opener-policy"], "same-origin"); // a page opened from here gets no hold on this one
 });

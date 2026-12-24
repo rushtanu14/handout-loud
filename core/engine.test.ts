@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import { applyFix, blockAt, sameBlocks } from './fix.ts';
 import { boxesOf } from './boxes.ts';
 import { MOST, problems, review, say, sayMath, startSpeech } from './listen.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
-import { MAX_FILE, NotReadable, readDocx } from './read-docx.ts';
+import { MAX_FILE, NotReadable, readDocx, repack } from './read-docx.ts';
 import { image, M, makeDocx, p, run } from './sample.ts';
+import { flatText } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 const { r, plain, text, frac, sup, sub, sqrt, root, nary, paren, matrix, lines, func, accent, math } = M;
@@ -87,12 +88,12 @@ test('nothing is dropped quietly: whatever cannot be read is reported', () => {
   assert.deepEqual(equation(frac(r('1'), '')).problems, ['an empty box']);
   const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const doc = read(
-    p('<w:r><w:sym w:font="Symbol" w:char="F070"/></w:r>') + p('<w:r><w:instrText> EQ \\f(1,2) </w:instrText></w:r>') + p(run('Answer: 42', '<w:vanish/>')) +
+    p('<w:r><w:sym w:font="Webdings" w:char="F070"/></w:r>') + p('<w:r><w:instrText> EQ \\f(1,2) </w:instrText></w:r>') + p(run('Answer: 42', '<w:vanish/>')) +
       p('<w:sdt><w:sdtPr><w:dropDownList><w:listItem w:displayText="mitosis"/><w:listItem w:displayText="meiosis"/></w:dropDownList></w:sdtPr><w:sdtContent>' + run('Pick') + '</w:sdtContent></w:sdt>'),
     [['rId9', 'header', 'header1.xml'], ['rId10', 'chart', 'charts/chart1.xml']],
     { 'word/header1.xml': `<w:hdr ${W}><w:p><w:r><w:t>Per</w:t></w:r><w:r><w:t>iod 3</w:t></w:r></w:p></w:hdr>`, 'word/charts/chart1.xml': '<c xmlns="x"><t>Rain by month</t><v>12</v></c>' },
   );
-  assert.deepEqual(doc.lost, ['symbol F070 in font Symbol', ' EQ \\f(1,2) ', 'drop-down choices: mitosis, meiosis', 'chart: Rain by month 12']);
+  assert.deepEqual(doc.lost, [' EQ \\f(1,2) ', 'symbol F070 in font Webdings', 'drop-down choices: mitosis, meiosis', 'chart: Rain by month 12']);
   assert.deepEqual(doc.elsewhere, [['header', 'Period 3'], ['hidden text', 'Answer: 42']]);
   assert.deepEqual(words(doc), ['Pick']);
   assert.deepEqual(review(doc).file.map((f) => f.code), ['not-read', 'not-read', 'not-read', 'not-read', 'outside-page', 'outside-page']);
@@ -181,7 +182,7 @@ test('column names under a title row, or in the row the teacher picks, and joine
   const [{ block, problems: [problem] }] = review(doc).blocks;
   assert.equal(problem.why, 'Word names the columns by itself, but on a web page the student hears only "row 3, column 1, June, column 2, blank, column 3...".');
   const after = applyFix(doc, [0], { kind: 'header-row' });
-  assert.match(onPage(after.blocks)[0], /row 3, Month, column 1, June, Event, column 2, Answer for table 1, row 3, June, Event, edit, multi line, Country, column 3, Austria\nrow 4, Month, column 1, July and August, Country, column 2, France$/);
+  assert.match(onPage(after.blocks)[0], /row 3, Month, column 1, June, Event, column 2, Answer for table 1, row 3, June, Event, edit, multi line, Country, column 3, Austria\nrow 4, Month, column 1, July and August, Country, column 3, France$/);
   const html = toPage(after, 'Test.docx');
   assert.match(html, /<thead><tr><td colspan="3"><p>Summer 1914<\/p><\/td><\/tr><tr><th scope="col"><p>Month/);
   assert.match(onPage(applyFix(doc, [0], { kind: 'header-row', row: 0 }).blocks)[0], /row 2, Summer 1914, column 1, Month/);
@@ -215,7 +216,7 @@ test('every reason is one plain sentence of at most 30 words, with no false clai
   const long = 'word '.repeat(60);
   const doc = read(
     [p(run(`${long} ____ ____`)), p(run('Bold title', '<w:b/>')), p(image(1, 'Picture 1', 4, 3)), p(image(2, 'Picture 2', 1.75, 0.6)), p(image(2, 'Equation', 1.75, 0.6, long)), p(math(frac(r('1'), ''))), p(run(`${long} x^2 + 2x + 1 + 3 + 4 + 5 + 6 + 7 + 8 + 9`)), p(run('Use the red line in the graph on the right.')),
-      tbl([cell(p(run(long))), cell(p(run(long)), '<w:gridSpan w:val="2"/>')], [cell(p(run(long))), cell(p('')), cell(p(''))]), p('<w:r><w:sym w:font="Symbol" w:char="F070"/></w:r>'), p(run(long, '<w:vanish/>')),
+      tbl([cell(p(run(long))), cell(p(run(long)), '<w:gridSpan w:val="2"/>')], [cell(p(run(long))), cell(p('')), cell(p(''))]), p('<w:r><w:sym w:font="Webdings" w:char="F070"/></w:r>'), p(run(long, '<w:vanish/>')),
       p(`${run('Main')}<w:r><w:drawing><wps:txbx><w:txbxContent>${p(run('Hint'))}</w:txbxContent></wps:txbx></w:drawing></w:r>`)].join(''),
   );
   const { blocks, file } = review(doc);
@@ -263,6 +264,30 @@ test('joined cells: each remembers what it covers', () => {
   assert.ok(!page.includes('Answer for table'));
 });
 
+test('a table with one cell is a box around something, not a table of its own', () => {
+  const rivers = tbl([cell(p(run('River'))), cell(p(run('Length')))], [cell(p(run('Nile'))), cell(p(''))]);
+  const w = read(tbl([cell(p(run('Word bank: delta, spring')))]) + p(run('1. Explain why rivers bend.')) + tbl([cell(p(''))]) + p(run('Fill in Table 1.')) + rivers);
+  const boxes = Array.from(boxesOf(w.blocks).values()).flat();
+  assert.deepEqual(boxes.map(({ name, rows }) => [name, rows]), [['Answer, space for 1. Explain why rivers bend.', 3], ['Answer for table 1, row 2, Nile, Length', 1]]);
+  assert.deepEqual(onPage(w.blocks).slice(0, 3), ['Word bank: delta, spring', '1. Explain why rivers bend.', 'Answer, space for 1. Explain why rivers bend. edit, multi line']);
+  const html = toPage(w, 'Test.docx');
+  assert.match(html, /<div class="frame"><p>Word bank: delta, spring<\/p><\/div>/);
+  assert.equal(html.match(/role="region"/g)?.length, 1);
+  assert.equal(words(w)[0], 'table with 1 rows and 1 columns\nrow 1, column 1, Word bank: delta, spring'); // in Word it is a table
+});
+
+test('signs from the old symbol fonts become what the teacher sees, and a box to tick is one', () => {
+  const symbol = '<w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/>';
+  const text = (body: string) => read(p(body)).blocks.map((b) => flatText((b as TextBlock).parts)).join();
+  assert.equal(text(run('A = ') + run('p', symbol) + run('r')), 'A = πr');
+  assert.equal(text(run('Is 3 ') + run('\uf0a3\uf020', symbol) + run('4, or 12 ') + run('\uf0b8 (2', symbol) + run(')')), 'Is 3 ≤ 4, or 12 ÷ (2)');
+  assert.equal(text(run('π', symbol) + run(' is a number')), 'π is a number');
+  assert.equal(text(run('Water') + '<w:r><w:sym w:font="Wingdings" w:char="F0E0"/></w:r>' + run('steam')), 'Water→steam');
+  const tick = '<w:r><w:sym w:font="Wingdings" w:char="F0A8"/></w:r>';
+  const old = '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:checkBox/></w:ffData></w:fldChar></w:r>';
+  for (const square of [tick, old]) assert.match(onPage(read(p(run('Is the sun a star? ') + square + run(' Yes ') + square + run(' No'))).blocks)[0], / Answer to Is the sun a star\? (white square|☐) Yes \1 No, edit, multi line$/);
+});
+
 test('names from the file never reach inherited properties', () => {
   const doc = read(p(run('hi', '<w:vertAlign w:val="constructor"/><w:rStyle w:val="__proto__"/>'), '<w:pStyle w:val="constructor"/>') + p(math(accent('constructor', r('v')), '<constructor/>', `<m:r><m:rPr><m:scr m:val="&quot;&gt;&lt;img src=x&gt;"/></m:rPr><m:t>x</m:t></m:r>`)) + p('<w:r><w:drawing><a:blip xmlns:a="a" r:embed="k"/></w:drawing></w:r>'), [['k', 'image', 'media/x.constructor']], { 'word/media/x.constructor': 'x' });
   assert.equal((doc.blocks[0] as TextBlock).parts[0].type === 'text' && (doc.blocks[0] as any).parts[0].script, undefined);
@@ -294,6 +319,15 @@ test('a picture keeps its size in Word, never shows what Word hides, and is repo
   assert.ok(!page(cut).includes('<img')); // the page cuts it first, see web/lib/pictures.ts
   const old = read(p('<w:r><w:pict><v:shape><v:imagedata r:id="rIdImg1" croptop="16384f" cropright=".5"/></v:shape></w:pict></w:r>') + p(run('Look')));
   assert.deepEqual((old.blocks[0] as any).parts[0].crop, [0, 0.25, 0.5, 0]);
+  // The picture can also fill a shape, and reach past the edges of it.
+  const filled = (fill: string) => (read(p(`<w:r><w:drawing><wp:docPr id="5" name="Shape"/><wps:wsp><wps:spPr><a:blipFill xmlns:a="a"><a:blip r:embed="rIdImg1"/>${fill}</a:blipFill></wps:spPr></wps:wsp></w:drawing></w:r>`) + p(run('Look'))).blocks[0] as any).parts[0].crop;
+  assert.deepEqual(filled('<a:srcRect b="70000"/><a:stretch><a:fillRect/></a:stretch>'), [0, 0, 0, 0.7]);
+  assert.deepEqual(filled('<a:stretch><a:fillRect l="-50000" r="-50000"/></a:stretch>'), [0.25, 0, 0.25, 0]);
+  assert.deepEqual(filled('<a:srcRect r="50000"/><a:stretch><a:fillRect r="-100000"/></a:stretch>'), [0, 0, 0.75, 0]);
+  assert.equal(filled('<a:stretch><a:fillRect t="10000"/></a:stretch>'), undefined);
+  // Switched off with the eye in Word's Selection Pane.
+  const off = read(p(`<w:r><w:drawing><wp:anchor><wp:docPr id="7" name="Text Box 7" hidden="1"/><wps:wsp><wps:txbx><w:txbxContent>${p(run('ANSWER: 42'))}</w:txbxContent></wps:txbx></wps:wsp></wp:anchor></w:drawing></w:r>`) + p(image(1, 'Answer key', 4, 3).replace('name="Answer key"/><a:graphic', 'name="Answer key" hidden="1"/><a:graphic')) + p(run('Look')));
+  assert.deepEqual([onPage(off.blocks), off.elsewhere, off.lost], [['Look'], [['hidden text', 'ANSWER: 42picture: Answer key']], []]);
   const emf = read(p('<w:r><w:drawing><wp:docPr id="4" name="Picture 4" descr="A cell"/><a:blip xmlns:a="a" r:embed="k"/></w:drawing></w:r>') + p(run('Look')), [['k', 'image', 'media/cell.emf']], { 'word/media/cell.emf': 'x' });
   assert.deepEqual(review(emf).file.map((q) => q.why), ['The picture "Picture 4 cell.emf" is not on the student page, because it is not saved in the file as a PNG or JPEG.']);
   assert.deepEqual(onPage(emf.blocks)[0], 'Picture: A cell');
@@ -379,6 +413,28 @@ test('files made to be slow or huge are read quickly or refused', () => {
   assert.ok(onPage(blocks.map((b) => b.block))[0].length < 20_000);
   assert.ok(performance.now() - start < 4000, `${performance.now() - start} ms`);
   assert.throws(() => read(p(run('a'.repeat(21 * 1024 * 1024)))), /too large/);
+  assert.throws(() => read(p(run('ok')), [], { 'word/settings.xml': ' '.repeat(21 * 1024 * 1024) }), /too large/); // another reader would open it
+
+  // Long runs of one sign, in each place where text is tidied.
+  const run80 = (sign: string) => sign.repeat(80_000);
+  const long = performance.now();
+  for (const body of [p(image(1, 'P', 1, 1, `a${run80(' ')}b`) + run('Look')), p(run(`a${run80(',')}b ____`)), p(run(`one two ${run80(',')}three four five six seven eight nine ten eleven?`)), p(run(`x^2${run80('!')}y`)), p(run(`all of the${run80(' ')}x`)), p(run(`a ${run80('- ')}>`)), p(run(`:${run80(' ')}:`))]) {
+    const w = read(body);
+    review(w);
+    toPage(w, 'Test.docx');
+  }
+  assert.ok(performance.now() - long < 4000, `${performance.now() - long} ms`);
+});
+
+test('a part that lies about its size is cut to that size before another reader sees it', () => {
+  const real = makeDocx(p(run('Look')), [], { 'word/theme.xml': 'x'.repeat(5_000_000) });
+  const size = new Uint8Array(new Uint32Array([5_000_000]).buffer);
+  const said = new Uint8Array(new Uint32Array([500]).buffer);
+  const liar = real.slice();
+  for (let i = 0; i < real.length - 4; i++) if (size.every((b, k) => real[i + k] === b)) liar.set(said, i);
+  const parts = unzipSync(repack(liar));
+  assert.equal(parts['word/theme.xml'].length, 500);
+  assert.deepEqual(readDocx(repack(liar), DOMParser).blocks, read(p(run('Look'))).blocks);
 });
 
 test('every case or line of an equation starts a new line of words', () => {

@@ -123,13 +123,13 @@ export async function openFile(file: File, startOver = false) {
   set({ reading: file.name, refused: undefined });
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const { readDocx, stepsFor, cutPictures } = await engine();
+    const { readDocx, stepsFor, cleanPictures } = await engine();
     if (mine !== newest) return;
     const worksheet = readDocx(bytes);
     const before = startOver ? undefined : (desk.open ?? (await stored()));
     const { steps, note } = before?.name === file.name && before.steps?.length ? stepsFor(before.bytes, before.steps, worksheet) : { steps: [] };
     const work: Work = { id: newId(), lines: linesOf(worksheet), steps };
-    await cutPictures(worksheet);
+    await cleanPictures(worksheet);
     if (mine !== newest) return;
     set({ open: { name: file.name, bytes, worksheet, drafts: new Map(), note, ...work }, unkept: undefined });
     go("/worksheet");
@@ -176,7 +176,7 @@ export async function restore() {
     const wanted: string | undefined = history.state?.id;
     if (wanted && wanted !== kept.id) return set({ kept: kept.name, refused: "The worksheet that was open here was not kept. This browser keeps one at a time, and it has another one now." });
     set({ reading: kept.name, refused: undefined });
-    const { readDocx, withSteps, cutPictures } = await engine();
+    const { readDocx, withSteps, cleanPictures } = await engine();
     if (mine !== newest) return;
     const worksheet = readDocx(kept.bytes);
     const work: Work = { id: newId(), lines: linesOf(worksheet), steps: kept.steps ?? [] };
@@ -188,7 +188,7 @@ export async function restore() {
       if (work.steps.length) note = "This tool was updated since your last visit, so your fixes could not be put back.";
       work.steps = [];
     }
-    await cutPictures(worksheet);
+    await cleanPictures(worksheet);
     if (mine !== newest) return;
     set({ open: { name: kept.name, bytes: kept.bytes, worksheet, drafts: new Map(), note, ...work }, unkept: undefined });
     remember(work.id);

@@ -9,8 +9,9 @@ export const SCRIPT = `(() => {
   const key = 'worksheet ' + root.dataset.sheet;
   let kept = true;
   const keep = () => {
-    try { localStorage.setItem(key, JSON.stringify(boxes.map((b) => b.value))); kept = true; } catch { kept = false; }
-    note.textContent = kept ? 'Your answers are kept in this browser while you type. To hand them in, press Save my answers at the end of the page.' : 'This browser cannot keep your answers. Press Save my answers at the end of the page before you close it.';
+    // Answers that are in the file already get no copy, or the next person at this computer would find them.
+    try { boxes.every((b) => b.value === b.defaultValue) ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(boxes.map((b) => b.value))); kept = true; } catch { kept = false; }
+    note.textContent = kept ? 'Your answers are kept in this browser until you press Save my answers at the end of the page. On a shared computer, press Clear my answers if you leave without saving.' : 'This browser cannot keep your answers. Press Save my answers at the end of the page before you close it.';
   };
   try {
     const old = JSON.parse(localStorage.getItem(key));
@@ -23,8 +24,8 @@ export const SCRIPT = `(() => {
     boxes.forEach(fit);
     document.addEventListener('input', (e) => fit(e.target));
   }
-  // A box inside a sentence is one line, and paper cannot scroll. There a longer answer is printed as words in its place.
-  addEventListener('beforeprint', () => boxes.forEach((b) => { if (b.scrollWidth > b.clientWidth) b.after(Object.assign(document.createElement('ins'), { textContent: b.value })); }));
+  // A box can cut its answer off on paper, so every answer is printed as words in its place.
+  addEventListener('beforeprint', () => boxes.forEach((b) => { if (b.value) b.after(Object.assign(document.createElement('ins'), { textContent: b.value })); }));
   addEventListener('afterprint', () => document.querySelectorAll('ins').forEach((words) => words.remove()));
   // An equation wider than the page scrolls by itself. Only then does it need a name and a place in the Tab order.
   const reach = () => document.querySelectorAll('.equation').forEach((e) => {
@@ -33,6 +34,7 @@ export const SCRIPT = `(() => {
   });
   reach();
   addEventListener('resize', reach);
+  const say = (words) => { status.textContent = words; status.scrollIntoView({ block: 'nearest' }); };
   let changed = false;
   document.addEventListener('input', () => { changed = true; status.textContent = ''; keep(); });
   addEventListener('beforeunload', (e) => { if (changed && !kept) e.preventDefault(); });
@@ -57,13 +59,13 @@ export const SCRIPT = `(() => {
     document.getElementById('save').focus();
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     changed = false;
-    status.textContent = 'Your answers are in a file called ' + file + '. Look in your downloads, then hand in that file.';
+    say('Your answers are in a file called ' + file + '. Look in your downloads, then hand in that file. This browser no longer keeps them.');
   });
   document.getElementById('clear').addEventListener('click', () => {
     if (!confirm('Clear every answer on this page?')) return;
     boxes.forEach((b) => { b.value = ''; });
     keep();
-    status.textContent = 'All answers are cleared.';
+    say('All answers are cleared.');
   });
 })();`;
 
@@ -95,7 +97,8 @@ li { margin: .5rem 0; }
 .equation { overflow-x: auto; overflow-y: hidden; padding: .25rem 0; }
 span.equation { display: inline-block; max-width: 100%; vertical-align: middle; }
 .equation label { display: inline-block; margin-top: .75rem; }
-img { max-width: 100%; height: auto; background: #fff; }
+.frame { border: 1px solid var(--edge); padding: .3rem .8rem; margin: 1rem 0; }
+img { max-width: 100%; height: auto; background: #fff; forced-color-adjust: none; }
 .ink { color: light-dark(oklch(.47 var(--c, .16) var(--h)), oklch(.82 var(--c, .12) var(--h))); }
 mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), oklch(.4 var(--c, .08) var(--h))); }
 .red { --h: 27; } .orange { --h: 60; } .brown { --h: 55; --c: .06; } .yellow { --h: 100; } .green { --h: 145; } .blue { --h: 255; } .purple { --h: 300; } .pink { --h: 350; } .grey { --h: 0; --c: 0; }
@@ -107,7 +110,9 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 @media print {
   :root { color-scheme: light; }
   body { margin: 0; max-width: none; }
-  #note, #hand-in, input:has(+ ins) { display: none; }
+  #note, #hand-in, :is(input, textarea):has(+ ins) { display: none; }
+  ins { white-space: pre-wrap; }
+  textarea + ins { display: block; }
   :focus-visible { outline: none; }
   li, tr, img { break-inside: avoid; }
   .wide-table, .equation { overflow: visible; width: auto; max-width: none; }
@@ -119,5 +124,5 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 `;
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
-export const SCRIPT_HASH = '3b3tsN4sfwzA+DBvBZ3Yzd9WpxIzTIRGk1IR0aTBnT0=';
-export const STYLE_HASH = 'g4LnlwIFS4taqhDpnYnZpqgj8BiUZh7l2VBuf5bHYrw=';
+export const SCRIPT_HASH = '55MThbI2Uq1uz8yYcdKUYpb7K9oStCpVyhXOGEjowU0=';
+export const STYLE_HASH = 'vsy30LwnNOvVT80UhDqfbDbl4ALpvZ3mCVNJW1CVhgw=';

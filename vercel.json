@@ -13,24 +13,52 @@
       "source": "/(.*)",
       "headers": [
         {
-          "key": "Content-Security-Policy",
-          "value": "default-src 'none'; script-src 'self' 'sha256-3b3tsN4sfwzA+DBvBZ3Yzd9WpxIzTIRGk1IR0aTBnT0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+          "key": "content-security-policy",
+          "value": "default-src 'none'; script-src 'self' 'sha256-55MThbI2Uq1uz8yYcdKUYpb7K9oStCpVyhXOGEjowU0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         },
         {
-          "key": "Permissions-Policy",
+          "key": "cross-origin-opener-policy",
+          "value": "same-origin"
+        },
+        {
+          "key": "origin-agent-cluster",
+          "value": "?1"
+        },
+        {
+          "key": "permissions-policy",
           "value": "camera=(), microphone=(), geolocation=(), display-capture=(), payment=(), usb=(), serial=(), hid=(), bluetooth=()"
         },
         {
-          "key": "Referrer-Policy",
+          "key": "referrer-policy",
           "value": "no-referrer"
         },
         {
-          "key": "X-Content-Type-Options",
+          "key": "strict-transport-security",
+          "value": "max-age=31536000"
+        },
+        {
+          "key": "x-content-type-options",
           "value": "nosniff"
         },
         {
-          "key": "X-Frame-Options",
+          "key": "x-dns-prefetch-control",
+          "value": "off"
+        },
+        {
+          "key": "x-download-options",
+          "value": "noopen"
+        },
+        {
+          "key": "x-frame-options",
           "value": "DENY"
+        },
+        {
+          "key": "x-permitted-cross-domain-policies",
+          "value": "none"
+        },
+        {
+          "key": "x-xss-protection",
+          "value": "0"
         }
       ]
     },

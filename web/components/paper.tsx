@@ -1,5 +1,6 @@
 import { renderAsync } from "docx-preview";
 import { useEffect, useRef, useState } from "react";
+import { repack } from "../../core/read-docx.ts";
 import { textBlocks } from "../../core/text.ts";
 import type { Block } from "../../core/types.ts";
 import { align, mark } from "@/lib/align";
@@ -29,7 +30,7 @@ export function Paper({ bytes, blocks, current }: { bytes: Uint8Array<ArrayBuffe
       @media (forced-colors: active) { [data-here] { outline: 4px solid Highlight; outline-offset: 4px; } }`;
     root.replaceChildren(styles, ours, body);
     let sizes: ResizeObserver | undefined;
-    renderAsync(bytes, body, styles, { ignoreHeight: true, renderAltChunks: false })
+    renderAsync(repack(bytes), body, styles, { ignoreHeight: true, renderAltChunks: false })
       .then(() => {
         const widths = Array.from(body.querySelectorAll<HTMLElement>("section.docx"), ({ style }) => {
           // In points, as the file has them. A file that does not say gets a Letter page.

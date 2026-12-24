@@ -72,10 +72,12 @@ test('answers survive a refresh, are saved into a file, and that file opens with
   await page.reload();
   assert.deepEqual(await values(page), typed);
 
+  await page.setViewportSize({ width: 1280, height: 420 });
   const file = await download(page, 'done.html');
   assert.match(file.name, /^Cells Ana Díaz \d\d-\d\d-\d\d\.html$/); // the time, so a second save is a file of its own and not "(1)"
   assert.ok((await page.getByRole('status').innerText()).includes(`in a file called ${file.name}.`));
   assert.deepEqual(await values(page), typed);
+  assert.ok(await page.locator('#status').evaluate((said) => said.getBoundingClientRect().bottom <= innerHeight), 'where the file is can be read without scrolling');
 
   // On another computer: nothing kept in the browser, only the file.
   const other = await browser.newContext({ offline: true });
@@ -89,16 +91,29 @@ test('answers survive a refresh, are saved into a file, and that file opens with
   await last.goto(second.url);
   assert.deepEqual(await values(last), typed.with(2, '7'));
 
-  // A saved copy keeps to itself: the blank sheet and the first copy are untouched.
-  await page.goto(file.url);
+  // The file has the answers now, so the next person at this computer finds nothing, and neither does a page that looks for them.
+  const kept = () => page.evaluate(() => Object.keys(localStorage).length);
+  const blank = typed.map(() => '');
+  assert.equal(await kept(), 0);
+  await page.reload();
+  assert.deepEqual(await values(page), blank);
+  await page.goto(file.url); // as the teacher opens what was handed in
+  assert.deepEqual([await values(page), await kept()], [typed, 0]);
+
+  // What is changed and not saved is kept, for that one page only.
+  const sheet = pathToFileURL(join(folder, 'sheet.html')).href;
   await page.getByLabel('Name', { exact: true }).fill('Someone else');
-  await page.goto(pathToFileURL(join(folder, 'sheet.html')).href);
-  assert.deepEqual(await values(page), typed);
+  await page.goto(sheet);
+  assert.deepEqual(await values(page), blank);
+  await page.getByLabel('Name', { exact: true }).fill('Bo');
   await page.goto(save('other.html', toPage(read(BODY.replace('divide', 'die')), 'Cells.docx')));
-  assert.deepEqual(await values(page), typed.map(() => ''));
+  assert.deepEqual(await values(page), blank);
+  await page.goto(file.url);
+  assert.deepEqual(await values(page), typed.with(0, 'Someone else'));
 
   page.once('dialog', (d) => d.accept());
-  await page.goto(pathToFileURL(join(folder, 'sheet.html')).href);
+  await page.goto(sheet);
+  assert.deepEqual(await values(page), blank.with(0, 'Bo'));
   await page.getByRole('button', { name: 'Clear my answers' }).click();
   await page.getByText('All answers are cleared.').waitFor();
   await page.reload();
@@ -169,9 +184,19 @@ test('a long answer shows in full on the screen and on paper, also in a table wi
     await page.setViewportSize({ width, height: 900 });
     assert.deepEqual(await cut(), [], `paper ${width}`);
   }
-  assert.deepEqual(await page.locator('ins').allTextContents(), [long]);
+  const written = (await values(page)).filter(Boolean);
+  assert.ok(written.includes(long));
+  assert.deepEqual(await page.locator('ins').allTextContents(), written);
+  assert.equal(await page.locator(':is(input, textarea):has(+ ins)').filter({ visible: true }).count(), 0);
   await page.evaluate(() => dispatchEvent(new Event('afterprint')));
   assert.equal(await page.locator('ins').count(), 0);
+
+  // Real printing asks for the words while the page still has the shape of the screen.
+  await page.emulateMedia({ media: null });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => addEventListener('beforeprint', () => { document.title = JSON.stringify([...document.querySelectorAll('ins')].map((words) => words.textContent)); }));
+  await page.pdf();
+  assert.deepEqual(JSON.parse(await page.title()), written);
   await page.close();
 });
 
@@ -229,6 +254,8 @@ test('axe finds nothing in light, dark, forced colours and at 400% zoom, and not
         await page.evaluate(() => new Promise((done) => setTimeout(done, 50))); // the page hears of its new size a moment later
         assert.deepEqual(await page.evaluate(async () => (await (window as any).axe.run()).violations.map((v: any) => `${v.id}: ${v.nodes[0].html}`)), [], `${name} ${JSON.stringify(look)} ${width}`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits ${width}`);
+        // A black drawing on a see-through background needs its white paper in every theme.
+        assert.deepEqual(await page.$$eval('img', (all) => all.filter((picture) => getComputedStyle(picture).backgroundColor !== 'rgb(255, 255, 255)').length), 0);
       }
     }
   }

@@ -4,7 +4,7 @@ import { compress } from "hono/compress";
 import { secureHeaders } from "hono/secure-headers";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SCRIPT_HASH } from "../core/student.ts";
+import { POLICY } from "./policy.ts";
 
 /** Serves the built page and nothing else. No worksheet ever reaches this server. */
 export function createApp(dist: string, publicUrl = "") {
@@ -19,25 +19,17 @@ export function createApp(dist: string, publicUrl = "") {
   app.use(compress());
   app.use(
     secureHeaders({
-      contentSecurityPolicy: {
-        defaultSrc: ["'none'"],
-        // "See it as the student" opens the finished page from memory, and a page opened that way keeps this policy as
-        // well as its own. So its one script has to be allowed here too.
-        scriptSrc: ["'self'", `'sha256-${SCRIPT_HASH}'`],
-        styleSrc: ["'self'", "'unsafe-inline'"], // docx-preview and MathLive write their own style elements
-        imgSrc: ["'self'", "data:", "blob:"], // pictures from inside the worksheet
-        fontSrc: ["'self'", "blob:"], // fonts from inside the worksheet
-        connectSrc: ["'self'"], // the sample worksheet
-        baseUri: ["'none'"],
-        formAction: ["'none'"],
-        frameAncestors: ["'none'"],
-      },
       permissionsPolicy: { camera: [], microphone: [], geolocation: [], displayCapture: [], payment: [], usb: [], serial: [], hid: [], bluetooth: [] },
       strictTransportSecurity: "max-age=31536000",
       xFrameOptions: "DENY",
       crossOriginResourcePolicy: false, // other sites show /social.png
     }),
   );
+
+  app.use(async (c, next) => {
+    await next();
+    c.header("Content-Security-Policy", `${POLICY}; frame-ancestors 'none'`);
+  });
 
   app.get("/health", (c) => c.json({ ok: true }));
   for (const path of ["/", "/worksheet"]) app.get(path, page(200));

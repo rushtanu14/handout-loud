@@ -1,8 +1,8 @@
 // .docx bytes -> a list of blocks. No network, no server. Pass xmldom's DOMParser in Node; browsers use their own.
-import { strFromU8, unzipSync, type Unzipped } from 'fflate';
+import { strFromU8, unzipSync, type Unzipped, zipSync } from 'fflate';
 import { attr, flat, HIDDEN, kid, kids, ommlToMathml, on, tag } from './omml.ts';
 import { asks, markQuestions } from './questions.ts';
-import { cutBlanks, flatText, NotReadable, textBlocks, type TextPart } from './text.ts';
+import { cutBlanks, flatText, LONE_LABEL, NotReadable, textBlocks, type TextPart } from './text.ts';
 import type { Block, Hue, ListInfo, Part, Picture, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 export { NotReadable };
@@ -32,6 +32,26 @@ function hueOf(hex = ''): Hue | undefined {
   if (turn < 15 || turn >= 345) return 'red';
   if (turn < 48) return most < 0.7 ? 'brown' : 'orange';
   return turn < 70 ? 'yellow' : turn < 170 ? 'green' : turn < 260 ? 'blue' : turn < 295 ? 'purple' : 'pink';
+}
+// What the old symbol fonts draw at each place. Word keeps the number of the place, often with F0 in front, and not the sign.
+const signs = (letters: string, others: string) => new Map([...Array.from(letters, (sign, i): [number, string] => [i < 26 ? 65 + i : 71 + i, sign]), ...others.split(' ').map((pair): [number, string] => [parseInt(pair, 16), pair.slice(2)])]);
+const SYMBOL_FONTS = new Map([
+  ['Symbol', signs('ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖαβχδεφγηιϕκλμνοπθρστυϖωξψζ', '2d− 5c∴ 5e⊥ a2′ a3≤ a5∞ ab↔ ac← ad↑ ae→ af↓ b0° b1± b2″ b3≥ b4× b5∝ b6∂ b7• b8÷ b9≠ ba≡ bb≈ c6∅ c7∩ c8∪ cc⊂ cd⊆ ce∈ cf∉ d0∠ d5∏ d6√ d7⋅ db⇔ de⇒ e5∑ f2∫')],
+  ['Wingdings', signs('', '6f□ 70□ 71□ 72□ a8□ 6c● 6e■ a7▪ df← e0→ e1↑ e2↓ fb✗ fc✓ fd☒ fe☑')],
+]);
+const SAME = /[\s\d.,:;+=()[\]/%<>!?{|}_&#]/;
+/** The words as they look in Word, and the signs in them that a web page cannot show. */
+function readSigns(text: string, font = ''): [text: string, unknown: string[]] {
+  const unknown: string[] = [];
+  const read = Array.from(text, (sign) => {
+    const code = sign.charCodeAt(0);
+    if (!(code >= 0xf000 && code <= 0xf0ff) && !(code < 0x100 && SYMBOL_FONTS.has(font))) return sign;
+    const plain = String.fromCharCode(code & 0xff);
+    const drawn = SYMBOL_FONTS.get(font)?.get(code & 0xff) ?? (SAME.test(plain) && (font === 'Symbol' || plain === ' ') ? plain : undefined);
+    if (!drawn) unknown.push(`symbol ${code.toString(16).toUpperCase()} in font ${font || 'unknown'}`);
+    return drawn ?? '';
+  });
+  return [read.join(''), unknown];
 }
 const FULL_LINE = '_'.repeat(70);
 const val = (n: Maybe<Element>) => attr(n, 'val');
@@ -65,7 +85,7 @@ function unzip(bytes: Uint8Array): Unzipped {
   try {
     return Object.assign(Object.create(null), unzipSync(bytes, {
       filter: (f) => {
-        if ((room -= f.originalSize) < 0) throw new NotReadable(TOO_LARGE);
+        if ((room -= f.originalSize) < 0 || (/\.(?:xml|rels)$/i.test(f.name) && f.originalSize > MAX_TEXT)) throw new NotReadable(TOO_LARGE);
         return true;
       },
     }));
@@ -74,6 +94,8 @@ function unzip(bytes: Uint8Array): Unzipped {
     throw new NotReadable(DAMAGED);
   }
 }
+/** The same file, packed again from the parts that were measured, for a reader that does not measure them. A part can lie about its size. */
+export const repack = (bytes: Uint8Array) => zipSync(unzip(bytes), { level: 0 });
 const TOO_LARGE = 'This file is too large once it is unpacked. Take out some pictures in Word, save it and try again.';
 const DAMAGED = 'This file is damaged. Open it in Word, save a new copy and try that one.';
 
@@ -167,23 +189,30 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   const seen = new Set<Node>();
   const hidden: string[] = [];
   const white: string[] = [];
+  const unknown: string[] = [];
   /** Shares of the picture hidden at each edge. Word writes them in two ways: 25000 (of 100000), and 16384f (of 65536) or 0.25. */
-  function cropOf(n: Maybe<Element>, old: Maybe<Element>): Picture['crop'] {
-    const cut = all(n, 'srcRect')[0];
+  function cropOf(fill: Maybe<Element>, old: Maybe<Element>): Picture['crop'] {
     const share = (v = '0') => (v.endsWith('f') ? parseFloat(v) / 65536 : parseFloat(v)) || 0;
-    const crop = cut ? ['l', 't', 'r', 'b'].map((edge) => share(attr(cut, edge)) / 100000) : ['cropleft', 'croptop', 'cropright', 'cropbottom'].map((edge) => share(attr(old, edge)));
-    return crop.some((edge) => edge > 0.002) ? (crop.map((edge) => Math.max(edge, 0)) as Picture['crop']) : undefined;
+    const edges = (name: string) => ['l', 't', 'r', 'b'].map((edge) => share(attr(all(fill, name)[0], edge)) / 100000);
+    const cut = old ? ['cropleft', 'croptop', 'cropright', 'cropbottom'].map((edge) => share(attr(old, edge))) : edges('srcRect');
+    // A picture that fills a shape can also reach past the edges of the shape.
+    const reach = edges('fillRect');
+    const crop = cut.map((edge, i) => {
+      const [start, end] = [i % 2, (i % 2) + 2];
+      return Math.max(edge, 0) + (Math.max(-reach[i], 0) / (1 - reach[start] - reach[end])) * (1 - cut[start] - cut[end]);
+    });
+    return crop.some((edge) => edge > 0.002) ? (crop as Picture['crop']) : undefined;
   }
   function pictures(n: Element): Part[] {
     const own = (name: string) => within(n, name);
     const [outer] = own('docPr');
     const [size] = own('extent');
-    const sources = [...own('blip').map((b) => ({ id: attr(b, 'embed'), holder: inside(b, (up) => up.localName === 'pic'), old: undefined })), ...own('imagedata').map((d) => ({ id: attr(d, 'id'), holder: undefined, old: d }))];
-    const one = (id: Maybe<string>, holder: Maybe<Element>, old: Maybe<Element>): Part => {
+    const sources = [...own('blip').map((b) => ({ id: attr(b, 'embed'), holder: inside(b, (up) => up.localName === 'pic'), fill: inside(b, (up) => up.localName === 'blipFill'), old: undefined })), ...own('imagedata').map((d) => ({ id: attr(d, 'id'), holder: undefined, fill: undefined, old: d }))];
+    const one = ({ id, holder, fill, old }: { id?: Maybe<string>; holder?: Maybe<Element>; fill?: Maybe<Element>; old?: Element }): Part => {
       const file = rels.get(id ?? undefined);
       const mime = IMAGE.get(file?.target.split('.').pop()?.toLowerCase() ?? '');
       const grouped = sources.length > 1 ? all(holder, 'cNvPr')[0] : undefined; // each picture in a group has its own description
-      const crop = cropOf(holder, old);
+      const crop = cropOf(fill, old);
       return {
         type: 'image',
         alt: (attr(grouped, 'descr') ?? attr(outer, 'descr') ?? attr(own('shape')[0], 'alt') ?? '').trim(),
@@ -195,7 +224,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
         decorative: on(own('decorative')[0]),
       };
     };
-    return sources.length ? sources.map((s) => one(s.id, s.holder, s.old)) : [one(undefined, undefined, undefined)];
+    return sources.length ? sources.map(one) : [one({})];
   }
 
   /** Something behind the words, so white ones can be read: a colour on the words, the paragraph, the cell or the table, or a drawn box. */
@@ -219,7 +248,15 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       if (list) for (const t of all(r, 't').filter(shown)) seen.add(t), list.push(t.textContent ?? '');
       return !!list;
     };
+    const readable = (text: string, font?: string) => {
+      const [read, signs] = readSigns(text, font);
+      unknown.push(...signs);
+      return read;
+    };
     const stops = kids(kid(pPr, 'tabs') ?? inherit(styleId, (s) => kid(kid(s, 'pPr'), 'tabs'))).filter((t) => val(t) !== 'clear').map((t) => !['none', undefined].includes(attr(t, 'leader')));
+    // Long words run past the first stops, so the last tab reaches the dotted one after them.
+    const used = all(p, 'tab').filter((t) => tag(t.parentNode as Element) === 'r').length;
+    if (used && stops.includes(true) && !stops.slice(0, used).includes(true)) stops.splice(used - 1, Infinity, true);
 
     let run: TextPart[] = [];
     let spots: { start: number; end: number; tab?: number }[] = [];
@@ -278,12 +315,22 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       };
       for (const n of flat(c)) {
         const t = tag(n);
-        if (t === 't') seen.add(n), add(n.textContent ?? '', how, placeholder && {});
+        if (t === 't') seen.add(n), add(readable(n.textContent ?? '', attr(look('rFonts'), 'ascii')), how, placeholder && {});
+        else if (t === 'sym') seen.add(n), add(readable(String.fromCharCode(parseInt(attr(n, 'char') ?? '', 16)), attr(n, 'font')), how);
         else if (t === 'tab' || t === 'ptab') add('\t', how, (t === 'tab' ? stops[Math.min(tabs, stops.length - 1)] : attr(n, 'leader') !== 'none') ? { tab: tabs } : undefined), tabs++;
         else if (t === 'br' || t === 'cr') add('\n', how);
         else if (t === 'noBreakHyphen') add('-', how);
+        else if (t === 'fldChar' && all(n, 'checkBox').length) add('☐', how);
         else if (t === 'fldChar' && all(n, 'textInput').length) add('\u2002\u2002\u2002', how, {}); // a box from Word's old form tools
         else if (['drawing', 'pict', 'object'].includes(t)) {
+          const [about] = all(n, 'docPr');
+          if (/^(?:1|true)$/.test(attr(about, 'hidden') ?? '') || /visibility:\s*hidden/.test(attr(all(n, 'shape')[0], 'style') ?? '')) {
+            // Switched off with the eye in Word's Selection Pane.
+            const words = all(n, 't').filter(shown);
+            for (const w of words) seen.add(w);
+            hidden.push(joined(words) || `picture: ${attr(about, 'descr') || attr(about, 'name') || 'no name'}`);
+            continue;
+          }
           const text = all(n, 'txbxContent').filter(shown).flatMap(blocksOf);
           boxes.push(...text.map((b) => ({ ...b, box: true as const })));
           if (!text.length || within(n, 'blip').length) flush(), out.push(...pictures(n));
@@ -372,6 +419,9 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
         else (out.at(-1) as TextBlock).parts = [{ type: 'blank', raw: `${above}\n${here}`, n: 0 }]; // lines under each other are one place to write
       }
     }
+    // "1." "2." "3." under each other are lines to write on.
+    const lone = out.map((b) => b.kind === 'paragraph' && LONE_LABEL.test(flatText(b.parts).trim()));
+    for (const [i, b] of out.entries()) if (lone[i] && (lone[i - 1] || lone[i + 1])) (b as TextBlock).parts.push({ type: 'blank', raw: FULL_LINE, n: 0 });
     return out.filter((b, i) => {
       const above = out[i - 1];
       const words = above && above.kind !== 'table' ? flatText(above.parts).trim() : '';
@@ -384,10 +434,13 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   const blocks = blocksOf(body);
 
   // ---- prove nothing was lost: every piece of text in the file was used above, or is listed here
+  const hiddenRow = (up: Element) => tag(up) === 'tr' && on(kid(kid(up, 'trPr'), 'hidden'));
+  for (const n of all(root, 't')) if (!seen.has(n) && inside(n, hiddenRow)) seen.add(n), hidden.push(n.textContent ?? '');
   const lost = [...all(root, 't'), ...all(root, 'sym'), ...all(root, 'instrText').filter((n) => /^\s*EQ\b/i.test(n.textContent ?? ''))]
     .filter((n) => !seen.has(n) && shown(n))
     .map((n) => (n.localName === 'sym' ? `symbol ${attr(n, 'char')} in font ${attr(n, 'font')}` : (n.textContent ?? '')))
     .filter((s) => s.trim());
+  lost.push(...new Set(unknown));
   for (const list of [...all(root, 'dropDownList'), ...all(root, 'comboBox'), ...all(root, 'ddList')].filter(shown)) lost.push(`drop-down choices: ${kids(list).filter((i) => /^list(?:Item|Entry)$/.test(i.localName)).map((i) => attr(i, 'displayText') ?? attr(i, 'value') ?? val(i)).join(', ')}`);
   for (const r of rels.values()) {
     if (r.type === 'chart' || r.type === 'diagramData') lost.push(`${r.type === 'chart' ? 'chart' : 'SmartArt'}: ${joined([...all(xml(r.target), 't'), ...all(xml(r.target), 'v')])}`);

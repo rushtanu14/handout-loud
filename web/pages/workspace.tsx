@@ -79,7 +79,7 @@ const LineLink = ({ i, onClick }: { i: number; onClick?: () => void }) => (
 
 /** Whether the student may have to answer this line, so its box can be changed. The rules that add the boxes miss some. */
 const mayAsk = (block: Block): block is TextBlock =>
-  block.kind !== "table" && !block.parts.some(({ type }) => type === "blank") && (block.answer !== undefined || block.kind === "paragraph" || block.kind === "list item" || (block.kind === "heading" && (!!block.list || flatText(block.parts).includes("?"))));
+  block.kind !== "table" && !block.parts.some(({ type }) => type === "blank") && (block.answer !== undefined || block.kind === "paragraph" || block.kind === "list item" || block.kind === "equation" || (block.kind === "heading" && (!!block.list || flatText(block.parts).includes("?"))));
 
 /** How tall this can be and still show whole, between whatever covers the top and the bottom of the window. */
 function room(part: Element) {
@@ -504,13 +504,14 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
                   </Fragment>
                 ))}
                 . If the student should answer there, change "No box" on that line.
+                {noSpace.some((i) => sheet.blocks[i].kind === "table") && " In a table, add an empty cell for the answer in Word, save, and open the file again."}
               </p>
             )}
             <div className="mt-5 flex flex-wrap gap-3">
               <Button variant={count ? "secondary" : "primary"} onClick={save}>
                 Get the student page
               </Button>
-              <Button onClick={() => window.open(URL.createObjectURL(page()))}>See it as the student</Button>
+              <Button onClick={() => window.open(URL.createObjectURL(page()), "_blank", "noopener")}>See it as the student</Button>
             </div>
             {saved && <p className="mt-4 max-w-[60ch] text-lg font-semibold">Saved as {saved}. Look in your downloads, then send that file to the student.</p>}
             <h3 className="mt-10 text-xl font-bold">Still silent or unclear</h3>
@@ -531,9 +532,9 @@ function Sheet({ name, bytes, worksheet, steps, drafts, note }: Open) {
             ) : (
               <p className="mt-2 max-w-[60ch] text-lg">Nothing that Handout Loud can find.</p>
             )}
-            <p className="mt-2 max-w-[60ch] text-lg">Handout Loud flags some directions that rely on colour or position, not all of them. Listen to the page once yourself before you hand it out.</p>
+            <p className="mt-2 max-w-[60ch] text-lg">Handout Loud flags some directions that only work by eye, not all of them. Listen to the page once yourself before you hand it out.</p>
             <h3 className="mt-10 text-xl font-bold">When you are done</h3>
-            <p className="mt-2 max-w-[60ch] text-lg">{unkept ? "This worksheet is only open here. Closing the page forgets it." : "This worksheet and your fixes stay in this browser until you forget them or open another file."}</p>
+            <p className="mt-2 max-w-[60ch] text-lg">{unkept ? "This browser is not keeping what you do on this page, so closing it loses your fixes." : "This worksheet and your fixes stay in this browser until you forget them or open another file."}</p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <PageLink to="/" className={cn(buttonVariants())}>
                 Open another worksheet

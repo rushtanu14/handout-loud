@@ -14,14 +14,14 @@ const HINT = /\?\s+(?:use|refer|look|think|remember|hint)\b[^?]*$/i; // "What do
 const LONG = /\b(?:explain|describe|why|discuss|justify|compare|contrast|paragraph|sentences|reasons|in your own words)\b|\bshow (?:all )?(?:your|all) (?:work|working|steps|reasoning)\b/i;
 // Steps to carry out, not questions to answer in writing.
 const DO = /^(?:copy|read|put|place|add|turn|open|close|cut|light|measure|fill|pour|wait|use|look|listen|watch|take|make|place|remove|stir|heat|repeat|record|complete|colou?r|glue|stick|fold|connect|check|bring|remember|do not|don't|never|always|wear|wash|collect|set up|study|refer|work with|go|start|press|click)\b/i;
-const HOUSEKEEPING = /^(?:name\b\W*(?:date|class|period|$)|(?:write|put|print) (?:your|in|on|neatly)\b|show (?:all )?(?:your|all) (?:work|working|steps)\W*$|find a (?:partner|quiet)|list of\b|(?:learning|lesson) (?:goal|objective|target|intention)|objectives?\b|success criteria|(?:i|we) (?:can|will)\b)/i;
+const HOUSEKEEPING = /^(?:name\b\W*(?:date|class|period|$)|(?:write|put|print) (?:your (?:full )?(?:name|initials|class|date|answers?|work|working)|in|on|neatly)\b|show (?:all )?(?:your|all) (?:work|working|steps)\W*$|find a (?:partner|quiet)|list of\b|(?:learning|lesson) (?:goal|objective|target|intention)|objectives?\b|success criteria|(?:i|we) (?:can|will)\b)/i;
 // A line for the teacher or the student to fill in, which answers none of the questions above it.
 const FORM_LINE = /^(?:(?:total|final|your)\s+)?(?:score|total|marks?|grade|points?|signed|signature|parents?|teacher|name|date|class)\b/i;
 /** Starts something new: "Complete the table." */
 const COMPLETE = /^(?:complete|fill)\b/i;
 // A line with parts to work out, though it asks nothing itself: "Complete these sums."
 const TASKS = /^(?:complete|work|add|subtract|multiply|divide|fill|finish|copy|measure)\b/i;
-const CHOICE_WORD = /^(?:true|false|yes|no|agree|disagree|always|sometimes|never|both|neither|not sure|(?:all|none) of (?:the|these).*)\W*$/i;
+const CHOICE_WORD = /^(?:true|false|yes|no|agree|disagree|always|sometimes|never|both|neither|not sure)\W*$|^(?:all|none) of (?:the|these)\b/i;
 const TRUE_FALSE = /\btrue\b\W+(?:or\W+)?false\b|\bT\s*(?:\/|or)\s*F\b/i;
 const CHOOSE = /\b(?:which|choose|circle|select|pick|tick)\b/i;
 const TYPED_LABEL = /^\s*(?:(?:question|exercise|problem|ex|q)\.?\s*)?\(?(\d{1,3}|[a-z]|[ivx]{1,4})[.):]\s*(?=\s|$|\uFFFC)/i;
@@ -29,9 +29,11 @@ const ALL_IN_ONE_LINE = /^\s*\(?a[.)].*?\sb[.)]\s/i;
 
 const words = (b: TextBlock) => flatText(b.parts).trim();
 const bare = (b: TextBlock) => words(b).replace(TYPED_LABEL, '').trim();
-const label = (b: TextBlock) => (b.list ? (b.list.format === 'bullet' ? '' : b.list.text.replace(/[^\p{L}\d]+$/u, '')) : b.kind === 'paragraph' ? (TYPED_LABEL.exec(words(b))?.[1] ?? '') : '');
+const label = (b: TextBlock) => (b.list ? (b.list.format === 'bullet' ? '' : b.list.text.replace(/(?<![^\p{L}\d])[^\p{L}\d]+$/u, '')) : b.kind === 'paragraph' ? (TYPED_LABEL.exec(words(b))?.[1] ?? '') : '');
 const lettered = (b: TextBlock) => (b.list ? /Letter$/.test(b.list.format) : /^[a-z]$/i.test(label(b)));
 const numbered = (b: Block | undefined) => !!b && b.kind !== 'table' && b.kind !== 'heading' && !!label(b);
+/** "5 + 7 =" */
+const isSum = (b: Block | undefined) => !!b && b.kind !== 'table' && b.kind !== 'heading' && /=\s*$/.test(words(b));
 const endsAsking = (text: string) => /\?["”’)\]]*$/.test(text);
 export const asks = (text: string) => /\?(?:["”’)\]]|\s|$)/.test(text) || STARTS.test(text) || LATER.test(text);
 export const hasBlank = (b: Block): boolean =>
@@ -39,6 +41,14 @@ export const hasBlank = (b: Block): boolean =>
     ? b.rows.some((row, r) => row.some((cell, c) => isEmptyCell(b, r, c) || cell.some(hasBlank)))
     : b.parts.some((p) => p.type === 'blank' || (p.type === 'math' && p.mathml.includes(MATH_BLANK)));
 const sectionTitle = (b: Block) => b.kind === 'heading' || (b.kind === 'paragraph' && b.parts.every((p) => p.type === 'text' && (p.bold || !p.text.trim())) && !label(b));
+
+const EACH = /\b(?:each|every|following|these|below)\b/i;
+/** An equation on a line of its own, under "Solve each equation." It is a question itself. */
+function isTask(blocks: Block[], i: number): boolean {
+  if (blocks[i]?.kind !== 'equation') return false;
+  const above = blocks.slice(0, i).findLast((b) => b.kind !== 'equation');
+  return !!above && above.kind !== 'table' && EACH.test(words(above)) && ORDER.test(words(above));
+}
 
 /** How a blank inside an equation is written in MathML. */
 export const MATH_BLANK = '<mtext>blank</mtext>';
@@ -48,15 +58,20 @@ export function numberBlanks(mathml: string): string {
   return pieces.length < 3 ? mathml : pieces.reduce((out, piece, k) => `${out}<mtext>blank ${k}</mtext>${piece}`);
 }
 
+/** A table with one cell only draws a line around something. */
+export const isFrame = ({ rows }: TableBlock) => rows.length === 1 && rows[0].length === 1;
+
+/** The column a cell starts in, counted from 0, also after joined cells. */
+export const columnOf = ({ spans }: TableBlock, row: number, cell: number) => spans?.[row].slice(0, cell).reduce((sum, [wide]) => sum + wide, 0) ?? cell;
+
 /** The cell that names the column a cell is in, also when cells are joined. Nothing for the names themselves and the rows above them. */
 export function namedBy(table: TableBlock, row: number, cell: number, names = table.names ?? 0): number | undefined {
   const { rows, spans } = table;
   if (row <= names) return;
   if (!spans) return cell < rows[names].length ? cell : undefined;
-  const start = (r: number, c: number) => spans[r].slice(0, c).reduce((sum, [wide]) => sum + wide, 0);
-  const column = start(row, cell);
-  const at = rows[names].findLastIndex((_, c) => start(names, c) <= column);
-  return at < 0 || column >= start(names, at + 1) ? undefined : at;
+  const column = columnOf(table, row, cell);
+  const at = rows[names].findLastIndex((_, c) => columnOf(table, names, c) <= column);
+  return at < 0 || column >= columnOf(table, names, at + 1) ? undefined : at;
 }
 
 /** A cell a student is meant to fill in: nothing in it, not the leftover of a joined cell, not the corner above the row names. */
@@ -86,7 +101,7 @@ const isOption = (blocks: Block[], i: number): boolean => {
 /** The block a box belongs to: the box sits after the last option or the equation, but answers the question above it. */
 export function questionFor(blocks: Block[], i: number): TextBlock {
   let at = i;
-  while (at > 0 && (blocks[at].kind === 'equation' || blocks[at].kind === 'picture' || isOption(blocks, at)) && blocks[at - 1].kind !== 'table') at--;
+  while (at > 0 && !isTask(blocks, at) && (blocks[at].kind === 'equation' || blocks[at].kind === 'picture' || isOption(blocks, at)) && blocks[at - 1].kind !== 'table') at--;
   return blocks[at] as TextBlock;
 }
 
@@ -95,16 +110,17 @@ const isOrder = (blocks: Block[], i: number, b: TextBlock) => b.kind === 'paragr
 
 function wantsAnswer(blocks: Block[], i: number, lead: string): boolean {
   const b = blocks[i];
-  if (b.kind === 'table' || b.kind === 'heading' || b.kind === 'equation' || b.kind === 'picture' || hasBlank(b)) return false;
+  if (b.kind === 'table' || b.kind === 'heading' || b.kind === 'picture' || hasBlank(b)) return false;
+  if (b.kind === 'equation') return isTask(blocks, i) && !hasBlank(blocks[i + 1] ?? b);
   const text = bare(b);
   if (!text || HOUSEKEEPING.test(text)) return false;
   return (numbered(b) ? itemAsks(blocks, i, b, text, lead) : lineAsks(blocks, i, b, text)) && !hasSpaceBelow(blocks, i);
 }
 
 function lineAsks(blocks: Block[], i: number, b: TextBlock, text: string): boolean {
-  if (isQuestionItem(blocks, i + 1)) return false; // directions above a list of questions
+  if (isQuestionItem(blocks, i + 1) || isTask(blocks, i + 1)) return false; // directions above a list of questions
   if (isOption(blocks, i + 1)) return endsAsking(text) || CHOOSE.test(text);
-  if (endsAsking(text) || HINT.test(text) || (TICKS.test(text) && !/^\W*(?:I|we)\b/i.test(text))) return true; // "I can add. □ yes □ not yet" is for the student alone
+  if (endsAsking(text) || isSum(b) || HINT.test(text) || (TICKS.test(text) && !/^[□▢⬜⬚☐[\]\s]+(?:I|we)\b/i.test(text))) return true; // "□ I used capital letters □ I used full stops" is for the student alone
   if (sectionTitle(b) || !/[.:]["”)]*$/.test(text) || /\b(?:each|following|questions|below)\b/i.test(text)) return false;
   return THEN_WRITE.test(text) || (ORDER.test(text) && !DO.test(text) && !/\banswers?\b/i.test(text));
 }
@@ -119,6 +135,7 @@ function itemAsks(blocks: Block[], i: number, b: TextBlock, text: string, lead: 
 
 /** Its parts a) b) c) get the boxes. */
 function hasParts(blocks: Block[], i: number, b: TextBlock): boolean {
+  if (isTask(blocks, i + 1)) return true;
   let k = i + 1;
   while (k < blocks.length && !numbered(blocks[k]) && !sectionTitle(blocks[k])) k++;
   if (!numbered(blocks[k])) return false;
@@ -144,7 +161,7 @@ function hasSpaceBelow(blocks: Block[], i: number): boolean {
 function openRows(table: TableBlock): Block[][][] {
   const asking = ([first]: Block[]) => !!first && first.kind !== 'table' && (numbered(first) || (asks(words(first)) && !/^answers?\b/i.test(words(first))));
   return table.rows.filter((row, r) => {
-    const names = r <= (table.names ?? 0) && table.rows.length > 1 && !row.some(([first]) => numbered(first));
+    const names = r <= (table.names ?? 0) && table.rows.length > 1 && !row.some(([first]) => numbered(first) || isSum(first));
     return !names && !row.some((cell, c) => isEmptyCell(table, r, c) || (cell.some(hasBlank) && !asking(cell)));
   });
 }
@@ -161,7 +178,7 @@ export function markQuestions(blocks: Block[]): void {
       const text = bare(b);
       let end = i;
       while (isOption(blocks, end + 1)) end++;
-      if (end === i) {
+      if (end === i && b.kind !== 'equation') {
         const joins = (kind?: Block['kind']) => kind === 'equation' || (kind === 'picture' && /\b(?:below|this|these|following)\b/i.test(text));
         while (joins(blocks[end + 1]?.kind)) end++;
       }
@@ -176,7 +193,7 @@ export function withoutSpace(blocks: Block[]): number[] {
   const answered = new Set(blocks.flatMap((b, i) => (b.kind !== 'table' && b.answer ? [questionFor(blocks, i)] : [])));
   return blocks.flatMap((b, i) => {
     if (b.kind === 'table') return openRows(b).flat().some((cell) => withoutSpace(cell).length) ? [i] : [];
-    const asked = isQuestionItem(blocks, i) || isOrder(blocks, i, b) || (b.kind === 'heading' && !!b.list && endsAsking(words(b)));
+    const asked = isQuestionItem(blocks, i) || isOrder(blocks, i, b) || (b.kind === 'heading' && (!!b.list || TYPED_LABEL.test(words(b))) && endsAsking(words(b)));
     if (!asked || b.answer !== undefined || answered.has(b)) return [];
     return hasBlank(b) || hasParts(blocks, i, b) || hasSpaceBelow(blocks, i) ? [] : [i];
   });

@@ -143,7 +143,10 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
   test("from the sample to a finished student page, with the keyboard alone", () =>
     visit({}, async (page) => {
       const { keyboard } = page;
-      await page.goto(base);
+      const answer = await page.goto(base);
+      // The page carries the same rules as the server's header, for a host that sends none.
+      const own = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
+      assert.equal(`${own}; frame-ancestors 'none'`, answer!.headers()["content-security-policy"]);
 
       await tabTo(button(page, "Play this line"));
       await keyboard.press("Enter");
@@ -189,7 +192,17 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
       await keyboard.press("Enter");
       await next();
       await hasFocus(page.locator("math-field"));
-      await keyboard.type("v=d/t");
+      await keyboard.type("v=d/");
+      await keyboard.press("Enter");
+      const empty = page.getByRole("alert").filter({ hasText: "This equation has an empty box" });
+      await empty.waitFor();
+      await page.waitForTimeout(300);
+      assert.ok(await empty.isVisible()); // Enter does not count as typing, which would take the reason away
+      const formula = page.getByRole("textbox", { name: /^The equation/ });
+      assert.equal(await formula.evaluate((box) => `${box.ariaInvalid} ${box.ariaDescribedByElements!.at(-1)!.textContent}`), "true This equation has an empty box. Fill it in or delete it.");
+      await keyboard.type("t");
+      await empty.waitFor({ state: "detached" });
+      assert.equal(await formula.getAttribute("aria-label"), "The equation: v equals d over t"); // what is there now, not what it started with
       await keyboard.press("Enter");
       await next();
       await hasFocus(button(page, "Use these column names"));
@@ -223,13 +236,18 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
       await tabTo(button(page, "See it as the student"));
       const student = await openStudentPage(page, () => keyboard.press("Enter"));
       await tabTo(student.locator("main input, main textarea").first());
+      assert.equal(await student.evaluate(() => opener), null);
+      const stored = () => page.evaluate(() => JSON.stringify(localStorage));
       await student.keyboard.type("two");
+      assert.match(await stored(), /two/);
       await tabTo(button(student, "Save my answers"));
       assert.match((await saved(student)).html, /two/);
+      assert.doesNotMatch(await stored(), /two/); // the file has it now
+      await tabTo(student.locator("main input, main textarea").first(), "Shift+Tab");
+      await student.keyboard.type("three");
       await student.close();
 
-      const stored = () => page.evaluate(() => JSON.stringify(localStorage));
-      assert.match(await stored(), /two/);
+      assert.match(await stored(), /three/);
       await tabTo(button(page, "Forget this worksheet"));
       await keyboard.press("Enter");
       await hasFocus(button(page, "Yes, forget it"));
@@ -238,7 +256,7 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
       await page.goto(`${base}/worksheet`);
       await page.getByRole("heading", { name: "No worksheet is open" }).waitFor();
       assert.equal(await page.getByText("Go back to").count(), 0);
-      assert.doesNotMatch(await stored(), /two/);
+      assert.doesNotMatch(await stored(), /three/);
     }));
 
   for (const colorScheme of ["light", "dark"] as const) {
@@ -383,6 +401,26 @@ describe("in Chrome", { skip, concurrency: true, timeout: 55_000 }, () => {
       await openFile(page, "Two.docx", Buffer.from(makeDocx(PICTURE + two))); // a picture added above
       await page.getByText("Everything you did is put back.").last().waitFor();
       await button(page, "1 spot to fix").waitFor();
+    }));
+
+  test("a photo on the student page no longer says where it was taken", () =>
+    visit({}, async (page) => {
+      await page.goto(base);
+      const plain = await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 40;
+        canvas.getContext("2d")!.fillRect(0, 0, 20, 40);
+        return canvas.toDataURL("image/jpeg").split(",")[1];
+      });
+      const jpeg = Buffer.from(plain, "base64");
+      const details = Buffer.from("Exif\0\0MM\0*37 degrees north");
+      const photo = Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, details.length + 2]), details, jpeg.subarray(2)]);
+      const body = p(words("Look.") + image(1, "Garden", 2, 2, "A garden").replace("rIdImg1", "rIdPhoto"));
+      await openFile(page, "Garden.docx", Buffer.from(makeDocx(body, [["rIdPhoto", "image", "media/photo.jpg"]], { "word/media/photo.jpg": photo })));
+      const student = await openStudentPage(page);
+      const [src, width] = await student.locator("img").evaluate((picture: HTMLImageElement) => [picture.src, picture.naturalWidth] as const);
+      assert.equal(width, 40);
+      assert.doesNotMatch(Buffer.from(src.split(",")[1], "base64").toString("latin1"), /Exif|37 degrees/);
     }));
 
   test("a file it cannot read gets a plain reason, and a page without voice or storage says so", () =>

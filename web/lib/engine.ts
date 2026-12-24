@@ -6,7 +6,7 @@ import { readDocx } from "../../core/read-docx.ts";
 import type { Path, Worksheet } from "../../core/types.ts";
 import type { Step } from "./desk.ts";
 
-export { cutPictures } from "./pictures.ts";
+export { cleanPictures } from "./pictures.ts";
 export { readDocx };
 
 const rules: Record<string, object> = { base, en };

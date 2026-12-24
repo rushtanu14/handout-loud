@@ -1,8 +1,8 @@
 // Every answer box on the student page, and the name it is heard by. The page writes the boxes and the preview says them, so the two cannot differ.
 import { sayMath } from './listen.ts';
-import { hasBlank, isEmptyCell, MATH_BLANK, namedBy, numberBlanks, questionFor } from './questions.ts';
+import { columnOf, hasBlank, isEmptyCell, isFrame, MATH_BLANK, namedBy, numberBlanks, questionFor } from './questions.ts';
 import { MOST_ROWS } from './student.ts';
-import { clip, flatText } from './text.ts';
+import { clip, flatText, LONE_LABEL } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock } from './types.ts';
 
 export interface Box {
@@ -16,12 +16,17 @@ export interface Box {
 export type Boxes = Map<object, Box[]>;
 
 const IS_NAME = /^(?:(?:your|student|student's|pupil|full|first|print|my)\s+)*name$/i;
-const LONE_LABEL = /^\(?(?:\p{L}|\d{1,3}|[ivx]{1,4})[.):]$/iu;
 
 /** The words as written, for names: the screen reader turns signs into speech itself. Only math needs putting into words. */
 export const written = (parts: Part[]) => parts.map((p) => (p.type === 'text' ? p.text : p.type === 'math' ? ` ${sayMath(p.mathml)} ` : p.type === 'image' ? ` ${p.alt} ` : ' blank ')).join('').replace(/\s+/g, ' ').trim();
 const wordsOf = (blocks: Block[]) => blocks.map((b) => (b.kind === 'table' ? '' : written(b.parts))).join(' ').trim();
 const withNumber = (b: TextBlock) => `${b.list && b.list.format !== 'bullet' ? `${b.list.text} ` : ''}${written(b.parts)}`;
+
+/** What a place to write in with no words of its own is for: the last line above it that says something. */
+function spaceFor(siblings: Block[], block: Block): string {
+  const above = siblings.slice(0, siblings.indexOf(block)).findLast((b) => b.kind !== 'table' && (/\p{L}{2}/u.test(flatText(b.parts)) || b.kind === 'equation')) as TextBlock | undefined;
+  return above ? `, space for ${clip(withNumber(above))}` : '';
+}
 
 export function boxesOf(blocks: Block[]): Boxes {
   const boxes: Boxes = new Map();
@@ -29,7 +34,7 @@ export function boxesOf(blocks: Block[]): Boxes {
   let tables = 0;
   let named = false;
   const add = (key: object, name: string, rows: number, before = '') => {
-    const who = !named && IS_NAME.test(before.trim().replace(/[\s:.,]+$/, ''));
+    const who = !named && IS_NAME.test(before.trim().replace(/(?<![\s:.,])[\s:.,]+$/, ''));
     named ||= who;
     boxes.set(key, [...(boxes.get(key) ?? []), { name, rows, ...(who && { who }) }]);
   };
@@ -43,10 +48,9 @@ export function boxesOf(blocks: Block[]): Boxes {
     const before = lone ? '' : said;
     const after = written(block.parts.slice(k + 1, stop < 0 ? undefined : stop));
     const which = (lone ? said : !said && !start && block.list?.format !== 'bullet' ? (block.list?.text ?? '') : '').replace(/[^\p{L}\p{N}]/gu, '');
-    const above = siblings.slice(0, siblings.indexOf(block)).findLast((b) => b.kind !== 'table' && (/\p{L}{2}/u.test(flatText(b.parts)) || b.kind === 'equation')) as TextBlock | undefined;
     const context = /[\p{L}\p{N}]/u.test(before) ? `, after ${before.split(' ').slice(-6).join(' ').replace(/[:,.]$/, '')}`
       : /[\p{L}\p{N}]/u.test(after) && !LONE_LABEL.test(after) ? `, before ${clip(after, 6)}`
-      : `${which && `, after ${which}`}${!where && above ? `, space for ${clip(withNumber(above))}` : ''}`;
+      : `${which && `, after ${which}`}${where ? '' : spaceFor(siblings, block)}`;
     // A line that is only a blank, or a long one, is for more than a word or two. About 80 underscores fill a line in Word.
     const alone = block.parts.every((q) => q === part || (q.type === 'text' && !q.text.trim()));
     const lines = part.raw.split('\n').reduce((sum, line) => sum + Math.max(1, Math.round(line.length / 80)), 0);
@@ -59,7 +63,7 @@ export function boxesOf(blocks: Block[]): Boxes {
       const by = namedBy(t, r, c);
       const names = by === undefined ? [] : t.rows[t.names ?? 0][by];
       const column = names.some(hasBlank) ? '' : clip(wordsOf(names), 6); // a cell to fill in names nothing
-      const place = [`table ${number}`, `row ${r + 1}`, c && clip(wordsOf(row[0]), 6), column || `column ${c + 1}`].filter(Boolean).join(', ');
+      const place = [`table ${number}`, `row ${r + 1}`, c && clip(wordsOf(row[0]), 6), column || `column ${columnOf(t, r, c) + 1}`].filter(Boolean).join(', ');
       if (isEmptyCell(t, r, c)) add(cell, `Answer for ${place}`, 1, c ? wordsOf(row[c - 1]) : '');
       else visit(cell, place);
     }
@@ -68,7 +72,10 @@ export function boxesOf(blocks: Block[]): Boxes {
   function visit(siblings: Block[], where: string): void {
     for (const [i, b] of siblings.entries()) {
       if (b.kind === 'table') {
-        table(b);
+        const [cell] = b.rows[0];
+        if (!isFrame(b)) table(b);
+        else if (cell.length) visit(cell, where);
+        else add(cell, `Answer${spaceFor(siblings, b)}`, 3);
         continue;
       }
       for (const [k, part] of b.parts.entries()) {

@@ -4,7 +4,7 @@
 import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
 import { CHOOSE } from './omml.ts';
-import { namedBy, numberBlanks } from './questions.ts';
+import { columnOf, isFrame, namedBy, numberBlanks } from './questions.ts';
 import { canShow, clip, flatText, textBlocks, typedMath } from './text.ts';
 import type { Block, Part, Path, Picture, Problem, ProblemCode, TableBlock, Worksheet } from './types.ts';
 
@@ -85,16 +85,17 @@ export function sayCell(table: TableBlock, [r, c]: Cell, { level = DEFAULT, boxe
 /** One line for the size of the table, then one for each row: what is said before each cell, and which cell it is. */
 export function tableLines(table: TableBlock, { level = DEFAULT, boxes }: Hearing = {}): { before: string; cell?: Cell }[][] {
   const { rows, spans, header } = table;
+  if (boxes && isFrame(table)) return [[{ before: '', cell: [0, 0] }]];
   // Recent Word lets NVDA use the top row as headers without a mark. A web page does not.
   const top = (boxes && table.names) || 0;
   // A column is named by its words only. A table or an answer box in there would say itself again in every row.
   const names = rows[top].map((cell) => cell.map((b) => (b.kind === 'table' ? '' : say(b, { level, boxes: boxes && new Map() }))).join(' '));
   const name = (r: number, c: number) => names[(header || !boxes ? namedBy(table, r, c, top) : undefined) ?? -1] || undefined;
   return [
-    [{ before: `table with ${rows.length} rows and ${Math.max(...rows.map((row) => row.length))} columns` }],
+    [{ before: `table with ${rows.length} rows and ${Math.max(...rows.map((row, r) => columnOf(table, r, row.length)))} columns` }],
     ...rows.map((row, r) => [
       { before: `row ${r + 1}` },
-      ...row.flatMap((_, c) => (spans?.[r][c][1] === 0 ? [] : [{ before: `${[name(r, c), `column ${c + 1}`].filter(Boolean).join(', ')}, `, cell: [r, c] as Cell }])),
+      ...row.flatMap((_, c) => (spans?.[r][c][1] === 0 ? [] : [{ before: `${[name(r, c), `column ${columnOf(table, r, c) + 1}`].filter(Boolean).join(', ')}, `, cell: [r, c] as Cell }])),
     ]),
   ];
 }
@@ -130,7 +131,7 @@ type Look = 'line' | 'bold' | 'italic' | 'struck';
 
 /** A description somebody meant. Word also writes file names there, and guesses of its own. */
 const FILE_NAME = /^\S+\.(?:png|jpe?g|gif|bmp|webp|emf|wmf|svg|tiff?)$|^(?:image|picture|img|photo|screenshot|graphic|chart|diagram)[\s_-]*\d*$/i;
-const GUESSED = /\s*(?:description automatically generated(?: with \w+ confidence)?|AI-generated content may be incorrect)\.?/gi;
+const GUESSED = /(?<!\s)\s*(?:description automatically generated(?: with \w+ confidence)?|AI-generated content may be incorrect)\.?/gi;
 export const ownWords = (alt: string) => (FILE_NAME.test(alt) ? '' : alt.replace(GUESSED, '').trim());
 
 function looksLikeEquation({ alt, name, ole, inches: [wide, high] = [0, 0] }: Picture): boolean {

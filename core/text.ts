@@ -7,14 +7,17 @@ export class NotReadable extends Error {}
 export type TextPart = Extract<Part, { type: 'text' }>;
 
 // Three or more underscores, or a lone pair (so __init__ is left alone), or a dotted line.
-// Dashes only after words, because a row of them alone divides the page. "---->" is an arrow.
-const LINE = String.raw`_{3,}|_(?:[ \u00a0]_){2,}(?!_)|(?<![\p{L}\p{N}_])__(?![\p{L}\p{N}_])|…{3,}|[.…]{6,}|(?<=[\p{L}\p{N}:=).,?][ \u00a0]*)[-–—]{4,}(?![-–—]|[ \u00a0]*[>→▶])`;
+// Dashes only after words, because a row of them alone divides the page. "- - - ->" is an arrow.
+const LINE = String.raw`_{3,}|_(?:[ \u00a0]_){2,}(?!_)|(?<![\p{L}\p{N}_])__(?![\p{L}\p{N}_])|…{3,}|[.…]{6,}|(?<=[\p{L}\p{N}:=).,?][ \u00a0]*)[-–—](?:[ \u00a0]?[-–—]){3,}(?![ \u00a0]*[-–—>→▶])`;
 // A square to write in or tick, drawn or typed as [  ].
 const SQUARE = String.raw`[□▢⬜⬚☐]|\[[ \u00a0]+\]|\([ \u00a0]{2,}\)`;
 const BLANK = new RegExp(`${LINE}|${SQUARE}`, 'gu');
 const LINE_ONLY = new RegExp(LINE, 'gu');
 /** Two squares or more, each in front of a word, at the start of a line or a sentence: "□ Yes □ No". That is one choice to make, not a blank for each square. */
 export const TICKS = new RegExp(`(?:^\\s*|[.?!:]\\s+)(?:${SQUARE})\\s*\\p{L}.*(?:${SQUARE})\\s*\\p{L}`, 'u');
+
+/** "1." or "b)" with nothing after it. */
+export const LONE_LABEL = /^\(?(?:\p{L}|\d{1,3}|[ivx]{1,4})[.):]$/iu;
 
 /** Cuts the answer blanks out of a run of text parts. A blank may be spread over several of them. */
 export function cutBlanks(parts: TextPart[], newBlank: () => number, spots: [start: number, end: number][] = []): Part[] {
@@ -51,7 +54,7 @@ export const flatText = (parts: Part[]) => parts.map((p) => (p.type === 'text' ?
 
 export const clip = (text: string, words = 10) => {
   const all = text.trim().split(/\s+/);
-  return all.length > words ? `${all.slice(0, words).join(' ').replace(/[.,;:]+$/, '')}...` : all.join(' ');
+  return all.length > words ? `${all.slice(0, words).join(' ').replace(/(?<![.,;:])[.,;:]+$/, '')}...` : all.join(' ');
 };
 
 const ENGLISH = /^(?:a|i|an|as|at|be|by|do|go|he|if|in|is|it|me|my|no|of|on|or|so|to|up|us|we|am)$/i;
@@ -87,7 +90,7 @@ export function typedMath(parts: Part[]): { text: string; from: [part: number, o
   while (belongs(first - 1, first) && !/[.,;:?!]$/.test(words[first - 1].word)) first--;
   while (!/[.,;:?!]$/.test(words[last].word) && belongs(last + 1, last)) last++;
   const start = words[first].start;
-  const end = words[last].end - (/[.,;:?!]+$/.exec(words[last].word)?.[0].length ?? 0);
+  const end = words[last].end - (/(?<![.,;:?!])[.,;:?!]+$/.exec(words[last].word)?.[0].length ?? 0);
   const place = (offset: number): [number, number] => {
     const part = starts.findLastIndex((s) => s <= offset);
     return [part, offset - starts[part]];

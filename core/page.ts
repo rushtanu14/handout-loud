@@ -4,7 +4,7 @@ import { type Box, type Boxes, boxesOf } from './boxes.ts';
 import { NO_DESCRIPTION } from './listen.ts';
 import { safeMathml } from './mathml.ts';
 import { esc } from './omml.ts';
-import { numberBlanks } from './questions.ts';
+import { isFrame, numberBlanks } from './questions.ts';
 import { SCRIPT, SCRIPT_HASH, STYLE, STYLE_HASH } from './student.ts';
 import { canShow, flatText } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock, Worksheet } from './types.ts';
@@ -91,6 +91,8 @@ export function toPage(worksheet: Worksheet, file: string): string {
   }
 
   function table(t: TableBlock): string {
+    const [only] = t.rows[0];
+    if (isFrame(t)) return only.length ? `<div class="frame">${render(only)}</div>` : boxesFor(only).map(box).join('');
     const number = ++tables;
     const top = t.names ?? 0;
     const named = t.header && t.rows.length > top + 1;

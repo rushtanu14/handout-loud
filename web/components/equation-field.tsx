@@ -63,12 +63,28 @@ export function EquationField({ ref, typed, draft, describedBy, invalid, onWrite
     field.setAttribute("aria-label", "The equation");
     field.setAttribute("aria-describedby", describedBy);
     field.className = "formula";
+    // The part that gets the focus sits inside the field. Its name has to follow what is written, and MathLive sets it once.
+    const box = field.shadowRoot!.querySelector("[role=textbox]")!;
+    const rename = () => {
+      let words = "";
+      try {
+        words = `: ${sayMath(toMathml(field.value))}`;
+      } catch {
+        // Half typed, so it has no words yet.
+      }
+      box.setAttribute("aria-label", `The equation${words}`);
+    };
     field.shadowRoot!.querySelector("[part=virtual-keyboard-toggle]")!.setAttribute("aria-hidden", "true"); // it opens the keypad, see below
-    field.addEventListener("input", () => write(toPlain(field.value), field.value));
+    field.addEventListener("input", () => {
+      write(toPlain(field.value), field.value);
+      rename();
+    });
+    box.addEventListener("focus", rename);
+    field.addEventListener("beforeinput", (event) => event.inputType === "insertLineBreak" && event.preventDefault()); // or Enter counts as typing, which takes the reason away
     field.addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
       event.preventDefault(); // or the same key press would also press the button that gets the focus next
-      field.closest("form")!.requestSubmit();
+      setTimeout(() => field.closest("form")?.requestSubmit()); // after what was typed just before, which MathLive reports a moment late
     });
     field.focus();
 
@@ -85,6 +101,13 @@ export function EquationField({ ref, typed, draft, describedBy, invalid, onWrite
       field.remove();
     };
   }, [plain]);
+
+  useEffect(() => {
+    const box = formula.current?.shadowRoot!.querySelector<HTMLElement>("[role=textbox]");
+    if (!box || plain) return;
+    box.ariaInvalid = String(invalid);
+    box.ariaDescribedByElements = describedBy.split(" ").flatMap((id) => document.getElementById(id) ?? []);
+  }, [plain, invalid, describedBy]);
 
   return (
     <div>
