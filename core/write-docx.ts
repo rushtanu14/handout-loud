@@ -2,6 +2,7 @@
 // the fixes do not touch stays as it was, to the byte. A line that cannot be written safely is left alone and named.
 import { strToU8, type Unzipped, zipSync } from 'fflate';
 import { applyFix, blockAt, changes, ends } from './fix.ts';
+import { say } from './listen.ts';
 import { attr, esc, flat, kid, kids, on, tag } from './omml.ts';
 import { all, hueOf, inside, type Parser, readDocx, type Trace, val, within } from './read-docx.ts';
 import { sameLook, type TextPart } from './text.ts';
@@ -11,6 +12,17 @@ import type { Fix, Part, Path, Picture, TableBlock, TextBlock, Worksheet } from 
 interface Step { path: Path; fix: Fix }
 /** The file as it was read, with where everything in it came from. */
 interface Reading { worksheet: Worksheet; trace: Trace }
+/** What the new file says when it is read again, next to the old one. */
+export interface Proof {
+  /** The lines of the worksheet, and how many of them say what the teacher fixed. */
+  lines: number;
+  right: number;
+  /** The parts that the new Word file is made of, and how many are the same as before, byte for byte. */
+  parts: number;
+  same: number;
+  /** The lines that are heard differently now. The first line is 1. */
+  changed: { line: number; was: string; now: string }[];
+}
 /** Properties by name, each as it stands in the file. */
 type Props = Map<string, string>;
 /** One character of a line, one picture or one equation, with the element it stands in. */
@@ -396,16 +408,38 @@ function build({ worksheet, trace }: Reading, steps: Step[], parse: (xml: string
   return parts;
 }
 
+const open = (bytes: Uint8Array, DOMParser: Parser): Reading => {
+  const trace = {} as Trace;
+  return { worksheet: readDocx(bytes, DOMParser, trace), trace };
+};
+
+/** Taken from the two files alone, not from anything the writer below believes. */
+function proofOf(before: Uint8Array, after: Uint8Array, steps: { path: Path; fix: Fix | null }[], DOMParser: Parser): Proof {
+  const [old, now] = [before, after].map((bytes) => open(bytes, DOMParser));
+  const fixed = steps.reduce((sheet, { path, fix }) => (fix ? applyFix(sheet, path, fix) : sheet), old.worksheet);
+  const [was, is, wanted] = [old.worksheet, now.worksheet, fixed].map(({ blocks }) => blocks.map((block) => say(block)));
+  const parts = Object.entries(now.trace.zip).filter(([name]) => !name.endsWith('/')); // a folder is not a part
+  return {
+    lines: wanted.length,
+    right: wanted.filter((words, i) => words === is[i]).length,
+    parts: parts.length,
+    same: parts.filter(([name, part]) => old.trace.zip[name]?.length === part.length && part.every((byte, i) => byte === old.trace.zip[name][i])).length,
+    changed: is.flatMap((words, i) => (words === was[i] ? [] : [{ line: i + 1, was: was[i], now: words }])),
+  };
+}
+
 /** `left` are the places that are as they were, because something done there has no safe place in the file. */
-export function writeDocx(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; fix: Fix | null }[], DOMParser: Parser = globalThis.DOMParser): { bytes: Uint8Array<ArrayBuffer>; left: Path[] } {
+export function writeDocx(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; fix: Fix | null }[], DOMParser: Parser = globalThis.DOMParser): { bytes: Uint8Array<ArrayBuffer>; left: Path[]; proof: Proof } {
+  const copy = copyOf(bytes, steps, DOMParser);
+  // Read only when somebody asks for it: a copy is made after every fix, a receipt once.
+  return { ...copy, get proof() { return proofOf(bytes, copy.bytes, steps, DOMParser); } };
+}
+
+function copyOf(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; fix: Fix | null }[], DOMParser: Parser): { bytes: Uint8Array<ArrayBuffer>; left: Path[] } {
   // Answer boxes are only on the student page, and "leave it as it is" changes nothing.
   const fixes = steps.flatMap(({ path, fix }) => (fix && fix.kind !== 'answer-space' && fix.kind !== 'letters' ? [{ path, fix }] : []));
   if (!fixes.length) return { bytes, left: [] };
   const parse = (xml: string) => (new DOMParser().parseFromString(xml, 'text/xml') as Document).documentElement;
-  const open = (bytes: Uint8Array): Reading => {
-    const trace = {} as Trace;
-    return { worksheet: readDocx(bytes, DOMParser, trace), trace };
-  };
 
   /** The Word equation it makes, without the spaces, which the reader skips. Two that make the same one are the same. */
   function asWord(mathml: string): string {
@@ -433,7 +467,7 @@ export function writeDocx(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; f
       return fix.kind === 'equation' && was.kind !== 'table' ? all(file.trace.parts.get(was.parts[fix.part])?.from, 't').map((t) => t.textContent) : [];
     }));
     try {
-      const next = open(zipSync(build(file, steps, parse), { level: 0 }));
+      const next = open(zipSync(build(file, steps, parse), { level: 0 }), DOMParser);
       if (essence(next.worksheet, gone) === essence(after, gone)) return next;
     } catch {
       // One of them has no safe place.
@@ -451,10 +485,10 @@ export function writeDocx(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; f
 
   // One fix of every line at a time, each on what the one before it left. Of two headings for one line only the last one counts.
   const lines = [...Map.groupBy(fixes, ({ path }) => path.join()).values()].map((line) => line.filter(({ fix }, i) => fix.kind !== 'heading' || !line.slice(i + 1).some((later) => later.fix.kind === 'heading')));
-  let file = open(bytes);
+  let file = open(bytes, DOMParser);
   for (let round = 0; !odd.length && lines.some((line) => line[round]); round++) file = write(file, lines.flatMap((line) => line[round] ?? []));
   if (!odd.length) return { bytes: zipSync(file.trace.zip), left: [] };
   // A line is written whole or not at all.
-  const rest = writeDocx(bytes, fixes.filter(({ path }) => !odd.some((one) => one.join() === path.join())), DOMParser);
+  const rest = copyOf(bytes, fixes.filter(({ path }) => !odd.some((one) => one.join() === path.join())), DOMParser);
   return { bytes: rest.bytes, left: [...odd, ...rest.left] };
 }

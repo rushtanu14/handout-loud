@@ -263,6 +263,8 @@ test(`${RUNS} random worksheets: a copy of the Word file with the fixes in it re
     assert.deepEqual(said(again), said(after(steps)));
 
     const [was, now] = [bytes, copy.bytes].map((file) => unzipSync(file));
+    const { lines, right, parts, same } = copy.proof;
+    assert.deepEqual([right, parts - same], [lines, Object.keys(now).filter((name) => Buffer.compare(now[name], was[name])).length]);
     // What cannot be read in an equation leaves the file only with that equation.
     const missing = worksheet.lost.filter((words) => !again.lost.includes(words));
     assert.ok(again.lost.length + missing.length === worksheet.lost.length && missing.length <= steps.filter(({ fix }) => fix.kind === 'equation').length);
