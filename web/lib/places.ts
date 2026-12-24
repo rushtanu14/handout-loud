@@ -96,7 +96,7 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
   }
 
   /** `given`: the box for this answer is there now, so it is drawn as a box and not as domes. */
-  function stripFor({ path, problem, part, nth, letters, said }: Spot, given: boolean): Strip {
+  function stripFor({ path, problem, part, nth, letters, said }: Spot, given = false): Strip {
     const beside = (rect: Rect): Strip => ({ look: given ? "box" : "beside", rects: [rect] });
     const over = (rows: DOMRect[]): Strip => {
       if (!given && said) return { look: "foot", rects: rows.map(({ left, top, width, height }) => at(left, top, width, height + 5)) };
