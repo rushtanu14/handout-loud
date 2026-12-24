@@ -102,24 +102,52 @@ export function tableLines(table: TableBlock, { level = DEFAULT, boxes }: Hearin
 }
 
 // ---- problems
-const HUES = 'red|blue|green|yellow|orange|purple|pink|brown|gr[ae]y|black|white';
+const HUES = 'red|blue|green|yellow|orange|purple|pink|brown|gr[ae]y|black|white|maroon|teal|turquoise|violet|magenta|cyan';
 const HUE = `${HUES}|colou?red|shaded|highlighted`;
 const COLOUR = new RegExp([
   `\\b(?:${HUE})\\s+(?:(?:dashed|dotted|solid|thick|thin)\\s+)?(?:lines?|curves?|arrows?|dots?|points?|bars?|regions?|sections?|areas?|parts?|segments?|text|words?|letters?|numbers?|circles?)\\b`,
   `\\bthe\\s+(?:${HUE})\\s+(?:ones?|shapes?|triangles?|squares?|rectangles?|labels?)\\b`,
+  '\\b(?:shaded|highlighted|colou?red)\\s+(?:box(?:es)?|cells?|rows?|columns?|squares?|halves|half|side)\\b',
   `\\b(?:shown|written|marked|drawn|printed|labell?ed|shaded|highlighted|outlined|circled|underlined|colou?red)\\s+(?:in\\s+)?(?:${HUES})\\b`,
   // "the words in red", but not "in red blood cells"
-  `\\b(?:words?|text|letters?|numbers?|sentences?|phrases?|parts?|lines?|areas?|regions?|countr(?:y|ies)|shapes?|box(?:es)?|cells?|ones?|those|bars?|points?|dots?|arrows?|questions?|sections?|labels?|values?|keywords?|verbs?|nouns?|adjectives?)\\s+in\\s+(?:${HUES})\\b(?=\\s*(?:[^\\p{L}\\s]|$|(?:and|or)\\s+(?!(?:${HUES})\\b)|(?:on|in|at|to|for|from|with|that|which|are|is|was|were|shows?|means?|below|above)\\b))`,
+  `\\b(?:words?|text|letters?|numbers?|sentences?|phrases?|parts?|lines?|areas?|regions?|countr(?:y|ies)|states?|shapes?|box(?:es)?|cells?|ones?|those|bars?|points?|dots?|arrows?|questions?|sections?|labels?|values?|keywords?|verbs?|nouns?|adjectives?)\\s+in\\s+(?:${HUES})\\b(?=\\s*(?:[^\\p{L}\\s]|$|(?:and|or)\\s+(?!(?:${HUES})\\b)|(?:on|in|at|to|for|from|with|that|which|are|is|was|were|shows?|means?|below|above)\\b))`,
   `\\bcolou?r\\s+(?:in\\s+)?(?:the|each|every|all|it|them|your)\\b[^.,;:?!]{0,40}?\\s(?:${HUES})\\b`,
 ].join('|'), 'iu');
 const FIGURE = 'figure|graph|diagram|picture|image|table|chart|map|drawing|photo|grid|number line';
+const SHAPE = 'triangle|circle|square|rectangle|shape|polygon|angle|cube|cylinder|clock|circuit|model|list|column|word bank|passage|paragraph|poem|cartoon|key';
+const SIDE = 'left|right|top|bottom';
 const PLACE = new RegExp([
-  `\\b(?:${FIGURE})s?\\s+(?:is\\s+|shown\\s+)?(?:on|to|at|in)\\s+(?:the|your)\\s+(?:left|right|top|bottom)\\b`,
-  `\\b(?:left|right)(?:[- ]hand)?\\s+(?:${FIGURE})\\b`,
-  '\\bbox\\s+on\\s+(?:the|your)\\s+(?:left|right)\\b',
+  `\\b(?:${FIGURE}|${SHAPE})s?\\s+(?:is\\s+)?(?:(?:on|to|at|in)\\s+(?:the|your)\\s+|at\\s+)(?:${SIDE})\\b`,
+  // "the ramp shown to the right", but not "a force to the right"
+  `\\bshown\\s+(?:(?:on|to|at|in)\\s+(?:the|your)\\s+|at\\s+)(?:${SIDE})\\b`,
+  '(?<=\\b(?:look\\s{1,4}at|use|read|refer\\s{1,4}to|study|examine)\\s{1,4}(?:the|this|these)\\s{1,4})(?:\\p{L}+\\s+){1,3}(?:on|to|at)\\s+(?:the\\s+)?(?:left|right)\\b(?!\\s+(?:side|hand)\\s+of)',
+  `\\b(?:words?|terms?|items?|names?|definitions?|meanings?|numbers?|sentences?)\\s+(?:on|at)\\s+the\\s+(?:left|right)\\b`,
+  `\\b(?:left|right)(?:[- ]hand)?\\s+(?:${FIGURE}|column)\\b`,
+  '\\bbox\\s+on\\s+(?:the|your)\\s+(?:left|right)\\b|\\b(?:top|bottom|upper|lower)[- ](?:left|right)\\b|\\bthe\\s+arrows?\\s+(?:points?|shows?)\\b',
+  // The student writes their name in a box that says so, wherever it is.
+  `\\b(?:at|on|in)\\s+the\\s+(?:${SIDE}|corner|margin)(?:\\s+(?:left|right|corner|side))*\\s+of\\s+(?:the|this|your)\\s+(?:page|worksheet|sheet|paper)\\b(?<!\\bnames?\\b[^.?!]{0,80})`,
   `\\b(?:(?:${FIGURE}|box|text|page)\\s+)?overleaf\\b`,
   `\\b(?:${FIGURE}|box|text|page)\\s+opposite\\b|\\bopposite\\s+page\\b`,
-].join('|'), 'i');
+  '(?<!\\bon\\s{1,4}(?:the|each)\\s{1,4})\\b(?:dashed|dotted|solid|thick(?:er)?|thin(?:ner)?)\\s+(?:lines?|curves?|arrows?)\\b',
+  '\\b(?:marked|labell?ed|shown|indicated)\\s+(?:with|by)\\s+(?:an?|the)\\s+(?:arcs?|arrows?|dots?|circles?|squares?|cross|ticks?|tick\\s+marks?|brackets?)\\b',
+].join('|'), 'iu');
+
+/** Directions to do something with a pen, at the start of a sentence. The words after them tell "Circle the verb" from "Circle A" and "Draw a line" from "Draw a conclusion". */
+const PEN = new RegExp(`(?:^\\P{L}*|[.,:;!?)–—-]\\s+|\\b(?:and|[Tt]hen|[Nn]ow|[Pp]lease|also|or|by)\\s+)(${[
+  '(?:[Cc]ircle|[Uu]nderline|[Hh]ighlight|[Cc]ross out)(?=\\s+(?:the|an?|each|every|all|any|both|one|two|three|either|only|your|these|those|which|whether|it|them|[Tt]rue|[Yy]es|words?|answers?|numbers?|letters?)\\b|\\s+T\\b.{1,20}\\bF\\b)',
+  '[Ss]hade(?=\\s+(?:the|an?|each|in|one|two|half|your|\\d))',
+  '[Cc]olou?r(?=\\s+(?:in\\s+)?(?:the|each|every|all|one|two|three|half|your|it|them|\\d))',
+  '[Dd]raw(?!\\s+(?:\\p{L}+\\s+){0,2}(?:conclusions?|inferences?|comparisons?|parallels?)\\b)(?=\\s+(?:the|an?|each|your|in|it|them|two|three|four|lines?|arrows?|pictures?)\\b)',
+  '[Ss]ketch(?=\\s+(?:the|an?|each|your|it)\\b)',
+  '[Pp]lot(?=\\s+(?:(?:the|each|these|all|your|it|them|points?)\\b|\\())',
+  '[Gg]raph(?=\\s+(?:the|each|both|these|all|your|it|them|[a-z])\\b)',
+  '[Ll]abel(?=\\s+(?:the|each|all|your)\\s+(?:\\p{L}+\\s+){0,3}(?:diagram|parts?|map|picture|drawing|ax[ei]s|graph|figure|sides?|angles?|points?|states?|countr(?:y|ies)|rivers?|oceans?|continents?)\\b)',
+  '[Tt]race(?=\\s+(?:the|each|over|around)\\s+(?:\\p{L}+\\s+)?(?:shapes?|lines?|letters?|words?|numbers?|outline)\\b)',
+  '[Cc]onnect (?:the|each|all) (?:\\p{L}+ )?(?:dots?|points?|pairs?)\\b',
+  '[Ff]ill in (?:the|one|each|all) (?:\\p{L}+ )?(?:bubbles?|circles?|ovals?)\\b',
+  '(?:[Pp]ut|[Pp]lace|[Mm]ake) (?:an?|the|your) (?:circle|line|box|[Xx]|check(?: ?mark)?|tick|star|cross) (?:around|under|through|over|on|next|beside|by|in)\\b',
+  '(?<=\\bby )(?:circling|underlining|highlighting|crossing out|shading|colou?ring|drawing)\\b',
+].join('|')})`, 'u');
 
 /** Words that point at how other words look, and the look they need. They only matter when the worksheet has words like that. */
 const LOOKS: [look: Look, direction: RegExp][] = [
@@ -193,11 +221,17 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
     }
   }
   const used = hues.length ? new RegExp(`\\b(?:${hues.join('|').replace('grey', 'gr[ae]y')})\\b`, 'i').exec(text) : null; // words in that colour are in the file, so its name may point at them
-  for (const [code, m, reason] of [['needs-colour', COLOUR.exec(text) ?? used, 'does not help a student who cannot see the colours'], ['needs-position', PLACE.exec(text), 'does not help a student who cannot see the page']] as const) {
+  for (const [code, m, reason] of [['needs-colour', COLOUR.exec(text) ?? used, 'does not help a student who cannot see the colors'], ['needs-position', PLACE.exec(text), 'does not help a student who cannot see the page']] as const) {
     if (m) flag(code, `The student hears "${m[0]}", which ${reason}.`, { part: partAt(m.index), found: m[0] });
   }
   const pointed = LOOKS.map(([look, direction]) => (looks?.has(look) ? direction.exec(text) : null)).find((m) => m);
   if (pointed) flag('needs-look', `The student hears "${pointed[0]}", but not which words those are.`, { part: partAt(pointed.index), found: pointed[0] });
+  const pen = PEN.exec(/\p{Ll}/u.test(text) ? text : text.toLowerCase()); // a line in capitals has no small words to go by
+  if (pen && !blanks.length && !out.some(({ code, found = '' }) => code === 'needs-colour' && /^colou?r/i.test(found))) {
+    const at = pen.index + pen[0].length - pen[1].length;
+    const found = text.slice(at, at + pen[1].length);
+    flag('needs-pen', `"${found}" needs a pen. On the student page, the student can only type.`, { part: partAt(at), found });
+  }
   const struck = parts.findIndex((i) => i.type === 'text' && i.struck && /[\p{L}\p{N}]/u.test(i.text));
   if (struck >= 0) {
     const found = flatText([parts[struck]]).trim();

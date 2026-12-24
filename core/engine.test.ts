@@ -150,13 +150,35 @@ test('colour and position: some instructions are flagged, ordinary physics is no
     'Use the red line to find the slope.', 'Find the area of the shaded region.', 'The points shown in blue are data.', 'Look at the figure on the right.', 'Use the left-hand diagram.', 'Read the graph at the top of the page.',
     'Find the words in red and write what they mean.', 'Which country is shaded in green?', 'Then colour the nucleus blue.', 'Read the sentence highlighted in yellow.', 'What does the red one show?', 'Look at the green triangle.', 'Color the even numbers red.',
     'Use the diagram opposite.', 'Read the box on the right.', 'Use the table overleaf.',
+    'Look at the triangle to the right.', 'The ramp shown to the right is 5 m tall.', 'Use the word bank at right.', 'Use the word bank in the box at the top of the page.', 'Refer to the diagram at the right.',
+    'Look at the circuit on the left. Which bulb is brightest?', 'Match the words on the left with their meanings.', 'Look at the top left corner. What is there?', 'What does the arrow point to?',
+    'Use the dashed line to find the y-intercept.', 'What is the angle marked with an arc?', 'Name the part labeled with an arrow.', 'Count the shaded boxes.', 'Look at the maroon triangle.',
   ];
-  const fine = ['A red ball is thrown upward at 12 m/s.', 'A force of 5 N acts to the right.', 'Find the missing side of the right triangle.', 'What is on the right side of the equation?', 'Is the green car faster than the blue car?', 'The ball starts at the top of the ramp.', 'Graph the line y = 2x + 1.', 'Show your work in the box below.',
-    'Iron is found in red blood cells.', 'Which parts in green plants make food?', 'What color is the sky?', 'A bag holds red ones and blue ones.', 'Push the box to the right.', 'Look at the picture above.'];
+  const fine = ['A red ball is thrown upward at 12 m/s.', 'A force of 5 N acts to the right.', 'Find the missing side of the right triangle.', 'What is on the right side of the equation?', 'Is the green car faster than the blue car?', 'The ball starts at the top of the ramp.', 'Show your work in the box below.',
+    'Iron is found in red blood cells.', 'Which parts in green plants make food?', 'What color is the sky?', 'A bag holds red ones and blue ones.', 'Push the box to the right.', 'Look at the picture above.',
+    'Write your name at the top of the page.', 'Sign on the dotted line.', 'A cart moves to the right at 3 m/s.', 'Is the answer right or wrong?', 'What does the graph show?'];
   for (const s of flagged) assert.equal(codes(p(run(s))).length, 1, s);
   for (const s of fine) assert.deepEqual(codes(p(run(s))), [], s);
   const [colour] = review(read(p(run('Now use the ', '<w:i/>') + run('red', '<w:b/>') + run(' line here.')))).blocks[0].problems;
   assert.deepEqual([colour.part, colour.found], [1, 'red line']);
+});
+
+test('directions that need a pen are flagged, the same words in other uses are not', () => {
+  const flagged = [
+    ['Circle the correct answer.', 'Circle'], ['2. Underline the hypothesis.', 'Underline'], ['Read the story. Then cross out the word that does not belong.', 'cross out'], ['Draw a line from each word to its meaning.', 'Draw'],
+    ['Match each word to its meaning by drawing a line.', 'drawing'], ['Color the box that shows one half.', 'Color'], ['Shade 3/4 of the circle.', 'Shade'], ['Fill in the bubble next to the best answer.', 'Fill in the bubble'],
+    ['Connect the dots in order.', 'Connect the dots'], ['Trace the shape and cut it out.', 'Trace'], ['Plot the points on the axes below.', 'Plot'], ['Graph y = 2x + 1.', 'Graph'], ['Sketch the graph.', 'Sketch'],
+    ['On the map below, label the rivers.', 'label'], ['Put a check mark next to each true statement.', 'Put a check mark next'], ['Directions: Circle T for true or F for false.', 'Circle'], ['SHOW YOUR WORK. CIRCLE THE ANSWER.', 'CIRCLE'],
+  ];
+  const fine = ['The circle has a radius of 5 cm.', 'Circle A touches circle B.', 'Draw a conclusion from the data.', 'Draw two conclusions from the table.', 'What can you draw from this?', 'Explain how to draw a tangent.', 'Color is a property of light.',
+    'Stand in the shade.', 'Trace the path of blood through the heart.', 'Connect the ideas in both texts.', 'Graph theory is a part of math.', 'The plot of the story is simple.', 'Highlights of the year', 'Circle the noun and type it here: ____'];
+  const pens = (s: string) => review(read(p(run(s)))).blocks[0].problems.filter((q) => q.code === 'needs-pen').map((q) => q.found);
+  for (const [s, found] of flagged) assert.deepEqual(pens(s), [found], s);
+  for (const s of fine) assert.deepEqual(pens(s), [], s);
+  assert.deepEqual(codes(p(run('Color the even numbers red.'))), ['needs-colour']); // one spot, not two about the same words
+  const doc = read(p(run('Circle the verb.')));
+  assert.equal(review(doc).blocks[0].problems[0].why, '"Circle" needs a pen. On the student page, the student can only type.');
+  assert.deepEqual(review(applyFix(doc, [0], { kind: 'reword', part: 0, text: 'Type the verb.' })).blocks[0].problems, []);
 });
 
 test('coloured and highlighted words keep their colour, and then a line that names the colour is flagged', () => {

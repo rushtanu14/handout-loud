@@ -62,7 +62,7 @@ export type Block = TextBlock | TableBlock;
 
 export type ProblemCode =
   | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
-  | 'needs-colour' | 'needs-position' | 'needs-look' | 'table-no-header' | 'table-merged' | 'text-box'
+  | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
   | 'not-read' | 'outside-page';
 
 export interface Problem {
@@ -75,7 +75,7 @@ export interface Problem {
   id?: number;
   /** Where it is, for problems inside a table cell. Defaults to the block itself. */
   at?: Path;
-  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. */
+  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. */
   found?: string;
   /** 'fake-heading': the level to suggest. */
   suggest?: number;
