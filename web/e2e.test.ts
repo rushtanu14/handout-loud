@@ -18,6 +18,15 @@ async function describePicture(page: Page, text: string) {
   await button(page, "Use this description").click();
 }
 
+/** Reloads once the last change is kept. That takes the browser a few milliseconds, and only a test is faster. */
+async function reload(page: Page) {
+  await page.evaluate(() => new Promise<void>((kept) => {
+    const request = indexedDB.open("handout-loud");
+    request.onsuccess = () => (request.result.transaction("works").objectStore("works").count().onsuccess = () => kept()); // it waits for the ones before it
+  }));
+  await page.reload();
+}
+
 async function openStudentPage(page: Page, press = () => button(page, "See it as the student").click()) {
   if (!(await button(page, "See it as the student").count())) await finish(page);
   const [student] = await Promise.all([page.context().waitForEvent("page"), press()]);
@@ -137,7 +146,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await keyboard.press("Enter");
       await hasFocus(button(page, "Finish")); // where the teacher came from
 
-      await page.reload();
+      await reload(page);
       await left(page, 0).waitFor();
       await page.goto(base); // as if the teacher came back tomorrow
       await tabTo(page.getByRole("link", { name: "Go back to Sample worksheet.docx" }));
@@ -452,9 +461,9 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await describePicture(first, "An animal cell.");
       await describePicture(second, "A map of Europe.");
       await Promise.all([first, second].map(everything));
-      await first.reload();
+      await reload(first);
       await left(first, 1).waitFor();
-      await second.reload();
+      await reload(second);
       await left(second, 0).waitFor();
 
       await second.getByRole("link", { name: "Handout Loud, start page" }).click();
@@ -557,7 +566,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await left(page, 2).waitFor();
       await openFile(page, "Lakes.docx", sheet(...file));
       await left(page, 3).waitFor();
-      await page.reload();
+      await reload(page);
       await left(page, 3).waitFor();
 
       await openFile(page, "Rivers.docx", sheet("Use the blue line.", "Name a river.")); // another worksheet with the same name
@@ -723,7 +732,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       assert.equal(await student.locator("img").evaluate((picture) => picture.parentElement!.nextElementSibling!.getAttribute("aria-label")), "Answer to picture 1");
       await button(page, "This line needs no box").click();
       await hasFocus(end("Ready, except for 1 thing"));
-      await page.reload();
+      await reload(page);
       await finish(page);
       await button(page, "Line 12").click();
       await button(page, "Undo the last change to line 12").click();

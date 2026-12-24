@@ -25,8 +25,10 @@ interface Props {
   reading?: string;
   /** The sample would lose something when it starts over. */
   tried?: boolean;
-  /** Said when the words run along without a sound. */
+  /** The words ran along without a sound. */
   silent?: boolean;
+  /** Something waits below that is worth a glance, so the first view leaves a little room for it. */
+  more?: boolean;
   scene?: Ref<HTMLDivElement>;
   onOpen?: () => void;
   onSample?: () => void;
@@ -42,10 +44,11 @@ const shares = Object.fromEntries(
   Object.entries(places).flatMap(([view, points]) => (["blank", "from", "to"] as const).flatMap((point) => [[`--${view}-${point}-x`, points[point][0]], [`--${view}-${point}-y`, points[point][1]]])),
 ) as CSSProperties;
 
-export function FirstView({ light = "first", still, at = -1, over, reading, tried, silent, scene, onOpen, onSample, onPlay, onLight, notes, children }: Props) {
+export function FirstView({ light = "first", still, at = -1, over, reading, tried, silent, more, scene, onOpen, onSample, onPlay, onLight, notes, children }: Props) {
   const loud = light === "loud";
+  const paper = light === "paper"; // whoever listens hears about the domes from the start, and not that the light changed by itself
   return (
-    <div className="lamp" data-light={light} data-still={still || undefined} data-over={over || undefined} style={shares}>
+    <div className="lamp" data-light={light} data-still={still || undefined} data-over={over || undefined} data-more={more || undefined} style={shares}>
       <SiteHeader />
       <main>
         <section className="lamp-view">
@@ -74,9 +77,9 @@ export function FirstView({ light = "first", still, at = -1, over, reading, trie
             ref={scene}
             role="img"
             aria-label={
-              loud
-                ? "The sample worksheet under one lamp. Yellow domes cover the blank after Speed, the graph and the formula, because a blind student would miss them."
-                : "The sample worksheet on a table in the evening. Question 3 asks for a speed, with a blank to fill in, a graph and a formula."
+              paper
+                ? "The sample worksheet on a table in the evening. Question 3 asks for a speed, with a blank to fill in, a graph and a formula."
+                : "The sample worksheet under one lamp. Yellow domes cover the blank after Speed, the graph and the formula, because a blind student would miss them."
             }
             className="lamp-scene"
           >
@@ -106,8 +109,13 @@ export function FirstView({ light = "first", still, at = -1, over, reading, trie
                   <Heard pieces={HEARD} at={at} />
                 </span>
               </p>
-              <p className="sr-only">{loud ? "Out loud, this line is: Speed: (silent) m slash s." : "On paper, this line is: Speed, a blank to fill in, m/s."}</p>
-              {silent && <p className="lamp-silent">This browser has no English voice of its own, so the words show without sound.</p>}
+              {/* A press on the switch says it once. While the line is played only the voice speaks. */}
+              <p className="sr-only" aria-live={at < 0 ? "polite" : "off"}>
+                {paper ? 'On paper, this line is "Speed", a blank to fill in, and "m/s".' : 'Out loud, this line is "Speed, m slash s". Nothing is said for the blank.'}
+              </p>
+              <p role="status" className="lamp-silent">
+                {silent && "This browser has no English voice of its own, so the words show without sound."}
+              </p>
             </div>
             <div role="group" aria-label="Show the worksheet" className="lamp-switch">
               <button type="button" aria-pressed={!loud} onClick={() => onLight?.("paper")}>
@@ -117,12 +125,10 @@ export function FirstView({ light = "first", still, at = -1, over, reading, trie
                 Out loud
               </button>
             </div>
+            <PageLink to="/about">What it does not do</PageLink>
           </div>
         </section>
-        <div className="lamp-more page">
-          {children}
-          <PageLink to="/about">What it does not do</PageLink>
-        </div>
+        <div className="lamp-more page">{children}</div>
       </main>
     </div>
   );
@@ -131,7 +137,7 @@ export function FirstView({ light = "first", still, at = -1, over, reading, trie
 /** Both are taken from the same place, so one lies exactly on the other. */
 const Picture = ({ light }: { light: "paper" | "loud" }) => (
   <picture>
-    <source media={WIDE} srcSet={`/lamp/wide-${light}-1440.avif 1440w, /lamp/wide-${light}-2880.avif 2880w`} sizes="100vw" />
-    <img src={`/lamp/tall-${light}-1170.avif`} alt="" decoding="sync" fetchPriority={light === "paper" ? "high" : "low"} />
+    <source media={WIDE} srcSet={[1800, 2880, 3780].map((width) => `/lamp/wide-${light}-${width}.avif ${width}w`).join(", ")} sizes="max(108vw, (100vh - 7rem) * 2.093)" />
+    <img src={`/lamp/tall-${light}-1560.avif`} alt="" decoding="sync" fetchPriority={light === "paper" ? "high" : "low"} />
   </picture>
 );

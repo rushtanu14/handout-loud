@@ -20,7 +20,7 @@ export function Summary({ bench, onFinish }: { bench: Bench; onFinish: () => voi
       </p>
       {boxes && !done && (
         <p>
-          Every place to answer has its box.{" "}
+          {bench.boxNews}{" "}
           <Button variant="link" className="min-h-0 py-0" onClick={() => undo(boxes)}>
             <ArrowUUpLeftIcon aria-hidden />
             Take the boxes out

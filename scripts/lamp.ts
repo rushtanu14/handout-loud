@@ -16,13 +16,14 @@ const work = mkdtempSync(join(tmpdir(), "handout-loud-lamp-"));
 /** The paper is this many units wide, which makes a line of print three units high. */
 const WIDE = 126;
 
-const VIEWS: Record<"wide" | "tall", { size: [number, number]; camera: Camera }> = {
-  wide: { size: [2880, 1376], camera: { x: 60, z: 90, far: 170.59, pitch: 38.99, yaw: 22, zoom: 2.55, shift: [0.672, -0.197], blur: 0.35, focus: 168.86 } },
-  tall: { size: [1170, 876], camera: { x: 30, z: 95, far: 304.8, pitch: 46.01, yaw: 23.99, zoom: 6.42, shift: [0.158, 0.15], blur: 0.2, focus: 299.11 } },
+/** Laptops and phones have a camera each. `widths` are the files that are saved, so a simple screen loads less than a large, sharp one. */
+const VIEWS: Record<"wide" | "tall", { size: [number, number]; widths: number[]; camera: Camera }> = {
+  wide: { size: [3780, 1806], widths: [1800, 2880, 3780], camera: { x: 60, z: 102.15, far: 170.59, pitch: 36.5, yaw: 22, zoom: 2.5, shift: [0.66, -0.2], blur: 0.35, focus: 168.86 } },
+  tall: { size: [1560, 1416], widths: [1560], camera: { x: 30, z: 107.15, far: 333.15, pitch: 52.01, yaw: 19.99, zoom: 6, shift: [0.132, 0.241], blur: 0.2, focus: 327.32 } },
 };
 const LIGHTS: Record<"paper" | "loud", Light> = {
-  paper: { lamp: [-260, 420, -120], tint: [0.98, 0.94, 0.87], fill: [0.6, 0.58, 0.545], hard: 2.2, table: 1 },
-  loud: { lamp: [-150, 140, 10], tint: [1.84, 1.73, 1.535], fill: [0.3, 0.29, 0.285], hard: 5, table: 0.55 },
+  paper: { lamp: [-260, 420, -108], tint: [0.98, 0.94, 0.87], fill: [0.6, 0.58, 0.545], hard: 2.2, table: 1 },
+  loud: { lamp: [-150, 140, 22], tint: [1.84, 1.73, 1.535], fill: [0.3, 0.29, 0.285], hard: 5, table: 0.55 },
 };
 
 const server = await createServer({ root, server: { port: Number(process.env.PORT ?? 5452), strictPort: true }, logLevel: "error" });
@@ -95,7 +96,7 @@ desk.on("pageerror", (problem) => console.error(problem.message));
 await desk.route("**/print.png", (route) => route.fulfill({ body: print, contentType: "image/png" }));
 await desk.goto(`${base}robots.txt`); // any page of this site that is empty enough
 mkdirSync(out, { recursive: true });
-for (const [name, { size, camera }] of Object.entries(VIEWS)) {
+for (const [name, { size, widths, camera }] of Object.entries(VIEWS)) {
   for (const [light, how] of Object.entries(LIGHTS)) {
     const picture = await desk.evaluate(
       async ({ size: [width, height], camera, how, mats, deep, wide }) => {
@@ -114,10 +115,11 @@ for (const [name, { size, camera }] of Object.entries(VIEWS)) {
     );
     const png = join(work, `${name}-${light}.png`);
     writeFileSync(png, Buffer.from(picture, "base64"));
-    // Laptops with a simple screen get half the width, which is ready a good deal sooner on a slow connection.
-    for (const width of name === "wide" ? [size[0], size[0] / 2] : [size[0]]) {
+    for (const width of widths) {
+      if ((width * size[1]) / size[0] % 2) throw new Error(`Chrome shows nothing for a picture with an odd number of rows. Choose another width than ${width}.`);
       const avif = join(out, `${name}-${light}-${width}.avif`);
-      execFileSync("sips", ["-s", "format", "avif", "-s", "formatOptions", width > 2000 ? "55" : "68", "--resampleWidth", String(width), png, "--out", avif], { stdio: "ignore" });
+      const quality = width > 3000 ? "48" : width > 2000 ? "55" : "66"; // the more points, the less each of them shows
+      execFileSync("sips", ["-s", "format", "avif", "-s", "formatOptions", quality, "--resampleWidth", String(width), png, "--out", avif], { stdio: "ignore" });
       console.log(`${avif}: ${Math.round(statSync(avif).size / 1024)} KB`);
     }
   }

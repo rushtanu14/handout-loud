@@ -24,8 +24,8 @@ test("the lamp goes from one end of the line to the other, past the blank", () =
 });
 
 test("the lamp follows the pointer over the sheet, and rests on the blank everywhere else", () => {
-  const { wide } = JSON.parse(readFileSync(new URL("scene.json", import.meta.url), "utf8"));
-  const round = (at: [number, number]) => reach(at, wide).map((n) => Math.round(n * 100) / 100);
-  assert.deepEqual(round([0.8, 0.5]), [0.34, -0.22]);
-  for (const off of [[0.2, 0.3], [0.5, 1.2], [1.1, 0.5]] as [number, number][]) assert.deepEqual(round(off), [0, 0]);
+  const places = { blank: [0.5, 0.75], from: [], to: [], corner: [0.75, 0], foot: [0, 1.5] }; // the sheet's edge runs from the upper right to the lower left
+  const at = (x: number, y: number) => reach([x, y], places);
+  assert.deepEqual([at(0.75, 0.5), at(0.375, 0.875)], [[0.25, -0.25], [-0.125, 0.125]]);
+  assert.deepEqual([at(0.25, 0.5), at(0.5, 1.25), at(1.25, 0.5), at(0.75, -0.25)], Array(4).fill([0, 0]));
 });
