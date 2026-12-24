@@ -48,6 +48,9 @@ export function useBench(open: Open) {
   const sheet = useMemo(() => withSteps(worksheet, steps), [worksheet, steps]);
   const { blocks, file } = useMemo(() => review(sheet), [sheet]);
   const boxes = useMemo(() => boxesOf(sheet.blocks), [sheet]);
+  const count = [...boxes.values()].flat().length;
+  /** The rules that find the questions miss some, so this never says that every question has a box. */
+  const boxNews = count === 1 ? "1 answer box is in." : `${count} answer boxes are in.`;
   const given = steps.some((step) => step.boxes);
   /** The questions that no rule found a place to answer for. */
   const noSpace = useMemo(() => withoutSpace(sheet.blocks), [sheet]);
@@ -153,7 +156,7 @@ export function useBench(open: Open) {
   function add(...more: Step[]) {
     const [{ path, fix, problem, boxes: all }] = more;
     stop();
-    said.current = all ? "Every place to answer has its box now." : fix ? `Fixed. ${gain(fix, path, problem)}` : "Left as it is.";
+    said.current = all ? boxNews : fix ? `Fixed. ${gain(fix, path, problem)}` : "Left as it is.";
     inPlace(current.id, () => {
       setSteps([...steps, ...more]);
       setOpenKey(undefined);
@@ -177,5 +180,5 @@ export function useBench(open: Open) {
   const alike = ({ fix, problem }: Step): Step[] =>
     fix?.kind !== "letters" ? [] : spots.flatMap((spot) => (spot.problem?.letters?.guess === problem!.letters!.guess ? [{ path: spot.path, fix, problem: spot.problem }] : []));
 
-  return { open, sheet, blocks, boxes, given, noSpace, stops, spots, outside, notes, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
+  return { open, sheet, blocks, boxes, count, boxNews, given, noSpace, stops, spots, outside, notes, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
 }

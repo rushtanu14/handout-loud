@@ -9,10 +9,10 @@ import { button, close, finish, hasFocus, left, openFile, openNext, openSample, 
 const SAMPLE = readFileSync(new URL("../public/sample.docx", import.meta.url));
 
 const cell = (content: string) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${content}</w:tc>`;
-const table = (...rows: string[][]) => `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/></w:tblPr>${rows.map((row) => `<w:tr>${row.map(cell).join("")}</w:tr>`).join("")}</w:tbl>`;
+const table = (...rows: string[][]) => `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="12000" w:type="dxa"/></w:tblPr>${rows.map((row) => `<w:tr>${row.map(cell).join("")}</w:tr>`).join("")}</w:tbl>`;
 const floating = (text: string) => `<w:r><w:drawing><wp:anchor><wp:docPr id="7" name="Text Box 7"/><wps:wsp><wps:txbx><w:txbxContent>${p(run(text))}</w:txbxContent></wps:txbx></wps:wsp></wp:anchor></w:drawing></w:r>`;
 const sectionEnd = (more: string) => p("", `<w:sectPr>${more}<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>`);
-/** What is hard to draw: a header, columns with words that go on in the next row, tabs and ruled lines to write on, a table in a table, and a floating box. */
+/** What is hard to draw: a header, columns with words that go on in the next row, tabs and ruled lines to write on, a table in a table, both wider than the page, and a floating box. */
 const HARD = Buffer.from(
   makeDocx(
     [
