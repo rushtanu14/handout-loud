@@ -1,4 +1,5 @@
 // Finds answer blanks and typed math in the words of a block. Used when a file is read and again when a teacher rewords it.
+import { LABEL, type Lost, lostSigns } from './signs.ts';
 import type { Block, Part, Picture } from './types.ts';
 
 /** A problem with the file or the typed equation, not a bug. Its message is written for the teacher. */
@@ -60,52 +61,82 @@ export const canShow = (picture: Picture) => !!picture.src && !picture.crop;
 
 /** The text of a block, one character for anything that is not text. */
 export const flatText = (parts: Part[]) => parts.map((p) => (p.type === 'text' ? p.text : '\uFFFC')).join('');
+/** Where a part starts in that text. */
+export const startOf = (parts: Part[], part: number) => flatText(parts.slice(0, part)).length;
+/** The part at a place in that text, and how far into the part it is. */
+export function placeOf(parts: Part[], at: number): [part: number, offset: number] {
+  const part = parts.findIndex((_, k) => startOf(parts, k + 1) > at);
+  return [part, at - startOf(parts, part)];
+}
 
 export const clip = (text: string, words = 10) => {
   const all = text.trim().split(/\s+/);
   return all.length > words ? `${all.slice(0, words).join(' ').replace(/(?<![.,;:])[.,;:]+$/, '')}...` : all.join(' ');
 };
+/** The sentence around a place in a line, or the words next to it when that is a long one. */
+export function clipAround(text: string, at: number): string {
+  const { 0: sentence, index } = Array.from(text.matchAll(/.+?(?:[.?!]+(?=\s)|$)/gsu)).find((m) => m.index + m[0].length > at)!;
+  const words = sentence.trim().split(/\s+/);
+  const before = sentence.slice(0, at - index).trim().split(/\s+/).length;
+  const from = words.length > 10 ? Math.max(0, before - 5) : 0;
+  return `${from ? '... ' : ''}${clip(words.slice(from).join(' '))}`;
+}
 
 const ENGLISH = /^(?:a|i|an|as|at|be|by|do|go|he|if|in|is|it|me|my|no|of|on|or|so|to|up|us|we|am)$/i;
 const LETTER_RUNS = /\p{L}+/gu;
 const mathy = (word: string) =>
-  word !== '|' && /^[\p{L}\d.,+\-−*×÷/=<>≤≥≠±^()[\]{}√°π²³|]+$/u.test(word) && (word.match(LETTER_RUNS) ?? []).every((run) => run.length <= 2 || /^(?:sqrt|sin|cos|tan|log)$/.test(run));
+  word !== '|' && /^[\p{L}\d.,+\-−–*×·⋅÷/=<>≤≥≠±^()[\]{}√°π²³|]+$/u.test(word) && (word.match(LETTER_RUNS) ?? []).every((run) => run.length <= 2 || /^(?:sqrt|sin|cos|tan|log)$/.test(run));
 
-/** The first piece of math typed as plain text, with where it starts and ends in the block. */
-export function typedMath(parts: Part[]): { text: string; from: [part: number, offset: number]; to: [part: number, offset: number] } | undefined {
+/** A piece of math typed as plain text: its words, and where they start and end, in the whole line and as a part and a place in it. */
+export interface TypedMath {
+  text: string;
+  start: number;
+  end: number;
+  from: [part: number, offset: number];
+  to: [part: number, offset: number];
+}
+
+/** All math typed as plain text in a line, from left to right. "a) x^2 b) x^3" are two pieces. */
+export function typedMath(parts: Part[]): TypedMath[] {
   const text = flatText(parts);
-  const starts: number[] = [];
-  let length = 0;
-  let hit: number | undefined;
-  for (const p of parts) {
-    const before = text.slice(0, length);
-    if (hit === undefined && p.type === 'text' && p.script === 'sup' && /(?:(?<!\p{L})\p{L}{1,2}|[\d)])$/u.test(before) && !/^\s*(?:st|nd|rd|th|er|re|e|\d*[+−-])?\s*$/.test(p.text)) hit = length;
-    starts.push(length);
-    length += p.type === 'text' ? p.text.length : 1;
+  const hits = [...Array.from(text.matchAll(/(?:sqrt|√)\s?\(/g), (m) => m.index), ...lostSigns(text).flatMap(({ from, words }) => (words.length ? [] : [from]))];
+  for (const [k, p] of parts.entries()) {
+    const raised = p.type === 'text' && p.script === 'sup' && !/^\s*(?:st|nd|rd|th|er|re|e|\d*[+−-])?\s*$/.test(p.text);
+    if (raised && /(?:(?<!\p{L})\p{L}{1,2}|[\d)])$/u.test(text.slice(0, startOf(parts, k)))) hits.push(startOf(parts, k));
   }
-  const typed = /[\p{L}\d)]\^|(?:sqrt|√)\s?\(|(?<![|\p{L}])\|(?=[-−(\d]|\p{L}{1,2}\b)[^|]{0,30}[\p{L}\d)]\|(?![|\p{L}\d])/u.exec(text);
-  if (typed && (hit === undefined || typed.index < hit)) hit = typed.index;
-  if (hit === undefined) return;
+  if (!hits.length) return [];
 
   const words = Array.from(text.matchAll(/[^\s\uFFFC]+/g), (m) => ({ word: m[0], start: m.index, end: m.index + m[0].length }));
-  const at = words.findIndex((w) => w.end > hit);
-  const belongs = (k: number, near: number) => {
+  /** The "b)" in front of a part of the question, but not the end of "(a + b)". And the 2 of "Step 2 - x^2". */
+  const isLabel = (k: number) => {
+    const before = text.slice(0, words[k].start);
+    const open = Array.from(before).reduce((depth, sign) => (sign === '(' ? depth + 1 : sign === ')' && depth ? depth - 1 : depth), 0);
+    return (!open && /^\(?(?:\p{L}|\d{1,2})\)$/u.test(words[k].word)) || (/^\d+$/.test(words[k].word) && LABEL.test(before));
+  };
+  const belongs = (k: number, near: number): boolean => {
     const word = words[k]?.word;
-    if (!word || text.slice(Math.min(words[k].end, words[near].end), Math.max(words[k].start, words[near].start)).includes('\uFFFC')) return false;
-    return mathy(word.replace(/[;:?!]+$/, '')) && (!ENGLISH.test(word) || /[=+\-−*×÷/<>]$/.test(words[near].word));
+    const between = word && text.slice(Math.min(words[k].end, words[near].end), Math.max(words[k].start, words[near].start));
+    if (!word || between!.includes('\uFFFC') || isLabel(k)) return false;
+    // A sign alone stands between two things: "= 6s^2" after "Surface area" starts with 6, and in "x^2 = 4 - see page 5" the dash is no minus.
+    if (/^[-–+=<>≤≥≠±×·⋅*÷/]$/.test(word)) return belongs(2 * k - near, k) || (k > near ? /^\s*(?:\uFFFC|$)/.test(text.slice(words[k].end)) : /\uFFFC\s*$/.test(text.slice(0, words[k].start)));
+    return mathy(word.replace(/[;:?!]+$/, '')) && (!ENGLISH.test(word) || /[=+\-−–*×·⋅÷/<>]$/.test(words[near].word));
   };
-  let first = at;
-  let last = at;
-  while (belongs(first - 1, first) && !/[.,;:?!]$/.test(words[first - 1].word)) first--;
-  while (!/[.,;:?!]$/.test(words[last].word) && belongs(last + 1, last)) last++;
-  const start = words[first].start;
-  const end = words[last].end - (/(?<![.,;:?!])[.,;:?!]+$/.exec(words[last].word)?.[0].length ?? 0);
-  const place = (offset: number): [number, number] => {
-    const part = starts.findLastIndex((s) => s <= offset);
-    return [part, offset - starts[part]];
-  };
-  const [endPart, endOffset] = place(end - 1);
-  return { text: text.slice(start, end), from: place(start), to: [endPart, endOffset + 1] };
+  const out: TypedMath[] = [];
+  let done = -1; // the last word of the piece before
+  for (const hit of hits.sort((a, b) => a - b)) {
+    const at = words.findIndex((w) => w.end > hit);
+    if (at <= done) continue;
+    let first = at;
+    let last = at;
+    while (first - 1 > done && belongs(first - 1, first) && !/[.,;:?!]$/.test(words[first - 1].word)) first--;
+    while (!/[.,;:?!]$/.test(words[last].word) && belongs(last + 1, last)) last++;
+    done = last;
+    const { start } = words[first];
+    const end = words[last].end - (/(?<![.,;:?!])[.,;:?!]+$/.exec(words[last].word)?.[0].length ?? 0);
+    const [endPart, endOffset] = placeOf(parts, end - 1);
+    out.push({ text: text.slice(start, end), start, end, from: placeOf(parts, start), to: [endPart, endOffset + 1] });
+  }
+  return out;
 }
 
 /** The words around a part that are reworded together, as [first, one past the last]. A bold or coloured word belongs to its sentence. */
@@ -118,6 +149,10 @@ export function wordsAround(parts: Part[], at: number): [from: number, to: numbe
   }
   return [from, to];
 }
+
+/** The signs of a line that are lost on somebody who listens. Brackets with raised letters or a link between them are left out, because no words can take their place. */
+export const lostIn = (parts: Part[]): Lost[] =>
+  lostSigns(flatText(parts)).filter(({ from, to, words }) => !words.length || placeOf(parts, to - 1)[0] < wordsAround(parts, placeOf(parts, from)[0])[1]);
 
 /** Every text block inside a block, with the path to it. */
 export function* textBlocks(blocks: Block[], path: number[] = []): Generator<{ block: Exclude<Block, { kind: 'table' }>; path: number[] }> {
