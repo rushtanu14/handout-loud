@@ -2,6 +2,7 @@
 // The tune asks a question and has two holes in it. Where a note is missing, slabs come up through the paper instead. The first one
 // arrives with the teacher's sentence, the second one with the light.
 import type { Clip, Cue } from "./kit.ts";
+import { CHECKED, PIECES } from "./built.ts";
 import { ASKED, CUT, LIT, OFF, RISES } from "./night.ts";
 
 const RATE = 48_000;
@@ -23,6 +24,7 @@ const CHORDS: Record<string, string[]> = {
 const SONG: Record<string, { chords: string[]; loud: number; bright: number; moves?: "a little" | "a lot" }> = {
   black: { chords: ["", "", "", "", "", ""], loud: 0, bright: 420 },
   lamp: { chords: ["", "Bbmaj", "F/A", "C", "Dm7"], loud: 0.75, bright: 620 },
+  built: { chords: ["Bbmaj", "F/A", "Gm", "Bb", "C", "Gm", "C"], loud: 0.6, bright: 900, moves: "a little" },
   light: { chords: ["", "F", "C/E"], loud: 0.9, bright: 1200 },
   end: { chords: ["Bb", "F", ""], loud: 1.1, bright: 1500 },
 };
@@ -286,6 +288,11 @@ export async function score(length: number, starts: Record<string, number>, cues
       env.gain.exponentialRampToValueAtTime(0.05, by + 1.2);
       env.gain.linearRampToValueAtTime(0, by + 1.6);
       hiss(at + CUT, 4.2, env);
+    },
+    built(at) {
+      for (const piece of PIECES) click(at + piece);
+      thud(at + PIECES[1] + 0.1, 0.8);
+      chime(at + CHECKED + 0.4, ["F5", "A5", "C6"], 0.09, 0.85);
     },
     light(at) {
       switched(at + LIT);
