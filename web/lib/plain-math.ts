@@ -71,7 +71,9 @@ function readPlain(text: string): string {
   const keep = (latex: string) => (kept.push(latex), "\uE000");
   const rest = text
     .replace(ROOT, (_, power, inside) => keep(`\\sqrt[${fromPlain(power)}]{${fromPlain(inside)}}`))
-    .replace(INTERVAL, (_, closed, open) => keep(closed === undefined ? `(${fromPlain(open)}\\rbrack ` : `\\lbrack ${fromPlain(closed)})`));
+    .replace(INTERVAL, (_, closed, open) => keep(closed === undefined ? `(${fromPlain(open)}\\rbrack ` : `\\lbrack ${fromPlain(closed)})`))
+    .replace(/(?<=^|\d\s*)(?:in|yd|[dn]m)(?=\^)/g, (unit) => keep(`\\mathrm{${unit}}`)) // "12 in^2" is no "12 is a member of"
+    .replace(/(?<=\d)\s*x\s*(?=\d)/g, " xx "); // "3 x 10^8" is 3 times
   return convertAsciiMathToLatex(rest.replace(FRACTION, "($1)/($2)"))
     .replace(/[_^]\{#\?[^}]*\}|#\?/g, "") // the empty boxes MathLive adds after lim
     .replace(/(\\left\\l(?:brace|brack))(?=[a-z])/gi, "$1 ")

@@ -1,0 +1,73 @@
+// What one press may put right, and what stays with the teacher. That nothing falls between the two is proved for random worksheets in properties.test.ts.
+import assert from 'node:assert/strict';
+import { before, test } from 'node:test';
+import { DOMParser } from '@xmldom/xmldom';
+import { boxesOf } from './boxes.ts';
+import { groupsOf } from './groups.ts';
+import { review, startSpeech } from './listen.ts';
+import { toPage } from './page.ts';
+import { readDocx } from './read-docx.ts';
+import { makeDocx, p, run } from './sample.ts';
+
+before(() => startSpeech());
+const read = (body?: string) => readDocx(makeDocx(body), DOMParser);
+const groups = (body?: string) => {
+  const sheet = read(body);
+  return groupsOf(sheet, boxesOf(sheet.blocks));
+};
+/** A line in which "x{2}" has a raised 2 and "v[0]" a lowered 0. */
+const small = (line: string) => p(line.split(/([{[][^}\]]*[}\]])/).map((text) => (/^[{[]/.test(text) ? run(text.slice(1, -1), `<w:vertAlign w:val="${text[0] === '{' ? 'superscript' : 'subscript'}"/>`) : run(text))).join(''));
+
+test('the sample: ten spots go with one press, four are for the teacher', () => {
+  const { sure, yours } = groups();
+  assert.deepEqual(sure.map(({ kind, spots, was, now }) => [kind, spots.length, was, now]), [
+    ['boxes', 8, 'x equals or x equals', 'x equals Question 1, blank 1 of 2, after x equals, edit or x equals Question 1, blank 2 of 2, after or x equals, edit'],
+    ['math', 1, '1. Use the formula below to solve x2 - 5x plus 6 equals 0.', '1. Use the formula below to solve x squared minus 5 x plus 6 equals 0.'],
+    ['heading', 1, 'Part B: Reading a graph', 'heading level 2, Part B: Reading a graph'],
+  ]);
+  assert.deepEqual(yours.map(({ problem }) => problem.code), ['picture-no-description', 'needs-colour', 'needs-position', 'equation-picture']);
+});
+
+test('typed math becomes an equation without asking only where its small letters are in the file and nothing else could be meant', () => {
+  for (const [line, ...heard] of [
+    ['x{2} - 5x + 6 = 0', 'x squared minus 5 x plus 6 equals 0'], ['3{x}+1 = 27', '3 to the x-th power plus 1 equals 27'], ['3{x + 1} = 27', '3 raised to the x plus 1 power equals 27'], ['Is 2{3} · 2{4} = 2{7}?', 'Is 2 cubed times 2 to the fourth power equals 2 to the seventh power?'],
+    ['v{2} = v[0]{2} + 2ad', 'v squared equals v sub 0 squared plus 2 a d'], ['2(x + 3){2} - 1', '2 times open paren x plus 3 close paren squared minus 1'], ['AB{2} + BC{2} = AC{2}', 'A B squared plus B C squared equals A C squared'],
+    ['x{a+b} = x{a}x{b}', 'x raised to the a plus b power equals x to the a-th power x to the b-th power'], ['Volume (in cm{3})', 'Volume (in cm cubed)'], ['Area = 12 in{2}', 'Area equals 12 in squared'], ['x{2} (or y{2}).', 'x squared (or y squared).'], ['10{-3} m', '10 to the negative 3 power m'],
+    ['5 cm{2} and 3 cm{3}', '5 cm squared and 3 cm cubed'], // two on one line
+  ]) {
+    const sheet = read(small(line));
+    const { sure, yours } = groupsOf(sheet, new Map());
+    assert.deepEqual([sure.map(({ kind, now }) => [kind, now]), yours], [[['math', heard[0]]], []], line);
+  }
+  for (const line of [
+    'x^2 - 5x + 6 = 0', '3^x+1 = 27', 'x^1/2', '√(9 + x{2})', 'x{2}/2', '9.8 m/s{2}', '|x{2}|', // a typed sign leaves open what belongs to it
+    'x2 + y{2} = 4', 'x{2} 3', 'x{2} <= 4', 'x{2}--4', '(x + ){2}', '4(x + 1){2}) = 3', '1,000{2}', 'Ca{2+} + x{2}', 'v[avg] = x{2} + 1', // something was lost already, or is no math of this kind
+    '40{0} + x{2}', 'in 1990{2} the war', 'vitamin C{2} is', 'CO{2}', 'Na{2} + x{2}', 'on page 12{3}', 'x{1}', // degrees, notes and names
+  ]) {
+    const { sure, yours } = groups(small(line));
+    assert.deepEqual([sure, yours.map(({ problem }) => problem.code)], [[], ['typed-math']], line);
+  }
+  for (const look of ['<w:strike/>', '<w:color w:val="C00000"/>', '<w:u w:val="single"/>', '<w:highlight w:val="yellow"/>']) assert.deepEqual(groups(p(run('3x', look) + run('2', '<w:vertAlign w:val="superscript"/>') + run(' + 1 = 4'))).sure, [], look);
+});
+
+test('a bold line becomes a heading without asking, but no name line, answer line, question or line that ends in a colon', () => {
+  const bold = (text: string) => p(run('Rivers'), '<w:pStyle w:val="Heading1"/>') + p(run(text, '<w:b/>')) + p(run('A river runs to the sea.'));
+  for (const line of ['Part B', 'Word Bank', 'Part 2: Reading a map']) assert.deepEqual(groups(bold(line)).sure.map(({ kind, now }) => [kind, now]), [['heading', `heading level 2, ${line}`]], line);
+  for (const line of ['Directions:', 'Date', 'Score', '1) Solve for x', 'T   F', '5 + 7 =']) assert.deepEqual(groups(bold(line)).sure.filter(({ kind }) => kind === 'heading'), [], line);
+  for (const line of ['Name:', 'Date:', 'Answer', 'Your answer:', 'Total points:']) assert.deepEqual(review(read(bold(line))).blocks[1].problems, [], line);
+});
+
+test('the boxes: one number everywhere, whatever they are for', () => {
+  const cell = (inner: string) => `<w:tc>${inner}</w:tc>`;
+  const row = (...cells: string[]) => `<w:tr>${cells.map(cell).join('')}</w:tr>`;
+  const table = `<w:tbl>${row(p(run('Time')), p(run('Speed')))}${row(p(run('1')), p(''))}${row(p(run('2')), p(run('____ m/s')))}</w:tbl>`;
+  const sheet = read(p(run('Name: ____ Date: ____')) + p(run('1. Why did it stop?')) + p('') + p('') + p(run('2. It was ____ and ____.')) + table + `<w:tbl>${row(p(run('3. Why? ____')) + table)}</w:tbl>`);
+  const boxes = boxesOf(sheet.blocks);
+  const [{ spots, was, now }] = groupsOf(sheet, boxes).sure;
+  assert.deepEqual(spots.map(({ path }) => path), [[0], [0], [1], [2], [2], [3, 1, 1], [3, 2, 1, 0], [4, 0, 0, 0], [4, 0, 0, 1, 1, 1], [4, 0, 0, 1, 2, 1, 0]]);
+  assert.equal([...boxes.values()].flat().length, spots.length);
+  assert.equal(toPage(sheet, 'Test.docx').match(/<(?:input|textarea)[^>]* aria-label=/g)!.length, spots.length);
+  assert.deepEqual([was, now], ['1. Why did it stop?', '1. Why did it stop? Answer to 1. Why did it stop? edit, multi line']);
+  // In a table the row is what is heard.
+  assert.deepEqual(groups(table).sure.map(({ was, now }) => [was, now]), [['row 2, Time, column 1, 1, Speed, column 2, blank', 'row 2, Time, column 1, 1, Speed, column 2, Speed where Time is 1, table 1, row 2, edit, multi line']]);
+});

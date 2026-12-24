@@ -147,6 +147,25 @@ export function isEmptyCell(table: TableBlock, row: number, column: number): boo
   return table.rows[row][column].length === 0 && table.spans?.[row][column][1] !== 0 && !corner;
 }
 
+const inCell = (cell: Block[]) => cell.map((b) => (b.kind === 'table' ? '' : words(b))).join(' ').trim();
+const inBold = (cell: Block[]) => /\p{L}/u.test(inCell(cell)) && cell.every((b) => b.kind !== 'table' && b.parts.every((p) => p.type === 'text' && (p.bold || !p.text.trim())));
+const isNumber = (cell: Block[]) => /^[^\p{L}\uFFFC]*\d[^\p{L}\uFFFC]*$/u.test(inCell(cell)); // "12", "$4.50", "3/4"
+/**
+ * Whether the student page says the names of the columns. Word always says them, by the first row. A web page has to be told, and it is
+ * where there is no doubt: a few words in every cell of the first row, nothing joined there, and under it places to write, numbers, or
+ * words that are not bold like the first row. A word bank and two columns to match have none of these.
+ */
+export function namesColumns(table: TableBlock): boolean {
+  const { header, names = 0, rows, spans } = table;
+  if (isGrid(table) || rows.length < names + 2) return false;
+  if (header) return true;
+  const place = (r: number) => rows[r].some((cell, c) => isEmptyCell(table, r, c) || cell.some(hasBlank));
+  const [top, ...below] = rows;
+  if (spans?.[0].some(([wide, high]) => wide > 1 || high !== 1) || place(0) || top.some((cell) => inCell(cell).split(/\s+/).length > 12) || headsOf(table).some((head, r) => r > 0 && head !== 0)) return false;
+  return below.some((_, r) => place(r + 1)) || (top.every(inBold) && !below.some((row) => row.every(inBold)))
+    || (!spans && top.every((cell, c) => !c || /\p{L}/u.test(inCell(cell))) && top.some((cell, c) => /\p{L}/u.test(inCell(cell)) && below.every((row) => isNumber(row[c] ?? []))));
+}
+
 // ---- lines a), b), c) under a question: choices with one answer, or parts to answer one by one?
 const CHOICE_WORD = /^(?:true|false|yes|no|agree|disagree|always|sometimes|never|both|neither|not sure)\W*$|^(?:all|none) of (?:the|these)\b/i;
 const WORD_BANK = /\b(?:word|answer) (?:bank|box|list)\b/i;

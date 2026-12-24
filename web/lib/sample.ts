@@ -13,7 +13,6 @@ const MENDS: Partial<Record<ProblemCode, [done: string, fix: (at: Problem) => Fi
   "picture-no-description": ["Fixed by describing it.", ({ part }) => ({ kind: "describe", part: part!, text: "Figure 1. Distance in meters against time in seconds. The steep line reaches 3 meters at 2 seconds." })],
   "needs-colour": ["Fixed by rewording the line.", ({ part }) => ({ kind: "reword", part: part!, text: "Use the steep line in Figure 1 (red) to find the speed of the cart." })],
   "equation-picture": ["Fixed by typing the equation.", ({ part }) => ({ kind: "equation", part: part!, mathml: "<mi>v</mi><mo>=</mo><mfrac><mi>d</mi><mi>t</mi></mfrac>" })],
-  "table-no-header": ["Fixed by naming the columns.", () => ({ kind: "header-row" })],
 };
 
 /** The sample before and after, one row per check, and the student page it becomes. */
@@ -31,8 +30,7 @@ export function prepare(bytes: Uint8Array) {
     page: toPage(after, "Sample worksheet.docx"),
     rows: rows.map(({ code, done, at, why }) => {
       const { block, problems } = review(before).blocks[at];
-      // A table only loses its column names once it is a web page, so that is how it is read here, before it has any boxes.
-      return { code, done, why, block, before: pieces(block, problems, block.kind === "table" ? new Map() : undefined), after: pieces(after.blocks[at], [], boxes) };
+      return { code, done, why, block, before: pieces(block, problems), after: pieces(after.blocks[at], [], boxes) };
     }),
   };
 }

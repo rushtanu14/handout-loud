@@ -4,7 +4,7 @@
 import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
 import { CHOOSE } from './omml.ts';
-import { columnOf, isFrame, isGrid, label, listsOf, namedBy, numberBlanks, unclearLetters } from './questions.ts';
+import { ANSWER, columnOf, FORM_LINE, isFrame, isGrid, label, listsOf, namedBy, namesColumns, numberBlanks, unclearLetters } from './questions.ts';
 import { inWords } from './signs.ts';
 import { canShow, clip, clipAround, flatText, lostIn, placeOf, startOf, textBlocks, type TypedMath, typedMath, wordsAround } from './text.ts';
 import type { Block, Part, Path, Picture, Problem, ProblemCode, Sound, TableBlock, TextBlock, Worksheet } from './types.ts';
@@ -67,14 +67,14 @@ function wordsFor(mathml: string): string {
 }
 
 const LINE_BREAK = '\uE000'; // a private character no worksheet uses
-/** The pieces of one line with one space between two words and none before a comma, also where one piece ends and the next begins. */
+/** The pieces of one line with one space between two words and none before a comma or a closing bracket, also where one piece ends and the next begins. */
 function tidy(sounds: Sound[]): Sound[] {
   let [begun, gap] = [false, false];
   return sounds.flatMap((sound) => {
     const text = sound.text.replace(/(\s*)(\S*)/g, (_, space: string, word: string) => {
       gap ||= space !== '';
       if (!word) return '';
-      const before = begun && gap && !/^[.,;:?!\uE000]/.test(word) ? ' ' : '';
+      const before = begun && gap && !/^[.,;:?!)\uE000]/.test(word) ? ' ' : '';
       [begun, gap] = [true, false];
       return before + word;
     }).replaceAll(LINE_BREAK, '\n');
@@ -136,13 +136,13 @@ const hearTable = (table: TableBlock, hearing: Hearing) => tidy(tableLines(table
 
 /** One line for the size of the table, then one for each row: what is said before each cell, and which cell it is. */
 export function tableLines(table: TableBlock, { level = DEFAULT, boxes }: Hearing = {}): { before: string; cell?: Cell }[][] {
-  const { rows, spans, header } = table;
+  const { rows, spans } = table;
   if (boxes && isFrame(table)) return [[{ before: '', cell: [0, 0] }]];
-  // Recent Word lets NVDA use the top row as headers without a mark. A web page does not.
+  // Recent Word lets NVDA use the top row as headers without a mark. A web page has to say so.
   const top = (boxes && table.names) || 0;
   // A column is named by its words only. A table or an answer box in there would say itself again in every row.
   const names = rows[top].map((cell) => cell.map((b) => (b.kind === 'table' ? '' : say(b, { level, boxes: boxes && new Map() }))).join(' '));
-  const named = !boxes || (header && !isGrid(table));
+  const named = !boxes || namesColumns(table);
   const name = (r: number, c: number) => names[(named ? namedBy(table, r, c, top) : undefined) ?? -1] || undefined;
   return [
     [{ before: `table with ${rows.length} rows and ${Math.max(...rows.map((row, r) => columnOf(table, r, row.length)))} columns` }],
@@ -241,9 +241,11 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
   const flag = (code: ProblemCode, why: string, more?: Partial<Problem>) => out.push({ code, why, ...(path.length > 1 && { at: path }), ...more });
   if (block.box) flag('text-box', 'A floating box starts here, so the student may hear it at the wrong moment, after the paragraph it is attached to.');
   if (block.kind === 'table') {
-    const values = (block.names ?? 0) + 1;
-    if (!block.header && block.rows.length > values && !isGrid(block)) flag('table-no-header', `Word names the columns by itself, but on a web page the student hears only "${clip(say(block, { boxes: new Map() }).split('\n')[values + 1])}".`);
-    if (block.merged) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
+    // Word takes the names of the columns from the first row, also when a title stands there.
+    const { names = 0, spans = [] } = block;
+    const title = names && !block.header && block.rows.length > names + 1 && !isGrid(block) && block.rows[0][0].map((b) => say(b)).join(' ');
+    if (title) flag('table-no-header', `The student hears the title "${clip(title)}" as the name of every column, because it stands in the first row.`);
+    if (spans.slice(names).some((row) => row.some(([wide, high]) => wide > 1 || high !== 1))) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
     const lists = listsOf(block);
     for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { above, path: [...path, r, c, k], hues, looks }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
     return out;
@@ -261,7 +263,8 @@ export function problems(block: Block, { above = 1, path = [], hues = [], looks 
   const line = text.replaceAll('\uFFFC', '').trim();
   const allBold = !!line && parts.every((i) => i.type === 'image' || (i.type === 'text' && (i.bold || !i.text.trim()))); // a logo may share the line with the title
   const inTable = path.length > 1; // a bold cell is a column name, not a heading
-  if (block.kind === 'paragraph' && !inTable && ((allBold && line.length <= 80 && !/[.,;?!]$/.test(line)) || block.title))
+  const isForm = ANSWER.test(line) || (FORM_LINE.test(line) && line.endsWith(':')); // a bold "Name:" is no heading
+  if (block.kind === 'paragraph' && !inTable && ((allBold && line.length <= 80 && !/[.,;?!]$/.test(line) && !isForm) || block.title))
     flag('fake-heading', 'The student hears this as ordinary text and cannot jump to it, because it only looks like a heading.', { suggest: block.title || !above ? 1 : Math.min(Math.max(2, above), 6) });
   for (const [part, i] of parts.entries()) {
     if (i.type === 'image' && !i.decorative && !i.checked) {
