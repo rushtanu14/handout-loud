@@ -440,6 +440,10 @@
     --lamp: 47vw 63vh;
   }
 }
+/* The worksheet can still be low when the light starts, and in Safari the light would end where it does. */
+:root:active-view-transition #worksheet {
+  min-height: 100vh;
+}
 @keyframes light-on {
   from {
     clip-path: circle(0 at var(--lamp));
