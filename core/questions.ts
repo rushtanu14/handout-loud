@@ -15,6 +15,13 @@ const LONG = /\b(?:explain|describe|why|discuss|justify|compare|contrast|paragra
 // Steps to carry out, not questions to answer in writing.
 const DO = /^(?:copy|read|put|place|add|turn|open|close|cut|light|measure|fill|pour|wait|use|look|listen|watch|take|make|place|remove|stir|heat|repeat|record|complete|colou?r|glue|stick|fold|connect|check|bring|remember|do not|don't|never|always|wear|wash|collect|set up|study|refer|work with|go|start|press|click)\b/i;
 const HOUSEKEEPING = /^(?:name\b\W*(?:date|class|period|$)|(?:write|put|print) (?:your|in|on|neatly)\b|show (?:all )?(?:your|all) (?:work|working|steps)\W*$|find a (?:partner|quiet)|list of\b|(?:learning|lesson) (?:goal|objective|target|intention)|objectives?\b|success criteria|(?:i|we) (?:can|will)\b)/i;
+// A line for the teacher or the student to fill in, which answers none of the questions above it.
+const FORM_LINE = /^(?:(?:total|final|your)\s+)?(?:score|total|marks?|grade|points?|signed|signature|parents?|teacher|name|date|class)\b/i;
+/** Starts something new: "Complete the table." */
+const COMPLETE = /^(?:complete|fill)\b/i;
+// A line with parts to work out, though it asks nothing itself: "Complete these sums."
+const TASKS = /^(?:complete|work|add|subtract|multiply|divide|fill|finish|copy|measure)\b/i;
+const CHOICE_WORD = /^(?:true|false|yes|no|agree|disagree|always|sometimes|never|both|neither|not sure|(?:all|none) of (?:the|these).*)\W*$/i;
 const TRUE_FALSE = /\btrue\b\W+(?:or\W+)?false\b|\bT\s*(?:\/|or)\s*F\b/i;
 const CHOOSE = /\b(?:which|choose|circle|select|pick|tick)\b/i;
 const TYPED_LABEL = /^\s*(?:(?:question|exercise|problem|ex|q)\.?\s*)?\(?(\d{1,3}|[a-z]|[ivx]{1,4})[.):]\s*(?=\s|$|\uFFFC)/i;
@@ -71,7 +78,9 @@ const isOption = (blocks: Block[], i: number): boolean => {
   const parent = blocks[first - 1];
   if (!parent || i - first === 12 || parent.kind === 'table' || (sectionTitle(parent) && !endsAsking(words(parent)))) return false;
   const question = bare(parent);
-  return endsAsking(question) || CHOOSE.test(question) || !asks(question);
+  if (endsAsking(question) || CHOOSE.test(question) || hasBlank(parent) || CHOICE_WORD.test(bare(blocks[first] as TextBlock))) return true;
+  // "A car goes 100 m in 5 s." has parts under it. "The capital of Peru is" has choices.
+  return !asks(question) && !TASKS.test(question) && !/[.!]$/.test(question);
 };
 
 /** The block a box belongs to: the box sits after the last option or the equation, but answers the question above it. */
@@ -95,7 +104,7 @@ function wantsAnswer(blocks: Block[], i: number, lead: string): boolean {
 function lineAsks(blocks: Block[], i: number, b: TextBlock, text: string): boolean {
   if (isQuestionItem(blocks, i + 1)) return false; // directions above a list of questions
   if (isOption(blocks, i + 1)) return endsAsking(text) || CHOOSE.test(text);
-  if (endsAsking(text) || HINT.test(text) || (TICKS.test(text) && asks(text))) return true;
+  if (endsAsking(text) || HINT.test(text) || (TICKS.test(text) && !/^\W*(?:I|we)\b/i.test(text))) return true; // "I can add. □ yes □ not yet" is for the student alone
   if (sectionTitle(b) || !/[.:]["”)]*$/.test(text) || /\b(?:each|following|questions|below)\b/i.test(text)) return false;
   return THEN_WRITE.test(text) || (ORDER.test(text) && !DO.test(text) && !/\banswers?\b/i.test(text));
 }
@@ -123,7 +132,7 @@ function hasSpaceBelow(blocks: Block[], i: number): boolean {
   for (let k = i + 1; k < blocks.length; k++) {
     const later = blocks[k];
     if ((later.kind === 'paragraph' || later.kind === 'list item') && hasBlank(later) && !/[\p{L}\p{N}]/u.test(bare(later))) return true; // only a line to write on, maybe numbered
-    if (sectionTitle(later) || isQuestionItem(blocks, k)) return false;
+    if (sectionTitle(later) || isQuestionItem(blocks, k) || (later.kind !== 'table' && (FORM_LINE.test(words(later)) || COMPLETE.test(words(later))))) return false;
     // A table or equation after the choices is something new, and a gap in a sentence is no room to explain in.
     if (hasBlank(later) && !(long && later.kind !== 'table')) return later.kind === 'paragraph' || !isOption(blocks, i + 1);
     if (later.kind !== 'table' && !isOption(blocks, k) && asks(words(later))) return false;
@@ -131,11 +140,20 @@ function hasSpaceBelow(blocks: Block[], i: number): boolean {
   return false;
 }
 
+/** The rows of a table where every question needs a box of its own: not the names of the columns, and not a row with a place to write in it. */
+function openRows(table: TableBlock): Block[][][] {
+  const asking = ([first]: Block[]) => !!first && first.kind !== 'table' && (numbered(first) || (asks(words(first)) && !/^answers?\b/i.test(words(first))));
+  return table.rows.filter((row, r) => {
+    const names = r <= (table.names ?? 0) && table.rows.length > 1 && !row.some(([first]) => numbered(first));
+    return !names && !row.some((cell, c) => isEmptyCell(table, r, c) || (cell.some(hasBlank) && !asking(cell)));
+  });
+}
+
 export function markQuestions(blocks: Block[]): void {
   let lead = '';
   for (const [i, b] of blocks.entries()) {
     if (b.kind === 'table') {
-      if (!hasBlank(b)) for (const row of b.rows.length > 1 ? b.rows.slice(1) : b.rows) for (const cell of row) markQuestions(cell);
+      openRows(b).flat().forEach(markQuestions);
       continue;
     }
     if (isOption(blocks, i)) continue;
@@ -157,7 +175,9 @@ export function markQuestions(blocks: Block[]): void {
 export function withoutSpace(blocks: Block[]): number[] {
   const answered = new Set(blocks.flatMap((b, i) => (b.kind !== 'table' && b.answer ? [questionFor(blocks, i)] : [])));
   return blocks.flatMap((b, i) => {
-    if (b.kind === 'table' || !(isQuestionItem(blocks, i) || isOrder(blocks, i, b)) || b.answer !== undefined || answered.has(b)) return [];
+    if (b.kind === 'table') return openRows(b).flat().some((cell) => withoutSpace(cell).length) ? [i] : [];
+    const asked = isQuestionItem(blocks, i) || isOrder(blocks, i, b) || (b.kind === 'heading' && !!b.list && endsAsking(words(b)));
+    if (!asked || b.answer !== undefined || answered.has(b)) return [];
     return hasBlank(b) || hasParts(blocks, i, b) || hasSpaceBelow(blocks, i) ? [] : [i];
   });
 }

@@ -211,6 +211,70 @@ test('numbered lines and orders with nowhere to answer are listed, and lines wit
   assert.deepEqual(withoutSpace(applyFix(w, [0], { kind: 'answer-space', lines: 0 }).blocks), []); // the teacher has decided
 });
 
+test('squares inside a sum or a word are places to write, and squares that start a line are one choice', () => {
+  const count = (...lines: string[]) => labels(read(lines.map((l) => p(run(l))).join(''))).length;
+  assert.equal(count('4 cm = □ mm   7 m = □ cm'), 2);
+  assert.equal(count('c□t  d□g'), 2);
+  assert.equal(count('3 miles = [ ] km = [ ] m'), 2);
+  assert.equal(count('The sun is a star. ☐ True ☐ False', 'Water is an element. ☐ True ☐ False'), 2);
+  assert.equal(count('Tick the mammals: ☐ shark ☐ dolphin ☐ whale'), 1);
+  assert.equal(count('I can add fractions. ☐ yes ☐ not yet'), 0);
+  assert.deepEqual(labels(read(words([['Statement', 'Your answer'], ['The sun is a star.', '☐ True ☐ False'], ['Water is an element.', '☐ True ☐ False']]))).length, 2);
+});
+
+test('questions in a table: every one has a place to answer, also in the first row and next to an empty cell', () => {
+  const grid = words([['1. Solve 3x + 5 = 20', '2. Solve 2x - 1 = 9'], ['3. Solve x + 4 = 11', '4. Solve 5x = 45'], ['5. Solve 7x = 49', '']]);
+  assert.deepEqual(labels(read(grid)).map((name) => /\d\. Solve/.exec(name)?.[0]), ['1. Solve', '2. Solve', '3. Solve', '4. Solve', '5. Solve']);
+  assert.equal(labels(read(words([['Question', 'Points'], ['What is a mammal?', '2'], ['Name a river.', '1']]))).length, 2); // the names of the columns are no questions
+  assert.equal(labels(read(words([['1. The capital of Peru is ____.', '2. What is the capital of Chile?']]))).length, 2);
+  assert.equal(labels(read(words([['What is a mammal?', 'Answer: ____']]))).length, 1);
+  // Not understood as a question, so the teacher hears about it.
+  assert.deepEqual(withoutSpace(read(p(run('Try these.')) + words([['1. Heat the water.', '2. Name a river.']])).blocks), [1]);
+});
+
+test('a score line, a signature or a table to complete is not the answer space of the question above it', () => {
+  const page = (...lines: string[]) => labels(read(lines.map((l) => p(run(l))).join('')));
+  assert.deepEqual(page('1. What is the capital of Peru?', '2. What is the capital of Chile?', 'Score: ____ / 2'), ['Answer to 1. What is the capital of Peru?', 'Answer to 2. What is the capital of Chile?', 'Blank 1, after Score']);
+  assert.equal(page('1. What is a mammal?', 'Parent signature: ____').length, 2);
+  assert.equal(labels(read(p(run('3. What is a mammal?')) + p(run('Complete the table.')) + words([['Animal', 'Legs'], ['Dog', '']]))).length, 2);
+  assert.equal(page('2. Find the speed of the cart.', 'Speed: ____ m/s').length, 1); // this one is
+});
+
+test('numbers with nothing after them are places to write, and keep the numbers after them right', () => {
+  const list = (id: number, ...lines: string[]) => lines.map((l) => p(l && run(l), num(id))).join('');
+  const w = read(p(run('Name three metals.')) + list(1, '', '', '', 'Which metal rusts?'));
+  assert.deepEqual(story(w).map((l) => l.replace(/ edit.*/, '')), ['Name three metals.', '1. Blank 1, after 1, space for Name three metals.', '2. Blank 2, after 2, space for Name three metals.', '3. Blank 3, after 3, space for Name three metals.', '4. Which metal rusts? Answer to 4. Which metal rusts?']);
+  assert.match(toPage(w, 'Test.docx'), /<li value="4">Which metal rusts\?/);
+  assert.deepEqual(labels(read(list(1, 'What is iron?', ''))), ['Answer to 1. What is iron?']); // left over from pressing Enter
+  assert.equal(read(list(1, 'What is iron?') + p(run('2, but hidden', '<w:vanish/>'), num(1)) + list(1, 'What is tin?')).blocks.length, 2);
+});
+
+test('parts of a task get a box each, and choices share one', () => {
+  const page = (...lines: string[]) => labels(read(lines.map((l) => p(run(l))).join('')));
+  assert.equal(page('1. Complete these sums.', 'a) 5 + 7 =', 'b) 8 + 6 =', 'c) 9 + 4 =').length, 3);
+  assert.equal(page('1. Complete these sums:', 'a) 5 + 7 =', 'b) 8 + 6 =').length, 2);
+  assert.equal(page('2. A car goes 100 m in 5 s.', 'a) its average speed', 'b) its acceleration').length, 2);
+  assert.equal(page('3. A mammal has hair.', 'a) true', 'b) false').length, 1);
+  assert.equal(page('4. The capital of Peru is', 'a) Lima', 'b) Quito', 'c) Cusco').length, 1);
+  assert.equal(page('5. The capital of Peru is ____.', 'a) Lima', 'b) Quito').length, 1);
+});
+
+test('numbers from a list style, old drop-downs and one ruled line after a label', () => {
+  const numbering = NUMBERING.replace('</w:numbering>', `<w:abstractNum w:abstractNumId="8">${lvl(0, 'decimal', 'Q%1')}</w:abstractNum><w:abstractNum w:abstractNumId="9"><w:numStyleLink w:val="Questions"/></w:abstractNum><w:num w:numId="8"><w:abstractNumId w:val="8"/></w:num><w:num w:numId="9"><w:abstractNumId w:val="9"/></w:num></w:numbering>`);
+  const styles = '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="numbering" w:styleId="Questions"><w:pPr><w:numPr><w:numId w:val="8"/></w:numPr></w:pPr></w:style></w:styles>';
+  const w = readDocx(makeDocx(p(run('What is iron?'), num(9)) + p(run('What is tin?'), num(9)), [], { 'word/numbering.xml': numbering, 'word/styles.xml': styles }), DOMParser);
+  assert.deepEqual((w.blocks as TextBlock[]).map((b) => b.list?.text), ['Q1', 'Q2']);
+  const old = '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:ddList><w:result w:val="0"/><w:listEntry w:val="fish"/><w:listEntry w:val="amphibian"/></w:ddList></w:ffData></w:fldChar></w:r>';
+  assert.deepEqual(read(p(run('A frog is a ') + old)).lost, ['drop-down choices: fish, amphibian']);
+  const ruled = p('', '<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="auto"/></w:pBdr>');
+  assert.deepEqual(labels(read(p(run('Reason:')) + ruled)), ['Blank 1, space for Reason:']);
+});
+
+test('a row of dashes after words is a blank, one that divides the page or points somewhere is not', () => {
+  const blanks = (line: string) => labels(read(p(run(line)) + p(run('End')))).length;
+  assert.deepEqual(['x = -----', 'Name: ————————', '----------', 'ice ----> water', '5 - 3 = 2'].map(blanks), [1, 1, 0, 0, 0]);
+});
+
 test('squares, borders under empty lines, and room after a label are places to write', () => {
   const blanks = (body: string) => labels(read(body)).filter((name) => name.startsWith('Blank'));
   assert.deepEqual(blanks(p(run('12 - □ = 7')) + p(run('8 + [   ] = 10'))), ['Blank 1, after 12 -', 'Blank 2, after 8 +']);

@@ -41,7 +41,7 @@ function fixed(worksheet: Worksheet, block: Block, fix: Fix): Block {
     let n = Math.max(0, ...Array.from(textBlocks(worksheet.blocks), (b) => b.block.parts).flat().map((p) => (p.type === 'blank' ? p.n : 0)));
     const [from, to] = wordsAround(block.parts, fix.part);
     const run = block.parts.slice(from, to) as TextPart[];
-    const look = Object.fromEntries(Object.entries(run[0]).filter(([key, value]) => run.every((words) => words[key as keyof TextPart] === value)));
+    const look = Object.fromEntries(Object.entries(run[0]).filter(([key, value]) => key !== 'struck' && run.every((words) => words[key as keyof TextPart] === value)));
     return { ...block, parts: block.parts.toSpliced(from, to - from, ...cutBlanks([{ ...look, type: 'text', text: fix.text }], () => ++n)) };
   }
   if (part?.type !== 'image') throw new TypeError('Only a picture can be described.');
@@ -70,19 +70,10 @@ function withEquation(block: TextBlock, at: number, equation: Part): TextBlock {
 /** Where each block of a worksheet is in a later copy of the same file, for the blocks that did not change. Their fixes still fit. */
 export function sameBlocks(was: Block[], now: Block[]): Map<number, number> {
   // Numbers and answer space depend on the lines around a block, so they do not count as a change.
-  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'id', 'answer', 'number'].includes(key) ? undefined : key === 'list' ? value?.level : value));
+  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'number'].includes(key) ? undefined : key === 'list' ? value?.level : value));
   const places = Map.groupBy(now.keys(), (i) => text(now[i]));
   return new Map(was.flatMap((block, i): [number, number][] => {
     const at = places.get(text(block))?.shift();
     return at === undefined ? [] : [[i, at]];
   }));
-}
-
-/** The new id of each picture and equation in those blocks. Adding something higher up changes them all. */
-export function sameParts(was: Block[], now: Block[]): Map<number, number> {
-  const ids = (block: Block) => Array.from(textBlocks([block]), (b) => b.block.parts).flat().flatMap((part) => ('id' in part && part.id !== undefined ? [part.id] : []));
-  return new Map(Array.from(sameBlocks(was, now), ([i, at]) => {
-    const later = ids(now[at]);
-    return ids(was[i]).map((id, k): [number, number] => [id, later[k]]);
-  }).flat());
 }

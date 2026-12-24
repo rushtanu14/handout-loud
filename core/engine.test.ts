@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { strToU8, zipSync } from 'fflate';
-import { applyFix, blockAt, sameBlocks, sameParts } from './fix.ts';
+import { applyFix, blockAt, sameBlocks } from './fix.ts';
 import { boxesOf } from './boxes.ts';
 import { MOST, problems, review, say, sayMath, startSpeech } from './listen.ts';
 import { safeMathml } from './mathml.ts';
@@ -246,6 +246,14 @@ test('text boxes are read once, and pictures in a group each count', () => {
   assert.deepEqual(partsOf(p(`<w:r><w:drawing><wp:docPr id="9" name="Group"/>${pic(1)}${pic(2)}</w:drawing></w:r>${run('Look')}`)).filter((i) => i.type === 'image').map((i) => i.alt), ['Photo 1', 'Photo 2']);
 });
 
+test('a picture in a text box counts once, and rows that Word does not show are not on the page', () => {
+  const inBox = `<w:r><w:drawing><wp:anchor><wp:docPr id="7" name="Text Box 7"/><wps:wsp><wps:txbx><w:txbxContent>${p(run('Look:') + image(1, 'Graph', 4, 3))}</w:txbxContent></wps:txbx></wps:wsp></wp:anchor></w:drawing></w:r>`;
+  assert.equal(read(p(inBox)).blocks.flatMap((b) => (b as TextBlock).parts).filter((i) => i.type === 'image').length, 1);
+  const row = (text: string, pr = '') => `<w:tr>${pr && `<w:trPr>${pr}</w:trPr>`}${cell(p(text && run(text)))}${cell(p(''))}</w:tr>`;
+  const w = read(`<w:tbl>${row('Metal')}${row('Iron')}${row('', '<w:del w:id="1" w:author="T"/>')}${row('', '<w:hidden/>')}</w:tbl>`);
+  assert.equal((w.blocks[0] as TableBlock).rows.length, 2);
+});
+
 test('joined cells: each remembers what it covers', () => {
   const [t] = read(tbl([cell(p(run('Metal')), '<w:vMerge w:val="restart"/>'), cell(p(run('Tests')), '<w:gridSpan w:val="2"/>')], [cell(p(''), '<w:vMerge/>'), cell(p(run('Acid'))), cell(p(run('Water')))])).blocks as TableBlock[];
   assert.deepEqual(t.spans, [[[1, 2], [2, 1]], [[1, 0], [1, 1], [1, 1]]]);
@@ -313,9 +321,54 @@ test('after the file is changed in Word, each line that stayed the same is found
   const picture = p(image(1, 'Graph', 4, 3));
   const table = (text: string) => tbl([cell(p(run('A'))), cell(p(run('B')))], [cell(p(run(text))), cell(p(''))]);
   assert.deepEqual([...sameBlocks(read(a + b + picture + c + table('1')).blocks, read(p(run('New first ____')) + a + b + picture + c + table('2')).blocks)], [[0, 1], [1, 2], [2, 3], [3, 4]]);
-  // A picture that was left as it is stays that one, though a new picture above takes its id.
-  const two = p(image(1, 'Graph', 4, 3) + image(2, 'Graph', 4, 3)) + tbl([cell(p(image(3, 'Map', 4, 3)))]);
-  assert.deepEqual([...sameParts(read(two).blocks, read(p(image(4, 'New', 4, 3)) + two).blocks)], [[0, 1], [1, 2], [2, 3]]);
+  // A picture that was left as it is stays that one when another is added above it.
+  const two = p(run('Look.') + image(1, 'Graph', 4, 3) + image(2, 'Graph', 4, 3));
+  const ids = (body: string) => problems(read(body).blocks.at(-1)!).map((q) => q.id);
+  assert.deepEqual(ids(p(image(1, 'New', 4, 3)) + two), ids(two));
+  assert.equal(new Set(ids(two)).size, 2);
+});
+
+test('what Word hides never reaches the student, in words or in an equation, and the teacher is told', () => {
+  const HIDE = '<w:vanish/>';
+  const secret = (t: string) => r(t).replace('<w:rPr>', `<w:rPr>${HIDE}`);
+  const seen = (body: string, files?: Record<string, string>) => {
+    const w = readDocx(makeDocx(p(run('1. Solve 2x + 1 = 11.')) + body, [], files), DOMParser);
+    return { page: /<main>[^]*(?=<section id="hand-in")/.exec(toPage(w, 'Test.docx'))![0].replace(/<[^>]*>/g, ''), told: w.elsewhere, unsure: review(w).blocks.flatMap((b) => b.problems).filter((q) => q.code === 'equation-unsure').map((q) => q.why) };
+  };
+  const key = seen(p(run('Answer: ', HIDE) + math(secret('x=5'), frac(secret('3'), secret('8')))));
+  assert.doesNotMatch(key.page, /Answer:|5|8/);
+  assert.deepEqual([key.told, key.unsure], [[['hidden text', 'Answer: x=538']], []]);
+  // Half of an equation: the hidden half stays out, and the teacher is asked about the rest.
+  const half = seen(p(math(r('y='), secret('5'))));
+  assert.doesNotMatch(half.page, /5/);
+  assert.match(half.unsure[0], /^This equation has a part that Word hides, so/);
+  // Hidden by the style of the paragraph.
+  const styles = '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Key"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>';
+  assert.doesNotMatch(seen(p(run('Key ') + math(r('x=5')), '<w:pStyle w:val="Key"/>'), { 'word/styles.xml': styles }).page, /Key|5/);
+
+  const WHITE = '<w:color w:val="FFFFFF"/>';
+  const white = seen(p(run('Lima', WHITE)));
+  assert.doesNotMatch(white.page, /Lima/);
+  assert.deepEqual(white.told, [['white text', 'Lima']]);
+  // White on a colour can be read, so it stays.
+  const shade = '<w:shd w:val="clear" w:color="auto" w:fill="1F3864"/>';
+  assert.match(seen(tbl([cell(p(run('Element', WHITE)), shade)], [cell(p(run('Iron')))])).page, /Element/);
+  assert.match(seen(p(run('Part B', WHITE), shade)).page, /Part B/);
+  assert.match(seen(p(run('Part C', WHITE + shade))).page, /Part C/);
+});
+
+test('words that only work by eye keep their look on the page, and the lines that point at them are flagged', () => {
+  const found = (body: string) => review(read(body)).blocks.map((b) => b.problems.filter((q) => q.code === 'needs-look').map((q) => q.found));
+  const ask = p(run('What does the underlined word mean?')) + p(run('Copy the words in italics.'));
+  const text = (pr: string) => p(run('The dog was ') + run('ravenous', pr) + run(' after the trek.'));
+  assert.deepEqual(found(text('') + ask), [[], [], []]); // nothing looks different, so there is nothing to see
+  assert.deepEqual(found(text(UNDERLINE) + ask), [[], ['underlined'], []]);
+  assert.deepEqual(found(text('<w:i/>') + ask), [[], [], ['in italics']]);
+  assert.match(toPage(read(text('<w:i/>')), 'Test.docx'), /was <em>ravenous<\/em> after/);
+  const left = read(p(run('2. What is 9 x 9?', '<w:strike/>')));
+  assert.match(toPage(left, 'Test.docx'), /<s>2\. What is 9 x 9\?<\/s>/);
+  assert.deepEqual(review(left).blocks[0].problems.map((q) => [q.code, q.why]), [['needs-look', '"2. What is 9 x 9?" is crossed out, but the student hears it like any other words.']]);
+  assert.deepEqual(review(applyFix(left, [0], { kind: 'reword', part: 0, text: '2. Leave this one out.' })).blocks[0].problems, []);
 });
 
 test('files made to be slow or huge are read quickly or refused', () => {

@@ -53,9 +53,13 @@ function tokens(run: MathRun, skip: string) {
   return out;
 }
 
-/** `seen` collects every text node that was used, so the caller can prove none was lost. */
-export function ommlToMathml(root: Element, seen: Set<Node>): { mathml: string; problems: string[] } {
+/**
+ * `seen` collects every text node that was used, so the caller can prove none was lost. `keepOut` says which runs Word
+ * hides. Gives nothing for an equation that is hidden as a whole.
+ */
+export function ommlToMathml(root: Element, seen: Set<Node>, keepOut: (run: Element) => boolean = () => false): { mathml: string; problems: string[] } | undefined {
   const problems: string[] = [];
+  let [kept, hidden] = [false, false];
   const val = (pr: MaybeNode, name: string, missing = '') => (kid(pr, name) ? (attr(kid(pr, name), 'val') ?? '') : missing);
 
   function row(n: MaybeNode, skip = ''): string[] {
@@ -71,6 +75,11 @@ export function ommlToMathml(root: Element, seen: Set<Node>): { mathml: string; 
         out.push((Object.hasOwn(BUILD, tag(c)) ? BUILD[tag(c)] : unknown)(c));
         continue;
       }
+      if (keepOut(c)) {
+        hidden = true;
+        continue;
+      }
+      kept = true;
       let text = '';
       for (const t of flat(c)) {
         if (tag(t) === 'm:t') seen.add(t), (text += t.textContent);
@@ -180,5 +189,7 @@ export function ommlToMathml(root: Element, seen: Set<Node>): { mathml: string; 
     },
   };
 
-  return { mathml: `<math xmlns="http://www.w3.org/1998/Math/MathML">${row(root).join('')}</math>`, problems };
+  const mathml = `<math xmlns="http://www.w3.org/1998/Math/MathML">${row(root).join('')}</math>`;
+  if (hidden) problems.unshift('a part that Word hides');
+  return hidden && !kept ? undefined : { mathml, problems };
 }

@@ -19,10 +19,14 @@ export const SPOT: Record<Exclude<ProblemCode, "blank" | "not-read" | "outside-p
   "typed-math": "Math typed as plain text",
   "needs-colour": "Needs colour to follow",
   "needs-position": "Points to a place on the page",
+  "needs-look": "Only works by eye",
   "table-no-header": "Table with no column names",
   "table-merged": "Joined cells",
   "text-box": "Floating text box",
 };
+
+/** What the new words of a line have to do without. */
+const WITHOUT: Partial<Record<ProblemCode, string>> = { "needs-colour": "colour", "needs-position": "pointing at the page", "needs-look": "how the words look" };
 
 const LEVELS = ["the title", "a main part", "inside a part", "", "", ""];
 
@@ -49,7 +53,7 @@ export function FixForm(props: FormProps) {
   const advice = useId();
   if (problem.code === "fake-heading") return <Heading {...props} />;
   if (problem.code === "table-no-header") return <Columns {...props} />;
-  if (problem.code === "needs-colour" || problem.code === "needs-position") return <Reword {...props} />;
+  if (problem.code in WITHOUT) return <Reword {...props} />;
   if (problem.code === "picture-no-description" || describing) return <Describe {...props} draft={draft?.describing ? draft : undefined} />;
   if (problem.code === "equation-picture") return <Equation {...props} typed={[]} other={<Button onClick={() => setDescribing(true)}>It is not an equation</Button>} />;
   if (problem.code === "typed-math") return <Equation {...props} typed={(block as TextBlock).parts} />;
@@ -223,7 +227,7 @@ function Reword({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
     >
       {(wrong) => (
         <label className="block text-lg font-semibold">
-          Say it without {problem.code === "needs-colour" ? "colour" : "pointing at the page"}
+          Say it without {WITHOUT[problem.code]}
           <Textarea
             ref={field}
             value={text}

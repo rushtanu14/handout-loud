@@ -119,6 +119,15 @@ const PLACE = new RegExp([
   `\\b(?:${FIGURE}|box|text|page)\\s+opposite\\b|\\bopposite\\s+page\\b`,
 ].join('|'), 'i');
 
+/** Words that point at how other words look, and the look they need. They only matter when the worksheet has words like that. */
+const LOOKS: [look: Look, direction: RegExp][] = [
+  ['line', /\bunderlined\b/i],
+  ['bold', /\bin bold\b|\bbold(?:ed)? (?:words?|text|letters?|print|type|terms?|phrases?|sentences?|numbers?)\b/i],
+  ['italic', /\bin italics?\b|\bitalic(?:i[sz]ed)? (?:words?|text|letters?|terms?|phrases?|sentences?)\b/i],
+  ['struck', /\bcrossed[- ]out\b|\bstruck[- ](?:out|through)\b/i],
+];
+type Look = 'line' | 'bold' | 'italic' | 'struck';
+
 /** A description somebody meant. Word also writes file names there, and guesses of its own. */
 const FILE_NAME = /^\S+\.(?:png|jpe?g|gif|bmp|webp|emf|wmf|svg|tiff?)$|^(?:image|picture|img|photo|screenshot|graphic|chart|diagram)[\s_-]*\d*$/i;
 const GUESSED = /\s*(?:description automatically generated(?: with \w+ confidence)?|AI-generated content may be incorrect)\.?/gi;
@@ -137,10 +146,12 @@ interface Around {
   path?: Path;
   /** Colours the teacher gave to words anywhere in the worksheet. */
   hues?: string[];
+  /** The other looks that words in the worksheet have. */
+  looks?: Set<Look>;
 }
 
 /** What goes wrong in one block. */
-export function problems(block: Block, { above = 1, path = [], hues = [] }: Around = {}): Problem[] {
+export function problems(block: Block, { above = 1, path = [], hues = [], looks }: Around = {}): Problem[] {
   const out: Problem[] = [];
   const flag = (code: ProblemCode, why: string, more?: Partial<Problem>) => out.push({ code, why, ...(path.length > 1 && { at: path }), ...more });
   if (block.box) flag('text-box', 'A floating box starts here, so the student may hear it at the wrong moment, after the paragraph it is attached to.');
@@ -148,7 +159,7 @@ export function problems(block: Block, { above = 1, path = [], hues = [] }: Arou
     const values = (block.names ?? 0) + 1;
     if (!block.header && block.rows.length > values) flag('table-no-header', `Word names the columns by itself, but on a web page the student hears only "${clip(say(block, { boxes: new Map() }).split('\n')[values + 1])}".`);
     if (block.merged) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
-    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { above, path: [...path, r, c, k], hues }));
+    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { above, path: [...path, r, c, k], hues, looks }));
     return out;
   }
   const { parts } = block;
@@ -183,6 +194,13 @@ export function problems(block: Block, { above = 1, path = [], hues = [] }: Arou
   for (const [code, m, reason] of [['needs-colour', COLOUR.exec(text) ?? used, 'does not help a student who cannot see the colours'], ['needs-position', PLACE.exec(text), 'does not help a student who cannot see the page']] as const) {
     if (m) flag(code, `The student hears "${m[0]}", which ${reason}.`, { part: partAt(m.index), found: m[0] });
   }
+  const pointed = LOOKS.map(([look, direction]) => (looks?.has(look) ? direction.exec(text) : null)).find((m) => m);
+  if (pointed) flag('needs-look', `The student hears "${pointed[0]}", but not which words those are.`, { part: partAt(pointed.index), found: pointed[0] });
+  const struck = parts.findIndex((i) => i.type === 'text' && i.struck && /[\p{L}\p{N}]/u.test(i.text));
+  if (struck >= 0) {
+    const found = flatText([parts[struck]]).trim();
+    flag('needs-look', `"${clip(found)}" is crossed out, but the student hears it like any other words.`, { part: struck, found });
+  }
   const typed = typedMath(parts);
   if (typed) {
     const heard = say({ ...block, kind: 'paragraph', list: null, parts: [{ type: 'text', text: typed.text }] });
@@ -195,12 +213,13 @@ export function problems(block: Block, { above = 1, path = [], hues = [] }: Arou
 export function review(worksheet: Worksheet): { blocks: { block: Block; path: Path; problems: Problem[] }[]; file: Problem[] } {
   const parts = Array.from(textBlocks(worksheet.blocks), ({ block }) => block.parts).flat();
   const hues = [...new Set(parts.flatMap((i) => (i.type === 'text' ? [i.colour, i.mark] : [])))].filter((hue) => hue !== undefined);
+  const looks = new Set((['line', 'bold', 'italic', 'struck'] as const).filter((look) => parts.some((i) => i.type === 'text' && i[look] && i.text.trim())));
   // With no title, the first line that looks like a heading is most likely the title.
   let above = worksheet.blocks.some((b) => b.kind === 'heading' && b.level <= 1) ? 1 : 0;
   const blocks = worksheet.blocks.map((block, i) => {
     if (block.kind === 'heading') above = block.level;
     // Floating boxes in a row are one question to the teacher, not one for each line in them.
-    const found = problems(block, { above, path: [i], hues }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
+    const found = problems(block, { above, path: [i], hues, looks }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
     return { block, path: [i], problems: found };
   });

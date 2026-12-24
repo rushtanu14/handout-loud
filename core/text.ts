@@ -7,13 +7,14 @@ export class NotReadable extends Error {}
 export type TextPart = Extract<Part, { type: 'text' }>;
 
 // Three or more underscores, or a lone pair (so __init__ is left alone), or a dotted line.
-const LINE = String.raw`_{3,}|_(?:[ \u00a0]_){2,}(?!_)|(?<![\p{L}\p{N}_])__(?![\p{L}\p{N}_])|…{3,}|[.…]{6,}`;
+// Dashes only after words, because a row of them alone divides the page. "---->" is an arrow.
+const LINE = String.raw`_{3,}|_(?:[ \u00a0]_){2,}(?!_)|(?<![\p{L}\p{N}_])__(?![\p{L}\p{N}_])|…{3,}|[.…]{6,}|(?<=[\p{L}\p{N}:=).,?][ \u00a0]*)[-–—]{4,}(?![-–—]|[ \u00a0]*[>→▶])`;
 // A square to write in or tick, drawn or typed as [  ].
 const SQUARE = String.raw`[□▢⬜⬚☐]|\[[ \u00a0]+\]|\([ \u00a0]{2,}\)`;
 const BLANK = new RegExp(`${LINE}|${SQUARE}`, 'gu');
 const LINE_ONLY = new RegExp(LINE, 'gu');
-/** Two squares or more, each in front of a word, such as "□ Yes □ No". That is one choice to make, not a blank for each square. */
-export const TICKS = new RegExp(`(?:${SQUARE})\\s*\\p{L}.*(?:${SQUARE})\\s*\\p{L}`, 'u');
+/** Two squares or more, each in front of a word, at the start of a line or a sentence: "□ Yes □ No". That is one choice to make, not a blank for each square. */
+export const TICKS = new RegExp(`(?:^\\s*|[.?!:]\\s+)(?:${SQUARE})\\s*\\p{L}.*(?:${SQUARE})\\s*\\p{L}`, 'u');
 
 /** Cuts the answer blanks out of a run of text parts. A blank may be spread over several of them. */
 export function cutBlanks(parts: TextPart[], newBlank: () => number, spots: [start: number, end: number][] = []): Part[] {

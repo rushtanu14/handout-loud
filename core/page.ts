@@ -63,6 +63,8 @@ export function toPage(worksheet: Worksheet, file: string): string {
       if (i.script) html = `<${i.script}>${html}</${i.script}>`;
       if (i.line && !i.href) html = `<u>${html}</u>`;
       if (i.bold && block.kind !== 'heading') html = `<strong>${html}</strong>`;
+      if (i.italic) html = `<em>${html}</em>`;
+      if (i.struck) html = `<s>${html}</s>`;
       if (i.colour) html = `<span class="ink ${i.colour}">${html}</span>`;
       if (i.mark) html = `<mark class="${i.mark}">${html}</mark>`;
       return i.href ? `<a href="${esc(i.href)}">${html}</a>` : html;

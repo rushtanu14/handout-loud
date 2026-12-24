@@ -40,6 +40,8 @@ const inside = (n: Node, test: (up: Element) => boolean) => {
   for (let up = n.parentNode as Maybe<Element>; up?.localName; up = up.parentNode as Maybe<Element>) if (test(up)) return up;
 };
 const shown = (n: Node) => !inside(n, (up) => HIDDEN.has(up.localName));
+/** What a drawing holds itself, without what is in a text box of it. */
+const within = (n: Element, name: string) => all(n, name).filter((c) => shown(c) && inside(c, (up) => up === n || up.localName === 'txbxContent') === n);
 const joined = (nodes: Element[]) => nodes.map((n) => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
 
 function refuseOtherFiles(bytes: Uint8Array): void {
@@ -140,7 +142,9 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     const level = +(val(kid(numPr, 'ilvl')) ?? 0);
     const num = nums.get(id);
     if (!num || !(level >= 0 && level <= 8)) return null; // numId 0 means "not a list"
-    const abs = val(kid(num, 'abstractNumId'));
+    // The numbers of a list style are kept with the style.
+    const named = styles.get(val(kid(abstracts.get(val(kid(num, 'abstractNumId'))), 'numStyleLink')));
+    const abs = val(kid(nums.get(val(kid(kid(kid(named, 'pPr'), 'numPr'), 'numId'))) ?? num, 'abstractNumId'));
     const at = (parent: Maybe<Element>, name: string, l: number) => kids(parent).find((n) => tag(n) === name && +(attr(n, 'ilvl') ?? -1) === l);
     const def = (l: number) => kid(at(num, 'lvlOverride', l), 'lvl') ?? at(abstracts.get(abs), 'lvl', l);
     const override = val(kid(at(num, 'lvlOverride', level), 'startOverride'));
@@ -162,7 +166,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   // ---- text, equations and pictures inside a paragraph
   const seen = new Set<Node>();
   const hidden: string[] = [];
-  let ids = 0;
+  const white: string[] = [];
   /** Shares of the picture hidden at each edge. Word writes them in two ways: 25000 (of 100000), and 16384f (of 65536) or 0.25. */
   function cropOf(n: Maybe<Element>, old: Maybe<Element>): Picture['crop'] {
     const cut = all(n, 'srcRect')[0];
@@ -171,7 +175,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     return crop.some((edge) => edge > 0.002) ? (crop.map((edge) => Math.max(edge, 0)) as Picture['crop']) : undefined;
   }
   function pictures(n: Element): Part[] {
-    const own = (name: string) => all(n, name).filter(shown);
+    const own = (name: string) => within(n, name);
     const [outer] = own('docPr');
     const [size] = own('extent');
     const sources = [...own('blip').map((b) => ({ id: attr(b, 'embed'), holder: inside(b, (up) => up.localName === 'pic'), old: undefined })), ...own('imagedata').map((d) => ({ id: attr(d, 'id'), holder: undefined, old: d }))];
@@ -182,7 +186,6 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       const crop = cropOf(holder, old);
       return {
         type: 'image',
-        id: ids++,
         alt: (attr(grouped, 'descr') ?? attr(outer, 'descr') ?? attr(own('shape')[0], 'alt') ?? '').trim(),
         name: `${attr(grouped ?? outer, 'name') ?? ''} ${file?.target.split('/').pop() ?? ''}`.trim(),
         src: file && mime && !file.external && zip[file.target] ? `data:${mime};base64,${btoa(strFromU8(zip[file.target], true))}` : null,
@@ -195,10 +198,27 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     return sources.length ? sources.map((s) => one(s.id, s.holder, s.old)) : [one(undefined, undefined, undefined)];
   }
 
+  /** Something behind the words, so white ones can be read: a colour on the words, the paragraph, the cell or the table, or a drawn box. */
+  function shaded(r: Element, pPr: Maybe<Element>): boolean {
+    const filled = (pr: Maybe<Element>) => !!pr && all(pr, 'shd').some((n) => !['', 'auto', 'ffffff'].includes((attr(n, 'fill') ?? '').toLowerCase()));
+    const byStyle = (id: Maybe<string>) => !!inherit(id, (s) => filled(s) || undefined);
+    const table = inside(r, (up) => up.localName === 'tbl');
+    return !!kid(kid(r, 'rPr'), 'highlight') || filled(kid(r, 'rPr')) || filled(pPr) || byStyle(val(kid(pPr, 'pStyle'))) || !!inside(r, (up) => up.localName === 'txbxContent')
+      || filled(kid(inside(r, (up) => up.localName === 'tc'), 'tcPr')) || filled(kid(table, 'tblPr')) || byStyle(val(kid(kid(table, 'tblPr'), 'tblStyle')));
+  }
+
   function inline(p: Element, pPr: Maybe<Element>): { parts: Part[]; boxes: Block[] } {
     const out: Part[] = [];
     const boxes: Block[] = [];
     const styleId = val(kid(pPr, 'pStyle'));
+    const lookOf = (r: Element, name: string) => kid(kid(r, 'rPr'), name) ?? inherit(val(kid(kid(r, 'rPr'), 'rStyle')), (s) => kid(kid(s, 'rPr'), name)) ?? inherit(styleId, (s) => kid(kid(s, 'rPr'), name));
+    /** Teachers hide the answers in two ways: with Word's Hidden setting, and in white. Neither may reach the student. */
+    const unseen = (r: Element) => (on(lookOf(r, 'vanish')) ? hidden : /^f{6}$/i.test(val(kid(kid(r, 'rPr'), 'color')) ?? '') && !shaded(r, pPr) ? white : undefined);
+    const keepOut = (r: Element) => {
+      const list = unseen(r);
+      if (list) for (const t of all(r, 't').filter(shown)) seen.add(t), list.push(t.textContent ?? '');
+      return !!list;
+    };
     const stops = kids(kid(pPr, 'tabs') ?? inherit(styleId, (s) => kid(kid(s, 'pPr'), 'tabs'))).filter((t) => val(t) !== 'clear').map((t) => !['none', undefined].includes(attr(t, 'leader')));
 
     let run: TextPart[] = [];
@@ -209,7 +229,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       if (blank) spots.push({ start: length, end: length + text.length, ...blank });
       length += text.length;
       const last = run.at(-1);
-      if (last && (['bold', 'script', 'line', 'href', 'colour', 'mark'] as const).every((key) => last[key] === look[key])) last.text += text;
+      if (last && (['bold', 'italic', 'struck', 'script', 'line', 'href', 'colour', 'mark'] as const).every((key) => last[key] === look[key])) last.text += text;
       else run.push({ type: 'text', text, ...look });
     };
     const flush = () => {
@@ -233,21 +253,22 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     for (const c of flat(p)) {
       if (tag(c) === 'm:oMath' || tag(c) === 'm:oMathPara') {
         flush();
-        for (const m of tag(c) === 'm:oMath' ? [c] : flat(c)) out.push({ type: 'math', id: ids++, ...ommlToMathml(m, seen) });
+        for (const m of tag(c) === 'm:oMath' ? [c] : flat(c)) {
+          const equation = ommlToMathml(m, seen, keepOut);
+          if (equation) out.push({ type: 'math', ...equation });
+        }
       }
-      if (tag(c) !== 'r') continue;
+      if (tag(c) !== 'r' || keepOut(c)) continue;
       const rPr = kid(c, 'rPr');
-      const look = (name: string) => kid(rPr, name) ?? inherit(val(kid(rPr, 'rStyle')), (s) => kid(kid(s, 'rPr'), name)) ?? inherit(styleId, (s) => kid(kid(s, 'rPr'), name));
-      if (on(look('vanish'))) {
-        for (const t of all(c, 't').filter(shown)) seen.add(t), hidden.push(t.textContent ?? '');
-        continue;
-      }
+      const look = (name: string) => lookOf(c, name);
       const link = inside(c, (n) => n.localName === 'hyperlink');
       const target = rels.get(attr(link, 'id'));
       const placeholder = inside(c, (n) => n.localName === 'sdt' && on(kid(kid(n, 'sdtPr'), 'showingPlcHdr')));
       const script = val(look('vertAlign'));
       const how: Look = {
         bold: on(look('b')),
+        italic: on(look('i')),
+        struck: on(look('strike')) || on(look('dstrike')),
         script: script === 'superscript' ? 'sup' : script === 'subscript' ? 'sub' : undefined,
         line: !['none', 'words', undefined].includes(val(look('u'))),
         href: target?.external && /^(https?:|mailto:)/i.test(target.target) ? target.target : undefined,
@@ -265,16 +286,19 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
         else if (['drawing', 'pict', 'object'].includes(t)) {
           const text = all(n, 'txbxContent').filter(shown).flatMap(blocksOf);
           boxes.push(...text.map((b) => ({ ...b, box: true as const })));
-          if (!text.length || all(n, 'blip').some(shown)) flush(), out.push(...pictures(n));
+          if (!text.length || within(n, 'blip').length) flush(), out.push(...pictures(n));
         }
       }
     }
     flush();
+    // Counted within the paragraph, so a part keeps its id when something is added above it in Word.
+    for (const [id, part] of out.entries()) if (part.type === 'math' || part.type === 'image') part.id = id;
     return { parts: out, boxes };
   }
 
   // ---- blocks
   const bordered = new Set<Block>();
+  const unwritten = new Set<Block>();
   /** The lines to write on, when a block is nothing else. Two blanks side by side are two answers, not two lines. */
   const linesOnly = (b: Maybe<Block>): string | undefined => {
     if (b?.kind !== 'paragraph' || b.box || !/^\s*\uFFFC(?:[^\S\n]*\n\s*\uFFFC)*\s*$/.test(flatText(b.parts))) return;
@@ -290,22 +314,27 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     const numPr = kid(pPr, 'numPr') ?? inherit(id, (s) => kid(kid(s, 'pPr'), 'numPr'));
     const { parts, boxes } = inline(p, pPr);
     const solid = parts.filter((i) => i.type !== 'text' || i.text.trim());
-    const list = solid.length ? listLabel(numPr) : null;
+    const markPr = kid(pPr, 'rPr'); // the look of the end of the line: when that is hidden or deleted, so is the number
+    const empty = !solid.length && ![...all(p, 't'), ...all(p, 'delText')].some((t) => t.textContent?.trim()) && !on(kid(markPr, 'vanish')) && !kid(markPr, 'del');
+    const list = solid.length || empty ? listLabel(numPr) : null;
     if (!solid.length) {
       // An empty line with a border under it is a line to write on.
       const border = kid(pPr, 'pBdr') ?? inherit(id, (s) => kid(kid(s, 'pPr'), 'pBdr'));
       const ruled = ['bottom', 'between'].some((edge) => !['none', 'nil', undefined].includes(val(kid(border, edge))));
-      if (!ruled) return boxes;
-      const line: TextBlock = { kind: 'paragraph', level: 0, list: null, parts: [{ type: 'blank', raw: FULL_LINE, n: 0 }], title: false };
-      bordered.add(line);
+      const number = !ruled && list?.format !== 'bullet' ? list : null;
+      if (!ruled && !number) return boxes;
+      const line: TextBlock = { kind: number ? 'list item' : 'paragraph', level: 0, list: number, parts: [{ type: 'blank', raw: FULL_LINE, n: 0 }], title: false };
+      (number ? unwritten : bordered).add(line);
       return [line, ...boxes];
     }
     const only = (type: Part['type']) => solid.every((i) => i.type === type);
     const kind = level ? 'heading' : list ? 'list item' : only('math') ? 'equation' : only('image') ? 'picture' : 'paragraph';
     return [{ kind, level, list, parts, title: /^title$/i.test(styleName) }, ...boxes];
   }
+  /** Without the rows that are hidden, or deleted while Word kept track of the changes. */
+  const rowsOf = (t: Element) => flat(t).filter((r) => tag(r) === 'tr' && !kid(kid(r, 'trPr'), 'del') && !on(kid(kid(r, 'trPr'), 'hidden')));
   function table(t: Element): TableBlock {
-    const rows = flat(t).filter((r) => tag(r) === 'tr');
+    const rows = rowsOf(t);
     const spans: [number, number][][] = [];
     const content = rows.map(() => [] as Block[][]);
     let above = new Map<number, [number, number]>();
@@ -336,17 +365,20 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   function blocksOf(container: Element): Block[] {
     const out: Block[] = [];
     for (const c of flat(container)) {
-      for (const b of tag(c) === 'p' ? paragraph(c) : tag(c) === 'tbl' && flat(c).some((r) => tag(r) === 'tr') ? [table(c)] : []) {
+      for (const b of tag(c) === 'p' ? paragraph(c) : tag(c) === 'tbl' && rowsOf(c).length ? [table(c)] : []) {
         const [above, here] = [linesOnly(out.at(-1)), linesOnly(b)];
         if (here === undefined) out.push(b);
         else if (above === undefined) (b as TextBlock).parts = [{ type: 'blank', raw: here, n: 0 }], out.push(b);
         else (out.at(-1) as TextBlock).parts = [{ type: 'blank', raw: `${above}\n${here}`, n: 0 }]; // lines under each other are one place to write
       }
     }
-    // One border alone may only divide the page, unless the line above it asks something.
     return out.filter((b, i) => {
       const above = out[i - 1];
-      return !bordered.has(b) || linesOnly(b)!.includes('\n') || (!!above && above.kind !== 'table' && asks(flatText(above.parts).trim()));
+      const words = above && above.kind !== 'table' ? flatText(above.parts).trim() : '';
+      // One border alone may only divide the page, unless the line above it asks something or names what goes there.
+      if (bordered.has(b)) return linesOnly(b)!.includes('\n') || asks(words) || words.endsWith(':');
+      // One number alone, under a line of the same list, is most likely left over from pressing Enter.
+      return !unwritten.has(b) || unwritten.has(above) || unwritten.has(out[i + 1]) || !(above?.kind === 'list item' && above.list?.level === (b as TextBlock).list!.level);
     });
   }
   const blocks = blocksOf(body);
@@ -356,7 +388,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     .filter((n) => !seen.has(n) && shown(n))
     .map((n) => (n.localName === 'sym' ? `symbol ${attr(n, 'char')} in font ${attr(n, 'font')}` : (n.textContent ?? '')))
     .filter((s) => s.trim());
-  for (const list of [...all(root, 'dropDownList'), ...all(root, 'comboBox')].filter(shown)) lost.push(`drop-down choices: ${kids(list).map((i) => attr(i, 'displayText') ?? attr(i, 'value')).join(', ')}`);
+  for (const list of [...all(root, 'dropDownList'), ...all(root, 'comboBox'), ...all(root, 'ddList')].filter(shown)) lost.push(`drop-down choices: ${kids(list).filter((i) => /^list(?:Item|Entry)$/.test(i.localName)).map((i) => attr(i, 'displayText') ?? attr(i, 'value') ?? val(i)).join(', ')}`);
   for (const r of rels.values()) {
     if (r.type === 'chart' || r.type === 'diagramData') lost.push(`${r.type === 'chart' ? 'chart' : 'SmartArt'}: ${joined([...all(xml(r.target), 't'), ...all(xml(r.target), 'v')])}`);
     if (r.type === 'aFChunk') lost.push('another document placed inside this one');
@@ -368,7 +400,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     const text = where && kids(xml(r.target)).flatMap((n) => (tag(n) === 'p' ? [n] : all(n, 'p'))).map((p) => all(p, 't').filter(shown).map((t) => t.textContent).join('')).join(' ').replace(/\s+/g, ' ').trim();
     if (where && text) elsewhere.set(`${where} ${text}`, [where, text]);
   }
-  if (hidden.join('').trim()) elsewhere.set('hidden', ['hidden text', hidden.join('').trim()]);
+  for (const [where, texts] of [['hidden text', hidden], ['white text', white]] as const) if (texts.join('').trim()) elsewhere.set(where, [where, texts.join('').trim()]);
 
   const parts = Array.from(textBlocks(blocks), ({ block }) => block.parts).flat();
   let count = 0;
