@@ -1,0 +1,264 @@
+// "Lights off", the light after it and the finish in the installed Chrome: with the keyboard alone, on a phone, without a voice, and with the picture truly gone.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, before, describe, test } from "node:test";
+import type { Page } from "playwright-core";
+import { base, button, close, hasFocus, passesAxe, skip, startWith, tabTo, visit } from "./testing.ts";
+
+const PHONE = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true };
+const DOOR = "This tests your page. It is not what being blind is like.";
+const QUESTION = "3. Use the steep line in the graph to find the speed of the cart.";
+const LINE = "Speed: Question 3, after Speed, edit m slash s";
+
+/** The small workspace of web/trial.tsx, with the sample in it and every spot mended. `ask` can leave some out, or start at the end. */
+async function open(page: Page, ask = "") {
+  await page.goto(`${base}/web/trial.html${ask}`);
+  await button(page, /with the light off$|^Turn the light off/).first().waitFor();
+}
+const dialog = (page: Page) => page.getByRole("dialog", { name: "Lights off" });
+/** The words that stand on the black screen. */
+const words = (page: Page, text: string) => dialog(page).locator("p[aria-hidden]").getByText(text, { exact: true }).waitFor();
+const field = (page: Page, name: string) => dialog(page).getByRole("textbox", { name });
+const spoken = (page: Page) => page.evaluate(() => window.spoken);
+/** Waits until this is the last thing that was said. */
+const says = (page: Page, text: string) => page.waitForFunction((text) => window.spoken.at(-1) === text, text);
+/** Types as fast as a person, so there is time to say every letter. */
+const type = (page: Page, text: string) => page.keyboard.type(text, { delay: 120 });
+
+describe("lights off", { skip, timeout: 170_000 }, () => {
+  before(() => startWith("index.html", "web/trial.html"));
+  after(close);
+
+  test("a teacher answers a question by ear, with the keyboard alone, and the picture is gone", () =>
+    visit({}, async (page) => {
+      await open(page);
+      await tabTo(button(page, "Do question 3 with the light off"));
+      await page.keyboard.press("Enter");
+      await dialog(page).getByText(DOOR, { exact: true }).last().waitFor();
+      // Nothing but the dark is on the screen, wherever one looks, and nothing in it has a picture or a color.
+      const seen = await dialog(page).evaluate((dark) => {
+        const outside = [0.02, 0.3, 0.6, 0.98].flatMap((x) => [0.02, 0.3, 0.6, 0.98].filter((y) => !document.elementsFromPoint(innerWidth * x, innerHeight * y)[0]?.closest("dialog") || !dark.checkVisibility()));
+        const parts = [dark, ...dark.querySelectorAll("*")];
+        const pictures = parts.filter((part) => /^(?:img|svg|canvas|picture|video|iframe|object)$/i.test(part.tagName) || getComputedStyle(part).backgroundImage !== "none");
+        const colors = new Set(parts.flatMap((part) => [getComputedStyle(part).color, getComputedStyle(part).backgroundColor]).filter((color) => { const [r, g, b] = color.match(/[\d.]+/g)!.map(Number); return Math.max(r, g, b) - Math.min(r, g, b) > 12; }));
+        return { outside, pictures: pictures.length, colors: [...colors], behind: getComputedStyle(dark).backgroundColor };
+      });
+      assert.deepEqual(seen, { outside: [], pictures: 0, colors: [], behind: "rgb(0, 0, 0)" });
+      await passesAxe(page, "at the door");
+
+      const speed = field(page, "Question 3, after Speed");
+      await hasFocus(speed);
+      await words(page, "Question 3, after Speed, edit");
+      const [door, picture, ...rest] = await spoken(page);
+      assert.match(picture, /^graphic, Two straight lines start at 0\./);
+      assert.deepEqual([door, ...rest], [DOOR, QUESTION, LINE]);
+      await passesAxe(page, "at a box");
+      await type(page, "1.5");
+      assert.deepEqual((await spoken(page)).slice(4), ["1", "dot", "5"]);
+      await page.keyboard.press("Backspace");
+      assert.equal((await spoken(page)).at(-1), "5");
+      await type(page, "5");
+
+      // Enter in the last box of the question turns the light on. The answer stands in blue in its blank, and beside it.
+      await page.keyboard.press("Enter");
+      await dialog(page).waitFor({ state: "detached" });
+      await hasFocus(page.getByRole("heading", { name: "You answered question 3 without seeing the graph." }));
+      await page.locator("ol .pen").getByText("1.5", { exact: true }).waitFor();
+      await page.locator("dd").getByText("1.5", { exact: true }).waitFor();
+      await passesAxe(page, "when the light is on");
+      await button(page, "It can be answered").press("Enter");
+      await button(page, "Do question 3 with the light off").waitFor();
+      assert.equal(await page.locator(".pen").count(), 0);
+    }));
+
+  test("Down and Up change the line, Tab goes through the boxes of the question, and what was typed is still there", () =>
+    visit({}, async (page) => {
+      await open(page);
+      await button(page, "Do question 1 with the light off").click();
+      await page.keyboard.press("ArrowDown"); // nobody has to wait for the first sentence
+      const [first, second] = ["Question 1, blank 1 of 2", "Question 1, blank 2 of 2"].map((name) => field(page, name));
+      await hasFocus(first);
+      await type(page, "2");
+      await page.keyboard.press("Tab");
+      await hasFocus(second);
+      await page.keyboard.press("Shift+Tab");
+      await hasFocus(first);
+      assert.equal(await first.inputValue(), "2");
+      await says(page, "Question 1, blank 1 of 2, after x equals, edit, 2"); // the name, and what is in it
+      await page.keyboard.press("Enter");
+      await hasFocus(second);
+      // After the last box there are only the two buttons.
+      for (const name of ["Lights on", "Turn the voice off"]) {
+        await page.keyboard.press("Tab");
+        await hasFocus(button(page, name));
+      }
+      // Up leaves the box and reads the line before, which leads back to the first one.
+      await page.keyboard.press("ArrowUp");
+      await words(page, "x equals the fraction with numerator negative b plus or minus the square root of b squared minus 4 a c and denominator 2 a");
+      await hasFocus(first);
+      await page.keyboard.press("ArrowDown");
+      await hasFocus(second);
+      await page.keyboard.press("ArrowDown"); // out of the question, and on to the next one
+      const work = field(page, "Answer to 2.");
+      await hasFocus(work);
+      await type(page, "10/6");
+      await page.keyboard.press("Enter"); // a large box has more than one line
+      await type(page, "5/3");
+      assert.equal(await work.inputValue(), "10/6\n5/3");
+      await page.keyboard.press("ArrowUp"); // from its second line to its first one
+      assert.equal(await work.evaluate((box) => box === document.activeElement), true);
+      await page.keyboard.press("Escape");
+      await page.getByRole("heading", { name: "You filled 2 boxes without seeing the page." }).waitFor();
+      assert.deepEqual(await page.locator("dd").allInnerTexts(), ["2", "10/6\n5/3"]);
+    }));
+
+  test("the light can be turned on at every moment, and then nothing goes on", () =>
+    visit({}, async (page) => {
+      await open(page);
+      const off = button(page, "Do question 3 with the light off");
+      const moments: [string, () => Promise<unknown>][] = [
+        ["at the door", async () => {}],
+        ["in a line", () => page.waitForFunction(() => window.spoken.at(-1)!.startsWith("graphic"))],
+        ["in a box", () => hasFocus(field(page, "Question 3"))],
+        ["on a button", () => tabTo(button(page, "Turn the voice off"))],
+      ];
+      for (const [name, reach] of moments) {
+        for (const leave of [() => page.keyboard.press("Escape"), () => button(page, "Lights on").click()]) {
+          await page.evaluate(() => (window.spoken.length = 0));
+          await off.press("Enter");
+          await page.waitForFunction(() => window.spoken.length > 0);
+          await reach();
+          await leave();
+          await dialog(page).waitFor({ state: "detached" });
+          await hasFocus(off); // nothing was typed, so there is nothing to say about it
+          const count = (await spoken(page)).length;
+          await page.waitForTimeout(300);
+          assert.equal((await spoken(page)).length, count, name);
+        }
+      }
+    }));
+
+  test("with the voice off every line waits, and a screen reader finds the words", () =>
+    visit({}, async (page) => {
+      await open(page);
+      await button(page, "Do question 3 with the light off").press("Enter");
+      const speed = field(page, "Question 3, after Speed");
+      await hasFocus(speed);
+      await tabTo(button(page, "Turn the voice off"));
+      await page.keyboard.press("Enter");
+      const count = (await spoken(page)).length;
+      const live = dialog(page).locator("[aria-live]");
+      await page.keyboard.press("ArrowUp");
+      await live.filter({ hasText: QUESTION }).waitFor();
+      await page.keyboard.press("ArrowUp");
+      await live.filter({ hasText: /^graphic, Two straight lines/ }).waitFor();
+      await page.keyboard.press("ArrowDown");
+      await page.waitForTimeout(300);
+      await words(page, QUESTION); // and there it stays
+      await page.keyboard.press("ArrowDown");
+      await words(page, LINE);
+      await page.keyboard.press("ArrowDown");
+      await hasFocus(speed);
+      assert.equal(await live.innerText(), ""); // a screen reader names the box by itself
+      await type(page, "1.5");
+      assert.equal((await spoken(page)).length, count);
+      await tabTo(button(page, "Turn the voice on"));
+      await page.keyboard.press("Enter");
+      await says(page, "Question 3, after Speed, edit, 1.5");
+    }));
+
+  test("on a computer without a voice the words still come, one after the other", () =>
+    visit(
+      {},
+      async (page) => {
+        await open(page);
+        await button(page, "Do question 2 with the light off").press("Enter");
+        await dialog(page).getByText("so the words show without sound").waitFor();
+        await page.keyboard.press("ArrowDown");
+        await page.waitForFunction(() => document.querySelector("dialog p[aria-hidden]")!.firstChild!.textContent === "2. Find the value"); // the others are not there yet
+        await field(page, "Answer to 2.").waitFor({ timeout: 40_000 }); // as long as it takes to say the line
+        await hasFocus(field(page, "Answer to 2."));
+        assert.equal(await button(page, /^Turn the voice/).count(), 0);
+      },
+      () => Object.defineProperty(window, "speechSynthesis", { value: undefined }),
+    ));
+
+  test("on a phone three large buttons are enough, and the box stays in sight above the keyboard", () =>
+    visit(PHONE, async (page) => {
+      await open(page);
+      await button(page, "Do question 4 with the light off").tap();
+      const [before, next, on] = ["Line before", "Next", "Lights on"].map((name) => button(page, name));
+      for (const key of [before, next, on]) {
+        const { width, height } = (await key.boundingBox())!;
+        assert.ok(width >= 100 && height >= 64, `${width} x ${height}`);
+      }
+      await passesAxe(page, "on a phone");
+      const [first, second] = ["Distance (m) where Time (s) is 1", "Distance (m) where Time (s) is 2"].map((name) => field(page, name));
+      await first.waitFor();
+      await first.tap();
+      await page.setViewportSize({ width: 375, height: 430 }); // what a keyboard leaves
+      await first.fill("1.5");
+      const inSight = (box: typeof first) =>
+        box.evaluate((box) => {
+          const { left, right, top, bottom } = box.getBoundingClientRect();
+          const name = box.closest("dialog")!.querySelector("p[aria-hidden]")!.getBoundingClientRect();
+          return name.top >= 0 && document.elementFromPoint((left + right) / 2, bottom - 3) === box && top > name.bottom && box.closest("dialog")!.scrollWidth <= innerWidth;
+        });
+      assert.ok(await inSight(first));
+      await next.tap(); // from the last box of a line to the next line, and to its box
+      await hasFocus(second);
+      assert.ok(await inSight(second));
+      await second.fill("3");
+      await before.tap();
+      await words(page, "row 3, Time (s), column 1, 1, Distance (m), column 2, Distance (m) where Time (s) is 1, table 1, row 3, edit, multi line");
+      await on.tap();
+      await hasFocus(page.getByRole("heading", { name: "You answered question 4 without seeing the page." }));
+      assert.deepEqual(await page.locator("dd").allInnerTexts(), ["1.5", "3"]);
+    }));
+
+  test("it is not offered where something is still missing", () =>
+    visit({}, async (page) => {
+      await open(page, "?left=8");
+      assert.deepEqual(await button(page, /with the light off$/).allInnerTexts(), ["Do question 1 with the light off", "Do question 2 with the light off", "Do question 4 with the light off"]);
+      await open(page, "?finish&left=8");
+      await page.getByText("The screen goes black, and you do question 1 by ear.").waitFor();
+    }));
+
+  test("the finish is the student's own page, live, with a receipt for the Word file", () =>
+    visit({}, async (page) => {
+      await open(page, "?finish");
+      await hasFocus(page.getByRole("heading", { name: "The student page is ready" }));
+      await page.getByText("4 questions, 8 boxes.").waitFor();
+      await passesAxe(page, "the finish");
+      const student = page.frameLocator("iframe");
+      await student.getByText("This view does not keep your answers.").waitFor();
+      await student.getByLabel("Question 3, after Speed").fill("1.5");
+      await student.getByRole("button", { name: "Get my answers ready" }).click();
+      assert.match(await student.getByLabel("Your answers as text").inputValue(), /Question 3: 1\.5/);
+
+      const [word] = await Promise.all([page.waitForEvent("download"), button(page, "Save the Word file").click()]);
+      assert.equal(word.suggestedFilename(), "Sample worksheet fixed.docx");
+      await page.getByText("Look in your downloads for Sample worksheet fixed.docx. The new file was read again. 15 of 15 lines say what you fixed. 7 of its 8 parts are the same as before, byte for byte.").waitFor();
+      const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Save the page for the student").click()]);
+      assert.match(file.suggestedFilename(), /^Sample worksheet \d\d-\d\d-\d\d\.html$/);
+      assert.equal(readFileSync(await file.path(), "utf8"), await page.locator("iframe").getAttribute("srcdoc"));
+
+      // From here into the dark and back, and only then to the end again.
+      await button(page, "Turn the light off and try it").click();
+      await hasFocus(field(page, "Question 3, after Speed"));
+      await type(page, "2");
+      await page.keyboard.press("Enter");
+      await button(page, "Change my words").waitFor();
+      await button(page, "It can be answered").click();
+      await hasFocus(page.getByRole("heading", { name: "The student page is ready" }));
+    }));
+
+  test("the finish says what is still missing, with the way there", () =>
+    visit({}, async (page) => {
+      await open(page, "?finish&left=8,9");
+      await hasFocus(page.getByRole("heading", { name: "Ready, except for 3 things" }));
+      assert.deepEqual(await page.locator("#hand-out + ul button").allInnerTexts(), ["Line 9", "Line 10", "Line 10"]);
+      await button(page, "Line 9").click();
+      await page.locator('[data-stop="9"][aria-current=true]').waitFor();
+    }));
+});

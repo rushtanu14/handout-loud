@@ -39,7 +39,9 @@ function Work({ open }: { open: Open }) {
   const wide = innerWidth >= 900;
   return (
     <div id="worksheet">
-      <SiteHeader />
+      <SiteHeader>
+        <h1 className="ml-auto min-w-0 truncate max-sm:sr-only">{open.name}</h1>
+      </SiteHeader>
       <main className="page pt-3 pb-8">
         {finishing && !typed.size ? (
           <Finish

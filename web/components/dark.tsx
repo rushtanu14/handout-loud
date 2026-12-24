@@ -77,10 +77,12 @@ export function Dark({ blocks, boxes, start, onLight }: Props) {
   }, [place]);
 
   function press(event: KeyboardEvent) {
-    const { key, target, shiftKey, altKey, ctrlKey, metaKey, nativeEvent } = event;
+    const { key, target, repeat, shiftKey, altKey, ctrlKey, metaKey, nativeEvent } = event;
     if (altKey || ctrlKey || metaKey || nativeEvent.isComposing) return;
     const button = target instanceof HTMLButtonElement;
     const long = target instanceof HTMLTextAreaElement && target; // there the arrows go through the answer first
+    // The Enter that turned the light off may still be held, and must not run through to the end.
+    if (repeat && (key === "Enter" ? !long : key === " " && !box)) return event.preventDefault();
     if (key === "ArrowDown" && !(long && long.selectionEnd < long.value.length)) on();
     else if (key === "ArrowUp" && !(long && long.selectionStart > 0)) back();
     else if (key === "Tab" && place && !button) {
