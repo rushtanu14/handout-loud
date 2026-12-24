@@ -96,7 +96,7 @@ export const SCRIPT = `(() => {
       copied.textContent = '';
       answers.value = asText();
       answers.focus();
-      answers.select();
+      answers.setSelectionRange(0, answers.value.length); // select() is not enough on an iPhone
     },
     copy: () => {
       onPress.get();
@@ -259,5 +259,5 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 `;
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
-export const SCRIPT_HASH = 'Zb1Wv7X1fWRWy2jI/HK8cjzNar76EPXzTuqNX6MzI/Y=';
+export const SCRIPT_HASH = 'AMnZckaXC65oxO2w0YMd1LZVXRktsmgAWN4VkVrbqBE=';
 export const STYLE_HASH = 'nvABQdgwsOUcp/zMSi0oQVwKOD+s1bpXkg08OWWGru4=';
