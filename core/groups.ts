@@ -49,7 +49,7 @@ function isHeading(blocks: ReturnType<typeof review>['blocks'], i: number, level
   const order = (asks(text) || DO.test(text)) && !(long.length && long.every((word) => /^\p{Lu}\p{Ll}/u.test(word)));
   if (order || /^\P{L}*\p{Ll}|=/u.test(text) || label(block) || isPair(block)) return false;
   // Above the title of the page there is nothing but the line for the name.
-  if (level === 1) return Array.from(textBlocks(blocks.slice(0, i).map((above) => above.block)), (above) => flatText(above.block.parts)).every((above) => !/\p{L}/u.test(above) || FORM_WORDS.test(above));
+  if (level === 1 && !blocks.some(({ block }) => block.kind === 'heading' && block.level === 1)) return Array.from(textBlocks(blocks.slice(0, i).map((above) => above.block)), (above) => flatText(above.block.parts)).every((above) => !/\p{L}/u.test(above) || FORM_WORDS.test(above));
   // Any other one stands under a title and over something. Bold lines in a row may be a list of words.
   const suggested = (k: number) => blocks[k]?.problems.find(({ code }) => code === 'fake-heading')?.suggest ?? 0;
   return blocks.slice(0, i).some((above, k) => above.block.kind === 'heading' || suggested(k)) && i + 1 < blocks.length && suggested(i + 1) < 2 && suggested(i - 1) < 2;

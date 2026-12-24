@@ -46,7 +46,7 @@ export function HandOut({ open: { id, name, bytes, steps, drafts }, sheet, left,
   }, [saved]);
 
   /** `mark` goes into the name under which the page keeps the typed answers. */
-  const page = (mark = "") => new Blob([toPage(sheet, name).replace(/data-sheet="[^"]*/, `$&${mark}`)], { type: "text/html" });
+  const page = (mark = "") => new Blob([toPage(sheet, name, id).replace(/data-sheet="[^"]*/, `$&${mark}`)], { type: "text/html" });
   function download(file: Blob, as: string) {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(file);
@@ -117,7 +117,7 @@ export function HandOut({ open: { id, name, bytes, steps, drafts }, sheet, left,
         </div>
       )}
       <p>Handout Loud flags many directions that need sight or a pen, not all of them. Listen to the page once yourself before you hand it out.</p>
-      <p>The student page is one web page in one file, with {boxes === 1 ? "1 box" : `${boxes || "no"} boxes`} to answer in. The student opens it in a browser, types the answers, and saves a copy to hand in or prints it.</p>
+      <p>The student page is one web page in one file, with {boxes === 1 ? "1 box" : `${boxes || "no"} boxes`} to answer in. The student opens it in a browser, types the answers, and pastes them into Classroom or an email. Saving the page as a file or printing it works too.</p>
       <p>
         The Word file is a copy of yours with your fixes in it. Nothing else in it is changed{sheet.elsewhere.some(([where]) => /^(?:hidden|white) text$/.test(where)) && ", so its hidden words are still there too"}. The answer boxes are only on the student page. Look it over in Word before you pass it on.
       </p>

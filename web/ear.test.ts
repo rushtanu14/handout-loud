@@ -65,8 +65,8 @@ describe("in Chrome", { skip: !browser && "Google Chrome is not installed, so no
     const row = page.getByLabel("Which row names the columns?");
     assert.equal(await row.locator("option:checked").textContent(), "Row 2: Month, Event");
     await button(page, "Use these column names").click();
-    await row.waitFor({ state: "detached" });
-    assert.equal(await button(page, "Table with no column names").count(), 0);
+    await button(page, "Table with no column names").waitFor({ state: "detached" });
+    assert.equal(await row.count(), 0);
     await page.close();
   });
 

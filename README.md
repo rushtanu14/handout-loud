@@ -32,7 +32,7 @@ While you change the code, use `npm run dev`. It refreshes the page when you sav
 | Command | What it checks |
 | --- | --- |
 | `npm test` | The engine, the server's headers, the voice, the words on the page, and which fixes come back with a file. It skips one test until NVDA has read the pages in [proof](proof). |
-| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, saves a Word file with the fixes in it and opens that again, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. About 15 seconds. Without Chrome it says so and checks nothing. |
+| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, saves a Word file with the fixes in it and opens that again, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. It also fills in the student page inside a sealed frame, and hands it out again after a correction to see every answer at its own question. About a minute. Without Chrome it says so and checks nothing. |
 | `npm run typecheck` | The types. |
 
 ## Put it online
@@ -61,7 +61,7 @@ The server sends the built page with strict headers and answers `/health`. It ke
 
 The browser keeps every worksheet you open, with its fixes, until you forget it. The start page lists them, the last one first. There is room for 20. When it is full, the start page says which one the next file will push out. A file takes the place of an earlier one with the same name only when most lines are the same and nothing you did to that one gets lost. Otherwise both stay. "Forget" removes a worksheet, its fixes and what you typed into "See it as the student".
 
-The student page keeps typed answers in the student's browser only until they are saved into the file to hand in. Answers that were never saved stay there, so on a shared computer the page asks the student to press "Clear my answers". Pictures go out without the details a camera stores, such as the place where a photo was taken.
+The student hands the answers in as text to paste into Classroom or an email. That also works in a preview that blocks downloads and storage. The student page keeps what is typed in the student's browser and forgets nothing by itself, so on a shared computer it asks the student to press "Clear my answers". When the teacher hands out a corrected worksheet, an answer comes back only where the words of its question are the same. The others stand at the end of the page. Pictures go out without the details a camera stores, such as the place where a photo was taken.
 
 ### The answer boxes
 
@@ -115,7 +115,7 @@ Other screen readers, settings and voices will say some things differently. Befo
 - It finds the questions by rules of thumb and misses some. In the After view you can give a line or a picture an answer box yourself. Inside a table you cannot, so add an empty cell in Word.
 - It flags many directions that only work by eye, such as "the red line", "the graph on the right" or "the underlined word", and ones that need a pen, such as "circle the verb". It misses others.
 - It does not change your own Word file. The copy it saves has no answer boxes: those are only on the student page. Test copies were read back with python-docx, macOS's own reader and docx-preview, and checked against the published rules of the format. None has been opened in Word itself yet, so look yours over there before you pass it on.
-- It is tested in Chrome on a Mac. One walk from the sample to a saved student page was also done in Safari's engine. It has not been tested in Firefox, on a real phone, or with files from Google Docs.
+- It is tested in Chrome on a Mac. In Safari's engine there was one walk from the sample to a saved student page, and eight student pages were filled in. It has not been tested in Firefox, on a real phone, or with files from Google Docs.
 
 ## The film
 
@@ -139,6 +139,7 @@ npm run film
 | `web` | The page. |
 | `server` | A small server for the built page. |
 | `video` | The demo film. |
+| `proof` | Two pages for the real NVDA to read, and the count of the lines that are the same. It has not run yet. |
 | `public/sample.docx` | The sample worksheet, made by `node core/sample.ts`. |
 
 ## Credits

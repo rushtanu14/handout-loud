@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { startSpeech } from './listen.ts';
 import { image, M, makeDocx, p, run, style } from './sample.ts';
 import type { Fix, Path } from './types.ts';
 import { writeDocx } from './write-docx.ts';
@@ -261,6 +262,29 @@ test('nothing to write gives the same file back, and writing the same fixes agai
   const once = write(bytes, ...steps).bytes;
   assert.notEqual(partOf(once, 'word/document.xml'), partOf(bytes, 'word/document.xml'));
   assert.deepEqual(unzipSync(write(once, ...steps).bytes), unzipSync(once));
+});
+
+test('the receipt counts the lines that say what was fixed and the parts that are the same, in the finished file', async () => {
+  await startSpeech();
+  const filledIn = p('<w:fldSimple w:instr="AUTHOR"><w:r><w:t>Use the blue line.</w:t></w:r></w:fldSimple>'); // Word writes these words, so they cannot be changed
+  const bytes = makeDocx(p(run('Part B')) + p(run('Use the red line.')) + p(image(1, 'graph', 1, 1)) + filledIn + p(run('x^2 = 9')) + LOOK);
+  const parts = Object.keys(unzipSync(bytes)).length;
+  const all: Step[] = [[0, heading(2)], [1, reword('Use the steep line.')], [2, describe('Two lines.')], [3, reword('Use the flat line.')], [4, equation(0, '<math xmlns="http://www.w3.org/1998/Math/MathML"><msup><mi>x</mi><mn>2</mn></msup><mo>=</mo><mn>9</mn></math>')]];
+  const { left, proof } = write(bytes, ...all);
+  assert.deepEqual(left, [[3]]);
+  assert.deepEqual(proof, {
+    lines: 6, right: 5, parts, same: parts - 1,
+    changed: [
+      { line: 1, was: 'Part B', now: 'heading level 2, Part B' },
+      { line: 2, was: 'Use the red line.', now: 'Use the steep line.' },
+      { line: 3, was: 'graphic', now: 'graphic, Two lines.' },
+      { line: 5, was: 'x 2 equals 9', now: 'x squared equals 9' },
+    ],
+  });
+  assert.deepEqual(write(bytes, [1, null]).proof, { lines: 6, right: 6, parts, same: parts, changed: [] });
+  // A file without styles gets a part for them, and two others name it.
+  const { ['word/styles.xml']: _, ...plain } = unzipSync(bytes);
+  assert.deepEqual((({ parts, same }) => [parts, same])(write(zipSync(plain), [0, heading(2)]).proof), [parts, parts - 4]);
 });
 
 test('a file with other names, other quotes, comments and a byte order mark is cut in the right places', () => {

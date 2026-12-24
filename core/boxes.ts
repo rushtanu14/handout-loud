@@ -24,7 +24,7 @@ const WHOLE = /[.?!]["”’)\]]*$/; // a sentence or a question that is over
 const UNIT = /^[^\s(]+(?<![.?!])$/; // "cm" after a blank
 
 /** The words as written, for names: the screen reader turns signs into speech itself. Only math needs putting into words. A wide gap is one tab. */
-const written = (parts: Part[]) => parts.map((p) => (p.type === 'text' ? even(p.text) : p.type === 'math' ? ` ${sayMath(p.mathml)} ` : p.type === 'image' ? ` ${ownWords(p.alt)} ` : ' blank ')).join('').replace(/\s+/g, (gap) => (gap.includes('\t') ? '\t' : ' ')).trim();
+export const written = (parts: Part[]) => parts.map((p) => (p.type === 'text' ? even(p.text) : p.type === 'math' ? ` ${sayMath(p.mathml)} ` : p.type === 'image' ? ` ${ownWords(p.alt)} ` : ' blank ')).join('').replace(/\s+/g, (gap) => (gap.includes('\t') ? '\t' : ' ')).trim();
 const wordsOf = (blocks: Block[]) => blocks.map((b) => (b.kind === 'table' ? '' : written(b.parts))).join(' ').trim();
 const withNumber = (b: TextBlock) => `${b.list && b.list.format !== 'bullet' ? `${b.list.text} ` : ''}${written(b.parts)}`;
 /** What is asked, without its points and what there is to choose from: "T   F", "□ Yes □ No", "A. 5   B. 8" or the "a. leaving a union" that stands across from it. */
