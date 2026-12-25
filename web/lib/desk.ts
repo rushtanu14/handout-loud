@@ -93,11 +93,11 @@ addEventListener("beforeunload", (event) => {
 });
 
 /** Writes down what was done to the open worksheet, but only over what this tab knows of it. A new file comes with its bytes. */
-export function keep(bytes?: Kept["bytes"]) {
+export function keep(bytes?: Kept["bytes"], when = Date.now()) {
   const { open, unkept } = desk;
   if (!open || unkept) return;
   const { id, name, at, lines, steps, drafts, left } = open;
-  const now = (open.at = Math.max(Date.now(), at + 1));
+  const now = (open.at = Math.max(when, at + 1));
   writing++;
   return shelf("readwrite", (works, files) => {
     const known = works.get(id);
@@ -265,7 +265,7 @@ export function setLeft(left: number) {
   const { open } = desk;
   if (!open || open.left === left) return;
   open.left = left;
-  void keep();
+  void keep(undefined, open.at); // nobody did anything, so it does not become the newest one
 }
 
 /** Forgets one worksheet, or all of them. Gives false when this browser would not let go. */
