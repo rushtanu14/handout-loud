@@ -12,6 +12,7 @@ import { button, close, finish, hasFocus, openSample, passesAxe, skip, start, ta
 
 const PHONE = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true };
 const DOOR = "This tests your page. It is not what being blind is like.";
+const END = "End of the worksheet. Escape turns the light on.";
 const QUESTION = "3. Use the steep line in the graph to find the speed of the cart.";
 const LINE = "Speed: Question 3, after Speed, edit m slash s";
 
@@ -152,6 +153,44 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await page.keyboard.press("Escape");
       await page.getByRole("heading", { name: "You filled 2 boxes without seeing the page." }).waitFor();
       assert.deepEqual(await page.locator("dd").allInnerTexts(), ["2", "10/6\n5/3"]);
+    }));
+
+  test("the first Tab goes to the first box, at any moment", () =>
+    visit({}, async (page) => {
+      await open(page);
+      const off = await offer(page, 3);
+      const speed = field(page, "Question 3, after Speed");
+      // A voice that is still at the first sentence.
+      await page.evaluate(() => (speechSynthesis.speak = (line) => void (window.spoken.push(line.text), line.onstart?.({} as SpeechSynthesisEvent))));
+      for (const before of [async () => {}, () => button(page, "Turn the voice off").click()]) {
+        await off.press("Enter");
+        await dialog(page).getByText(DOOR, { exact: true }).last().waitFor();
+        await before();
+        await page.keyboard.press("Tab");
+        await hasFocus(speed);
+        await page.keyboard.press("2");
+        assert.equal(await speed.inputValue(), "2");
+        await page.keyboard.press("Backspace");
+        await page.keyboard.press("Escape");
+        await hasFocus(off);
+      }
+    }));
+
+  test("after the last line the end is said, once", () =>
+    visit({}, async (page) => {
+      await open(page);
+      await (await offer(page, 4)).press("Enter");
+      await hasFocus(field(page, "Distance (m) where Time (s) is 1"));
+      for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowDown");
+      await words(page, END);
+      await page.waitForTimeout(300);
+      assert.equal((await spoken(page)).filter((said) => said === END).length, 1);
+      assert.equal(await dialog(page).getByText("Tab goes to the next box.", { exact: false }).filter({ visible: true }).count(), 0); // there is none
+      await passesAxe(page, "at the end");
+      await page.keyboard.press("ArrowUp"); // the keys still arrive, and lead back to the last line and its box
+      await hasFocus(field(page, "Distance (m) where Time (s) is 2"));
+      await page.keyboard.press("Escape");
+      await dialog(page).waitFor({ state: "detached" });
     }));
 
   test("the light can be turned on at every moment, and then nothing goes on", () =>
