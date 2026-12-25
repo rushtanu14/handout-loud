@@ -96,6 +96,12 @@ export function toPlain(latex: string): string {
   return !latex || comesBack(text) ? text : latex;
 }
 
+/** "||x| + 3|" as LaTeX, the inner pair first, because MathLive takes two bars side by side for a pair. */
+function inPairs(text: string): string {
+  const next = text.replace(/\|([^|]*[^|\s=+−-])\|/g, "\\left\uE000$1\\right\uE000");
+  return next === text ? text.replaceAll("\uE000", "|") : inPairs(next);
+}
+
 /** The math a teacher typed as text, with its raised and lowered letters written as ^ and _. `found` says which, when a line has more than one. A raised 0 is a power in "5⁰" and "x⁰ = 1", and else it stands for degrees. */
 export function typedPlain(parts: Part[], found?: string): string {
   const all = typedMath(parts);
@@ -104,7 +110,7 @@ export function typedPlain(parts: Part[], found?: string): string {
   const [first, start] = typed.from;
   const [last, end] = typed.to;
   const angle = /angle|∠|degree|°/i.test(flatText(parts));
-  return parts
+  const plain = parts
     .slice(first, last + 1)
     .map((part, i) => {
       if (part.type !== "text") return "";
@@ -114,4 +120,5 @@ export function typedPlain(parts: Part[], found?: string): string {
     .join("")
     .replace(angle ? /\^\([0oO]\)/g : /(?<=[\d.]\d|\))\^\(0\)|\^\([oO]\)/g, "°")
     .replace(/([\^_])\((\w)\)(?!\d)/g, "$1$2"); // "log_(3)9" is no "log_39"
+  return plain.includes("||") ? inPairs(plain) : plain;
 }

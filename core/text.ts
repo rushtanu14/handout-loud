@@ -163,8 +163,8 @@ function pieces(text: string, math: string, places: number[]): [start: number, e
     done = last;
     let { start } = words[first];
     let end = words[last].end - (/(?<![.,;:?!])[.,;:?!]+$/.exec(words[last].word)?.[0].length ?? 0);
-    // Quotes and brackets around the math are no part of it, as in "Volume (in cm³)".
-    for (let was = ''; was !== text.slice(start, end); ) {
+    // Quotes and brackets around the math are no part of it, as in "Volume (in cm³)", but those of "length × (4 + 3)" are.
+    for (let was = ''; was !== text.slice(start, end) && !(start === place && text[place] === '('); ) {
       was = text.slice(start, end);
       const [inside, left, right] = [was.slice(1, -1), was.slice(1), was.slice(0, -1)];
       if (/^["“”]/.test(was) || (was[0] === '(' && (closes(left) || (was.endsWith(')') && closes(inside))))) start++;

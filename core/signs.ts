@@ -62,7 +62,7 @@ const measure = (before: string, [one, many, small]: string[]) => (/°\s?[\d.]+(
 // \uFFFC stands for a blank or an equation. Where two rules fit, the first one counts.
 const RULES: [sign: RegExp, words: (found: string, before: string, after: string, closes: boolean) => string[] | undefined][] = [
   [/(?<=[\p{L}\d)\]])\^(?=\s?[^\s.,;:!?])/gu, () => []], // x^2, but not "Room 5^"
-  [/(?<![|\p{L}])\|(?=[-−(\d]|\p{L}{1,2}\b)[^|]{0,30}[\p{L}\d)]\|(?![|\p{L}\d])/gu, () => []], // |x - 3|, but not "Name | Date | Period"
+  [/(?<![|\p{L}])\|{1,2}(?=[-−(\d]|\p{L}{1,2}\b)[^|]{0,30}[\p{L}\d)]\|{1,2}(?![|\p{L}\d])/gu, () => []], // |x - 3| and ||v||, but not "Name | Date | Period"
   [/(?<![^\s(=,:;∪∩])\{[^{}\uFFFC]+\}/gu, braces],
   [/\[[^[\]\uFFFC]+\]|\[[^[\](),\uFFFC]+,[^[\](),\uFFFC]+\)|\([^[\](),\uFFFC]+,[^[\](),\uFFFC]+\]/gu, brackets],
   [/(?<=\bP\([^()|]{1,20})\|(?=[^()|]{1,20}\))/gu, () => ['given']], // P(A|B)
@@ -71,7 +71,7 @@ const RULES: [sign: RegExp, words: (found: string, before: string, after: string
   [/(?<![\p{L}\d)])!=/gu, () => ['not equal to']],
   [/~=/g, () => ['congruent to', 'about equal to']],
   [/\+\s?\/\s?[-–—](?!\d)/g, () => ['plus or minus']],
-  [/(?<![-–—])<?[-–—]+>|<[-–—]+(?=\s)/g, (found, before) => (!found.endsWith('>') ? ['left arrow', 'less than minus'] : before.trim() ? [found.startsWith('<') ? 'left right arrow' : 'right arrow'] : undefined)],
+  [/(?<![-–—])<?[-–—]+>|<[-–—]+(?=\s)/g, (found, before) => (!before.trim() ? undefined : !found.endsWith('>') ? ['left arrow', 'less than minus'] : [found.startsWith('<') ? 'left right arrow' : 'right arrow'])],
   [new RegExp(`(?<=${CORNERS}\\s*)~(?=\\s*${FIGURE}(?:${CORNERS}|\\uFFFC))`, 'gu'), () => ['is similar to', 'not']], // ABC ~ DEF
   [/(?<![\p{L}\d)])~(?=\(|\p{L}(?!\p{L}))/gu, (_, before, after) => (/\p{L}[,.!]\s*$/u.test(before) && /^\p{Lu}\W*$/u.test(after) ? undefined : ['not', 'is similar to'])], // ~p, but not "Love, ~K"
   [new RegExp(`(?<=${LETTER}\\s*)~(?=\\s*${LETTER})`, 'gu'), () => ['is similar to', 'not']], // a ~ b
@@ -123,12 +123,14 @@ const DRAWN = `[■-◿${SHAPES}]`; // also the shapes that are said, as in "▲
 export const ROW = new RegExp(`${DRAWN}(?:\\s?${DRAWN}){2}`);
 /** "● How many cells?" and "● ____", but not "● ●● ●●●" */
 const BULLET = new RegExp(`^\\s*[${SHAPES}]\\s*(?!${DRAWN})\\S`);
-const SIDE_BY_SIDE = `[${SHAPES}](?:\\s*[${SHAPES}])*`;
 /** Shapes at the end of a line with nothing but room to write beside them */
-const LAST = `[\\s\uFFFC]*${SIDE_BY_SIDE}[\\s\uFFFC]*$`;
+const LAST = `[\\s\uFFFC]*[${SHAPES}][\\s${SHAPES}\uFFFC]*$`;
 const [ONLY_SHAPES, AFTER_WORDS] = [new RegExp(`^${LAST}`), new RegExp(`[?:]${LAST}`)];
 /** "●●●" and "● ● ●", but "●●● ●●" are two, and "● ●● ●●●" three. */
 const SAME = new RegExp(`([${SHAPES}])(?:\\1+|(?: \\1(?![${SHAPES}]))+)?`, 'gu');
+const DOTS = SHAPES.replace('|', '');
+/** What is read in one go: "● ●● ●●●" and "|||| ||", but "●● | ●●●" are two rows with a line between them. */
+const SIDE_BY_SIDE = new RegExp(`\\|(?:\\s*\\|)*|[${DOTS}](?:\\s*[${DOTS}])*`, 'gu');
 const IN_SUM = new RegExp(`[${SHAPES}]\\s?[-−–—+=×÷<>]|[-−–—+=×÷<>]\\s?[${SHAPES}]`, 'u');
 /** The words of a line that make the row of dots beside it something to count. Tally marks are nothing else. */
 export const COUNTS = /\b(?:how many|count|counting|tally|numbers?|more|fewer|less|compare|equal|add|total|altogether|in all|fraction|pattern|next)\b|\|{3}/i;
@@ -143,14 +145,14 @@ function shapes(text: string): Lost[] {
   const alone = isRow ? !/\p{L}{2}/u.test(rest) : ONLY_SHAPES.test(rest);
   const asked = COUNTS.test(text) && (isRow || AFTER_WORDS.test(text));
   if (!inSum && !alone && !asked) return [];
-  const tally = alone || text.includes('||'); // "x = 2 | x = 5" has none
-  const all = Array.from(text.matchAll(new RegExp(SIDE_BY_SIDE, 'gu')), ({ 0: found, index: from }) => (
+  const tally = text.includes('||') || /^[\s|\uFFFC]*$/.test(rest); // "x = 2 | x = 5" has none
+  const all = Array.from(text.matchAll(SIDE_BY_SIDE), ({ 0: found, index: from }) => (
     { from, to: from + found.length, rows: Array.from(found.matchAll(SAME), ({ 0: row, 1: shape }) => ({ name: SHAPE[shape], count: row.replaceAll(' ', '').length })) }
   ));
   if (!inSum && BULLET.test(text)) all.shift();
   const several = all.some(({ rows }) => rows.some(({ count }) => count > 1));
   return all.flatMap(({ from, to, rows }) => {
-    if (text[from] === '|' && !tally) return [];
+    if (text[from] === '|' && (!tally || /[\p{L}\d]/u.test(text.slice(from - 1, from) + text.slice(to, to + 1)))) return []; // "||x| - 5|" has none either
     if (to === from + 1 && !inSum && !isRow && /[○◯☆♡◇◊▽]/.test(text[from])) return []; // a circle to tick
     const names = rows.map(({ name, count }) => Array(count).fill(name).join(' '));
     const words = several ? [rows.map(({ name, count }) => `${count} ${name}${count > 1 ? 's' : ''}`).join(', '), names.join(', ')] : [names.join(' ')];

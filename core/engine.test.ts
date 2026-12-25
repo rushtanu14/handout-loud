@@ -204,7 +204,7 @@ test('signs that are left out without a word: found, with the line in words, and
   // A blank cuts the line into words that are replaced one at a time, and what stands beside it still counts.
   const both = lost('4 · ____ = 12 and {1, 2} has ____ parts');
   assert.deepEqual(both.map(({ part, ready }) => [part, ready![0].line]), [[0, '4 times '], [2, ' = 12 and the set 1, 2 has ']]);
-  for (const line of ['Name | Date | Period', 'Ana || May 3', 'Group A || Group B', 'x = +/-3', '3 < 5 and 5 > 2', '1 --- 2 --- 3', '--> Start here', '|Element|Symbol|', 'a) 12|b) 14', 'my_function', 'Unit 3 ~ Motion', '~ Good luck! ~', '~ 3 ~', 'WARM UP ~ DAY 3', 'See school.edu/~smith.', '[3 points]', '[3]', '[+2]', 'Part [B]', 'She said it [sic].', '[p. 5-7]', 'Pick one [A-D].',
+  for (const line of ['Name | Date | Period', 'Ana || May 3', 'Group A || Group B', 'x = +/-3', '3 < 5 and 5 > 2', '1 --- 2 --- 3', '--> Start here', '<-- Start here', '|Element|Symbol|', 'a) 12|b) 14', 'my_function', 'Unit 3 ~ Motion', '~ Good luck! ~', '~ 3 ~', 'WARM UP ~ DAY 3', 'See school.edu/~smith.', '[3 points]', '[3]', '[+2]', 'Part [B]', 'She said it [sic].', '[p. 5-7]', 'Pick one [A-D].',
     'Quiz 3 · 20 points', 'Monday · 8:00', '8:00 · 9:30', '5 N·m', '3 · x = 12', 'Name · Date', '{your name}', '\\frac{1}{2}',
     'Mr. K · 2026', 'Room B · 3 pm', 'Water freezes at 0 °C · 32 °F', 'As shown in [1, 2], cells divide.', 'Love, ~K', 'Room 5^',
     'I am 5!', '2 + 3 = 5!', "Straight A's", "the 1990's", "the '90s", "Say 'Room 5'.", 'Say "Room 5".', "rock 'n' roll", "the students' books", 'C:\\Users']) assert.deepEqual([lost(line), hear(read(p(run(line))).blocks[0]).filter((sound) => sound.silent)], [[], []], line);
@@ -252,7 +252,7 @@ test('shapes to count or to work with: each row in words, and left alone where t
   for (const [line, first, second] of [
     ['How many dots are there? ● ● ● ● ●', 'How many dots are there? 5 dots', 'How many dots are there? dot dot dot dot dot'], ['Compare. ●●● and ○○', 'Compare. 3 dots and 2 circles', 'Compare. dot dot dot and circle circle'],
     ['●●● + ●● =', '3 dots + 2 dots =', 'dot dot dot + dot dot ='], ['★ + 5 = 12', 'star + 5 = 12'], ['Each ★ = 5 books', 'Each star = 5 books'], ['What comes next? ○ ● ○ ●', 'What comes next? circle dot circle dot'], ['What comes next? ▲ △ ▲ △', 'What comes next? black triangle △ black triangle △'],
-    ['Which comes next? ● ●● ●●●', 'Which comes next? 1 dot, 2 dots, 3 dots', 'Which comes next? dot, dot dot, dot dot dot'], ['How many dots? ●●', 'How many dots? 2 dots', 'How many dots? dot dot'], ['● How many dots? ● ● ●', '● How many dots? 3 dots', '● How many dots? dot dot dot'], ['Red: |||| |', 'Red: 4 tally marks, 1 tally mark', 'Red: tally mark tally mark tally mark tally mark, tally mark'],
+    ['Which comes next? ● ●● ●●●', 'Which comes next? 1 dot, 2 dots, 3 dots', 'Which comes next? dot, dot dot, dot dot dot'], ['How many dots? ●●', 'How many dots? 2 dots', 'How many dots? dot dot'], ['Add: ●● | ●●●', 'Add: 2 dots | 3 dots', 'Add: dot dot | dot dot dot'], ['● How many dots? ● ● ●', '● How many dots? 3 dots', '● How many dots? dot dot dot'], ['Red: |||| |', 'Red: 4 tally marks, 1 tally mark', 'Red: tally mark tally mark tally mark tally mark, tally mark'],
   ]) {
     const [spot, ...more] = review(read(p(run(line)))).blocks[0].problems;
     assert.deepEqual([spot?.code, spot?.ready!.map((one) => one.line), more], ['sign', second ? [first, second] : [first], []], line);
@@ -290,6 +290,7 @@ test('typed math: flagged, the exact words to replace are found, and the dash is
     assert.deepEqual(all(p(run(line))), math, line);
   assert.equal(found(p(run('2. |-5| = ____'))), '|-5| =');
   assert.equal(found(p(run('Solve 2|x - 1| < 5.'))), '2|x - 1| < 5');
+  assert.equal(found(p(run('Solve ||x - 3| - 5| = 2.'))), '||x - 3| - 5| = 2');
   assert.equal(found(p(run('Simplify √(16 + 9).'))), '√(16 + 9)');
   for (const bars of ['Name | Date | Period', '|Element|Symbol|', 'Yes|No', '|a|b|c|', 'p(x|y)']) assert.equal(found(p(run(bars))), undefined, bars);
   assert.match(review(read(p(run('|-5| = ____')))).blocks[0].problems.find((q) => q.code === 'typed-math')!.why, /hears "minus 5 equals", .* its bars are silent/);

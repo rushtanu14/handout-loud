@@ -13,14 +13,14 @@ import { toPage } from './page.ts';
 import { inside, readDocx, type Trace } from './read-docx.ts';
 import { image, M, makeDocx, p, run, style } from './sample.ts';
 import { flatText, startOf, textBlocks, typedMath, wordsAround } from './text.ts';
-import type { Block, Fix, Part, Path, TextBlock, Worksheet } from './types.ts';
+import type { Block, Fix, Part, Path, Problem, TextBlock, Worksheet } from './types.ts';
 import { writeDocx } from './write-docx.ts';
 
 const RUNS = 300;
 before(() => startSpeech());
 
 const HOSTILE = ['<script>alert(1)</script>', '"><img src=x onerror=alert(1)>', '</textarea></main><h1>', "' onfocus='alert(1)", '<!--', ']]>', '&lt;b&gt;', 'javascript:alert(1)', '${alert(1)}', '</style><style>*{}', '<math><mi>', '\\u003cb>', 'data-name'];
-const WORDS = ['What', 'Explain', 'why', 'the', 'river', 'x', '=', '12', 'cell?', 'Name:', '1.', 'a)', 'B.', 'Solve', 'speed.', 'red line', 'true or false', '(', '-', '~p', '4 · 3', '[2, 5)', '{1, 2}', 'x^2', '|y|', '|', '[3]', '8 - 3 =', '12 – 5', '2 × (4 + 3) =', '5!', '★ + 5 =', 'How many ●●●', 'AB || CD', '|||| |', '℃.'];
+const WORDS = ['What', 'Explain', 'why', 'the', 'river', 'x', '=', '12', 'cell?', 'Name:', '1.', 'a)', 'B.', 'Solve', 'speed.', 'red line', 'true or false', '(', '-', '~p', '4 · 3', '[2, 5)', '{1, 2}', 'x^2', '|y|', '|', '[3]', '8 - 3 =', '12 – 5', '2 × (4 + 3) =', 'width × (4 + 3)', '5!', '★ + 5 =', 'How many ●●●', 'AB || CD', '|||| |', '℃.'];
 
 function sheet(seed: number) {
   let state = seed + 1;
@@ -186,16 +186,18 @@ test(`${RUNS} random worksheets: a sign nobody hears belongs to one spot, and wi
 
 test(`${RUNS} random worksheets: one press leaves nothing of what it puts right, and all the rest is with the teacher`, () => {
   const seen = new Map<string, number>();
+  /** An equation between two signs parts the words they stand in, so all signs of a line count as one. */
+  const names = (spots: { path: Path; problem?: Problem }[]) => spots.map(({ path, problem }) => `${problem!.code} ${path}`).filter((name) => !name.startsWith('blank')).toSorted().filter((name, k, all) => !name.startsWith('sign') || name !== all[k - 1]);
   each(({ bytes, worksheet }) => {
     const boxes = boxesOf(worksheet.blocks);
     const { sure, yours } = groupsOf(worksheet, boxes);
-    const open = (w: Worksheet) => review(w).blocks.flatMap(({ problems }) => problems.map(({ code }) => code)).filter((code) => code !== 'blank').toSorted();
+    const open = (w: Worksheet) => names(review(w).blocks.flatMap(({ path, problems }) => problems.map((problem) => ({ path: problem.at ?? path, problem }))));
     const spots = sure.flatMap((group) => (seen.set(group.kind, (seen.get(group.kind) ?? 0) + group.spots.length), group.spots));
     assert.equal(spots.filter(({ fix }) => !fix).length, Array.from(boxes.values()).flat().length);
     const fixes = spots.filter(({ fix }) => fix);
-    assert.deepEqual([...fixes, ...yours].map(({ problem }) => problem!.code).toSorted(), open(worksheet));
+    assert.deepEqual(names([...fixes, ...yours]), open(worksheet));
     // Each one lands where it belongs, also when a line has several, and nothing new turns up.
-    assert.deepEqual(open(fixes.reduce((now, { path, fix }) => applyFix(now, path, fix!), worksheet)), yours.map(({ problem }) => problem.code).toSorted());
+    assert.deepEqual(open(fixes.reduce((now, { path, fix }) => applyFix(now, path, fix!), worksheet)), names(yours));
     for (const { was, now } of sure) assert.ok(was !== now && now, was);
     assert.deepEqual(writeDocx(bytes, fixes.map(({ path, fix }) => ({ path, fix: fix! })), DOMParser).left, []);
   });
