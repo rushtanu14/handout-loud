@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { defineConfig, type Plugin, runnerImport } from "vite";
 import { POLICY } from "./server/policy.ts";
 
-const resolve = { alias: { "@": new URL("./web", import.meta.url).pathname } };
+const resolve = { alias: { "@": `${import.meta.dirname}/web` } };
 
 const policy: Plugin = {
   name: "policy-in-the-page",

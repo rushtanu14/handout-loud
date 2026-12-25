@@ -20,7 +20,7 @@ describe("in Chrome", { skip: !browser && "Google Chrome is not installed, so no
   let server: ReturnType<typeof serve>;
 
   before(async () => {
-    const root = new URL("..", import.meta.url).pathname;
+    const root = `${import.meta.dirname}/../`;
     await build({ root, logLevel: "error" });
     server = serve({ fetch: createApp(`${root}dist`).fetch, port: 0 });
   });

@@ -1005,7 +1005,7 @@ test('Chrome gives assistive technology the labels, headings, column names and m
 
 test('the engine gives the same blocks, words, problems and page in Chrome as in Node', async (t: TestContext) => {
   if (skip) return t.skip(skip);
-  const core = (file: string) => JSON.stringify(new URL(file, import.meta.url).pathname);
+  const core = (file: string) => JSON.stringify(`${import.meta.dirname}/${file}`);
   const result = await build({
     configFile: false,
     logLevel: 'silent',

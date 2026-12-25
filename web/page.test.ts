@@ -20,7 +20,7 @@ import { readDocx } from "../core/read-docx.ts";
 import { makeDocx, p, run } from "../core/sample.ts";
 import { createApp } from "../server/app.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = `${import.meta.dirname}/../`;
 let browser: Browser | undefined;
 let skip: string | false = false;
 try {

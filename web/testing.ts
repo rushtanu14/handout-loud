@@ -33,7 +33,7 @@ export let base = "";
 
 /** Builds the site and starts its server. */
 export async function start() {
-  const root = new URL("..", import.meta.url).pathname;
+  const root = `${import.meta.dirname}/../`;
   await build({ root, logLevel: "error" });
   server = spawn(process.execPath, ["server/main.ts"], {
     cwd: root,
