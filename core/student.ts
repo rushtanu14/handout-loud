@@ -109,9 +109,9 @@ export const SCRIPT = `(() => {
   };
 
   // 3. The buttons. In a preview that blocks downloads and printing the page cannot know whether they worked, so it never says so.
-  let isOnTop; // whether the line on top asks to clear, or the button at the end
+  let isOnTop; // whether the button that was pressed stands on top, or at the end
   // What the line on top told is over. It goes with its button, so from there the focus goes to the first box.
-  const done = (words, isOnTop) => {
+  const done = (words) => {
     line = button = '';
     show();
     if (!isOnTop) return say(words);
@@ -120,9 +120,10 @@ export const SCRIPT = `(() => {
   };
   const onPress = {
     bring: () => {
+      isOnTop = true;
       fill(Object.fromEntries(Object.entries(find() ?? {}).filter(([mark]) => !at(mark)?.value))); // what is typed here already stays
       boxes().forEach(keep);
-      done('The answers are filled in.', true);
+      done('The answers are filled in.');
     },
     fresh: () => { onPress.clear(); isOnTop = true; },
     get: () => {
@@ -165,7 +166,7 @@ export const SCRIPT = `(() => {
       earlier.querySelectorAll('label').forEach((label) => label.remove());
       earlier.hidden = true;
       copied.textContent = '';
-      done('All answers are cleared.', isOnTop);
+      done('All answers are cleared.');
     },
   };
   Object.entries(onPress).forEach(([id, act]) => at(id).addEventListener('click', act));
@@ -294,5 +295,5 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 `;
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
-export const SCRIPT_HASH = '+DYrQF1/qqIV+Le08PIX6j4Mqp4gezcWNO7qFhFjWdk=';
+export const SCRIPT_HASH = 'DAtWgJ9KBWH8gRDYYsjPkM2eE2UpqnBWlOXGHmqbf9c=';
 export const STYLE_HASH = 'C5qdtxpORpKABk+TRZjntoRhzaMpwCGn3XJ5mn0dQ2w=';
