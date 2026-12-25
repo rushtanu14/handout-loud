@@ -5,6 +5,7 @@ import type { Clip, Cue } from "./kit.ts";
 import { CHECKED, PIECES } from "./built.ts";
 import { CHAIR } from "./chair.ts";
 import { DARK } from "./dark.ts";
+import { HAND, PRESS, WRITE } from "./desk.ts";
 import { ASKED, CUT, LIT, OFF, OTHERS, RISES } from "./night.ts";
 
 const RATE = 48_000;
@@ -27,6 +28,9 @@ const SONG: Record<string, { chords: string[]; loud: number; bright: number; mov
   black: { chords: ["", "", "", "", "", ""], loud: 0, bright: 420 },
   lamp: { chords: ["", "Bbmaj", "F/A", "C", "Dm7"], loud: 0.75, bright: 620 },
   chair: { chords: ["Bb", "F/A", "C"], loud: 0.5, bright: 800 },
+  press: { chords: ["Bb", "F/A", "Gm", "Dm7", "Bbmaj", "C"], loud: 0.55, bright: 900, moves: "a little" },
+  sentence: { chords: ["Dm7", "Bbmaj", "F/A", "C", "Gm", "C"], loud: 0.6, bright: 1000, moves: "a little" },
+  hand: { chords: ["Bb", "F/A", "Gm", "C"], loud: 0.6, bright: 1100, moves: "a little" },
   built: { chords: ["Bbmaj", "F/A", "Gm", "Bb", "C", "Gm", "C"], loud: 0.6, bright: 900, moves: "a little" },
   again: { chords: Array(11).fill(""), loud: 0, bright: 420 },
   light: { chords: ["", "F", "C/E"], loud: 0.9, bright: 1200 },
@@ -299,6 +303,27 @@ export async function score(length: number, starts: Record<string, number>, cues
       swish(at + CHAIR.drop - 1.6, 1.7, 0.045, 500, 1900);
       thud(at + CHAIR.drop + 0.2, 0.7);
       chime(at + CHAIR.drop + 0.9, ["C5", "G5"], 0.1, 0.6);
+    },
+    press(at) {
+      click(at + PRESS.play - 0.1);
+      click(at + PRESS.all - 0.1, 1.4);
+      // The strips sink one after the other.
+      for (let i = 0; i < 10; i++) thud(at + PRESS.all + 0.25 + i * 0.09, 0.4);
+      chime(at + PRESS.all + 1.3, ["F5", "A5"], 0.09, 0.7);
+    },
+    sentence(at) {
+      for (const [from, to] of [WRITE.graph, WRITE.question]) for (let t = from as number; t < to; t += 0.05 + chance() * 0.04) click(at + t, 0.13 + chance() * 0.13);
+      for (const press of [WRITE.used, WRITE.next, WRITE.usedToo]) click(at + press - 0.1);
+      thud(at + WRITE.used + 0.35, 0.8);
+      for (const later of [0.35, 0.45]) thud(at + WRITE.usedToo + later, 0.5);
+      // The first of the two missing notes is there now.
+      tune(at + WRITE.files, 0.6);
+      tune(at + WRITE.files, 0.9, MISSING.slice(0, 1));
+    },
+    hand(at) {
+      for (const key of HAND.answers) for (const [before, loud] of [[0.5, 1], [0.05, 0.5]]) click(at + key - before, loud);
+      click(at + HAND.save - 0.1);
+      chime(at + HAND.save + 0.5, ["F5", "A5", "C6"], 0.09, 0.7);
     },
     built(at) {
       for (const piece of PIECES) click(at + piece);

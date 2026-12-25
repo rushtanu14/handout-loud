@@ -22,6 +22,7 @@ export async function screen(stage: HTMLElement, address: string, width: number,
   const view = add(stage, `<div class="view"></div>`);
   add(stage, `<div class="kerb"></div>`);
   const app = await openApp(view, address, { width, height, className: "screen" });
+  view.style.background = app.win().getComputedStyle(app.doc().body).backgroundColor; // where the camera looks past its edge
   return {
     ...app,
     words: captions(stage, lines, "kerbside"),

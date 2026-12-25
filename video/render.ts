@@ -12,7 +12,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { chromium, type Page } from "playwright-core";
+import { chromium, type Locator, type Page } from "playwright-core";
 import { build } from "vite";
 import { createApp } from "../server/app.ts";
 import type { Cue } from "./kit.ts";
@@ -120,7 +120,24 @@ async function print() {
   await page.locator("button.strip").first().waitFor();
   await page.waitForTimeout(2600); // until the last strip has risen
   papers.set("before", await printed(page));
-  papers.set("after", papers.get("before")!);
+
+  // The same page when the light is on again: mended, and with the answer that was typed in the dark.
+  await page.goto(url);
+  await page.goto(`http://localhost:${PORT}${await page.evaluate<string>("kept('question 3')")}`);
+  const down = async (until: Locator) => {
+    for (let line = 0; line < 20 && !(await until.isVisible()); line++) await page.keyboard.press("ArrowDown");
+  };
+  await page.locator("button.strip").first().waitFor();
+  const off = page.getByRole("button", { name: /^Do question 3 with the light off/ });
+  await down(off);
+  await off.click();
+  await page.getByRole("button", { name: "Turn the voice off" }).click();
+  await down(page.getByRole("textbox"));
+  await page.keyboard.type("1.5");
+  await page.keyboard.press("Enter");
+  await page.getByRole("heading", { name: /^You answered question 3/ }).waitFor();
+  await page.waitForTimeout(1200);
+  papers.set("after", await printed(page));
   await page.close();
 }
 await print();
@@ -151,21 +168,22 @@ async function film({ name, length }: Plan) {
   const count = Math.round(length * FPS);
   const stills: { t: number; picture: Buffer }[] = [];
   const every = Number(process.env.EVERY ?? 1);
-  let was = { x: -1, y: -1, down: false };
+  let was: { x: number; y: number; down: boolean; typed?: string } = { x: -1, y: -1, down: false };
   for (let n = 0; n < count; n++) {
     const t = n / FPS;
-    const now = await page.evaluate<{ x: number; y: number; down: boolean } | null>(`draw(${t})`);
+    const now = await page.evaluate<typeof was | null>(`draw(${t})`);
     if (now) {
       if (now.x !== was.x || now.y !== was.y) await page.mouse.move(now.x, now.y);
       if (now.down && !was.down) await page.mouse.down();
       if (!now.down && was.down) await page.mouse.up();
+      if (now.typed && now.typed !== was.typed) await page.keyboard.type(now.typed.slice(was.typed?.length));
       was = now;
     }
     await page.clock.runFor(Math.round((n + 1) * 1000 / FPS) - Math.round(n * 1000 / FPS));
     await page.evaluate("follow()");
     if (looking) {
       // Skipping most pictures runs faster than real time, and reading a file needs real time.
-      if (["chair", "again"].includes(name)) await new Promise((done) => setTimeout(done, 15));
+      if (["chair", "press", "sentence", "hand", "again"].includes(name)) await new Promise((done) => setTimeout(done, 15));
       if (Math.floor(t / every) !== Math.floor((n - 1) / FPS / every) || n === count - 1) stills.push({ t, picture: await shoot() });
       continue;
     }

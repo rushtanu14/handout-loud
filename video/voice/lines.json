@@ -2,7 +2,6 @@
   "graphic": {"text":"graphic","seconds":0.53,"marks":[0.01]},
   "question": {"text":"3. Use the red line in the graph on the right to find the speed of the cart.","seconds":5.14,"marks":[0.01,0.39,1.17,1.33,1.7,2.07,2.29,2.34,2.66,2.98,2.94,3.3,3.52,3.93,4.09,4.44,4.63,4.71]},
   "speed": {"text":"Speed: m slash s","seconds":1.8,"marks":[0.01,0.45,1.14,1.54]},
-  "equation": {"text":"1. Use the formula below to solve x squared minus 5 x plus 6 equals 0.","seconds":6.83,"marks":[0,0.43,1.21,1.37,1.99,2.42,2.63,2.95,3.27,3.87,4.3,4.73,5.06,5.48,5.91,6.43]},
   "picture": {"text":"graphic, Two straight lines start at 0. At 2 seconds, the steep one is at 3 meters and the other at 1 meter.","seconds":8.83,"marks":[0.01,0.53,1.11,1.57,2.09,2.5,2.68,3.12,3.84,4.11,4.73,5.24,5.55,5.8,6.12,6.29,6.62,7.07,7.26,7.57,7.91,8.1,8.49]},
   "again": {"text":"3. Use the steep line in the graph to find the speed of the cart.","seconds":4.6,"marks":[0.01,0.39,1.17,1.33,1.72,2.15,2.38,2.43,2.75,2.96,3.4,3.56,3.9,4.08,4.17]},
   "box": {"text":"Question 3, after Speed, edit","seconds":2.69,"marks":[0.06,0.67,0.99,1.69,2.06]},
@@ -10,5 +9,7 @@
   "dot": {"text":"dot","seconds":0.37,"marks":[0.01]},
   "five": {"text":"5","seconds":0.52,"marks":[0.01]},
   "door": {"text":"This tests your page. It is not what being blind is like.","seconds":4.17,"marks":[0.01,0.41,0.86,1.07,1.54,2.22,2.46,2.69,2.95,3.23,3.66,3.85]},
-  "speedbox": {"text":"Speed: Question 3, after Speed, edit m slash s","seconds":4.46,"marks":[0.01,0.45,1.42,1.74,2.44,2.82,3.45,3.8,4.2]}
+  "speedbox": {"text":"Speed: Question 3, after Speed, edit m slash s","seconds":4.46,"marks":[0.01,0.45,1.42,1.74,2.44,2.82,3.45,3.8,4.2]},
+  "mathnow": {"text":"to solve x2 - 5x plus 6 equals 0.","seconds":4.04,"marks":[0.04,0.37,0.7,1.36,1.36,2.28,2.7,3.12,3.63]},
+  "maththen": {"text":"to solve x squared minus 5 x plus 6 equals 0.","seconds":4.58,"marks":[0.04,0.37,0.7,1.03,1.61,2.04,2.48,2.81,3.23,3.66,4.17]}
 }

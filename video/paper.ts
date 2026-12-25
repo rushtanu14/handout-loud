@@ -14,7 +14,7 @@ export interface Paper {
   mats: [name: string, mat: Mat][];
 }
 
-/** Runs in the app. Reads where the strips are, then hides everything that lies on the page. */
+/** Runs in the app. Reads where the strips are, then hides everything that lies on the page, except the boxes and what is in them. */
 function bare(wide: number) {
   const sheet = document.querySelector("main ol")!.parentElement!;
   sheet.id = "printed";
@@ -29,7 +29,7 @@ function bare(wide: number) {
     const z = isFoot ? (bottom - corner.top) * unit - 1.1 : (top - corner.top) * unit;
     return [strip.getAttribute("aria-label")!, { x: (left - corner.left) * unit, z, wide: width * unit, deep, rows, many: Math.max(1, Math.round((width * unit * rows) / deep / 1.16 - 0.4)) }];
   });
-  for (const part of sheet.querySelectorAll<HTMLElement>(":scope > ol, :scope > ol *")) part.style.visibility = "hidden";
+  for (const part of sheet.querySelectorAll<HTMLElement>(":scope > ol, :scope > ol *")) part.style.visibility = part.matches(".box") ? "visible" : "hidden";
   return { wide, deep: corner.height * unit, mats };
 }
 

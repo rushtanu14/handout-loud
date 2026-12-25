@@ -13,7 +13,8 @@ export interface Scene {
 }
 
 /** Where the mouse is on the stage, and whether its button is down. The recorder makes the real mouse follow. */
-export interface Pointer { x: number; y: number; down: boolean }
+/** `typed` is what has been typed so far with the real keyboard, into whatever was pressed last. */
+export interface Pointer { x: number; y: number; down: boolean; typed?: string }
 
 export const out = (p: number) => 1 - (1 - p) ** 4;
 export const inOut = (p: number) => (p < 0.5 ? 8 * p ** 4 : 1 - (2 - 2 * p) ** 4 / 2);

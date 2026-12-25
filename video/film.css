@@ -72,6 +72,12 @@ iframe { display: block; border: 0; }
 .tests p { font-size: 40px; font-weight: 500; color: oklch(0.8 0.01 100); text-align: center; }
 .division { position: absolute; left: 64px; top: 48px; font-size: 46px; font-weight: 600; color: oklch(0.9 0.005 100); opacity: 0; z-index: 30; }
 
+/* One sentence in two files */
+.both { position: absolute; left: 1050px; right: 70px; top: 120px; display: grid; gap: 76px; }
+.both p { font-size: 44px; font-weight: 700; letter-spacing: -0.012em; }
+.both code { display: block; margin-top: 18px; font: 500 35px/1.62 ui-monospace, Menlo, monospace; color: var(--soft); }
+.both mark { padding: 3px 0; background: var(--yellow); color: var(--ink); }
+
 /* Inside the file */
 .file-name { position: absolute; left: 140px; top: 96px; font-size: 64px; font-weight: 700; letter-spacing: -0.02em; }
 .files { position: absolute; left: 140px; right: 140px; top: 206px; padding: 0; list-style: none; font: 500 40px/78px ui-monospace, Menlo, monospace; }

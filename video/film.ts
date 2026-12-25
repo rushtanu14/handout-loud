@@ -1,5 +1,6 @@
 import "./film.css";
 import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from "mediabunny";
+import { kept } from "./kept.ts";
 import type { Cue, Pointer } from "./kit.ts";
 import { score } from "./music.ts";
 import { scenes } from "./scenes.ts";
@@ -41,6 +42,7 @@ async function save(name: string, { buffer }: BufferTarget) {
 }
 
 Object.assign(window, {
+  kept,
   scenes: scenes.map(({ name, length }) => ({ name, length })),
   draw: async (t: number) => (await drawScene((window.now = t))) ?? null,
   follow,
