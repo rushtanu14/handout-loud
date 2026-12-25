@@ -239,8 +239,8 @@ interface Around {
   hues?: string[];
   /** The other looks that words in the worksheet have. */
   looks?: Set<Look>;
-  /** The names with a "_" that the worksheet uses, or null when it is about words and such a "_" stands for a letter. */
-  usedNames?: Set<string> | null;
+  /** The names with a "_" in the worksheet, such as F_net. */
+  usedNames?: Set<string>;
 }
 
 /** What goes wrong in one block. */

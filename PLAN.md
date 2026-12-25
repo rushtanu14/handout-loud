@@ -23,7 +23,7 @@ student can complete.
 - Checks that give a reason and a fix in place: silent blanks, signs such as ~ and [ ] that are left out, pictures with no
   description, math typed as text, pictures that are really equations, bold text posing as a heading, directions that rely
   on color, position, how words look or a pen, a title where the names of the columns should be, lines a), b), c) that may
-  be choices or parts.
+  be choices or parts, gaps such as "c_t" that may be a place to write.
 - Two piles. What is certain takes one press, and each kind can be heard before and after: the answer boxes, typed math whose
   raised letters are in the file, and headings. The rest asks the teacher, one spot at a time, in a form that hangs from the
   strip it is about.
@@ -91,6 +91,7 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   read-docx.ts  readDocx(bytes, DOMParser?) -> Worksheet
   text.ts       finds blanks and typed math in the words of a block
   signs.ts      which signs of a line are lost on a listener, and what they mean in words
+  gaps.ts       what may be a gap to fill in and may be nothing: "c_t", or a wide space in a sentence
   questions.ts  which lines are open questions, choices or parts, and which question a box belongs to
   boxes.ts      boxesOf(blocks) -> every answer box and its name, the same for the page and the words heard
   listen.ts     startSpeech(), hear(block, { level?, boxes? }) -> what is said and what is silent, say(...) -> its words,
