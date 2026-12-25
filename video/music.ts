@@ -3,6 +3,7 @@
 // arrives with the teacher's sentence, the second one with the light.
 import type { Clip, Cue } from "./kit.ts";
 import { CHECKED, PIECES } from "./built.ts";
+import { CHAIR } from "./chair.ts";
 import { ASKED, CUT, LIT, OFF, OTHERS, RISES } from "./night.ts";
 
 const RATE = 48_000;
@@ -24,6 +25,7 @@ const CHORDS: Record<string, string[]> = {
 const SONG: Record<string, { chords: string[]; loud: number; bright: number; moves?: "a little" | "a lot" }> = {
   black: { chords: ["", "", "", "", "", ""], loud: 0, bright: 420 },
   lamp: { chords: ["", "Bbmaj", "F/A", "C", "Dm7"], loud: 0.75, bright: 620 },
+  chair: { chords: ["Bb", "F/A", "C"], loud: 0.5, bright: 800 },
   built: { chords: ["Bbmaj", "F/A", "Gm", "Bb", "C", "Gm", "C"], loud: 0.6, bright: 900, moves: "a little" },
   light: { chords: ["", "F", "C/E"], loud: 0.9, bright: 1200 },
   end: { chords: ["Bb", "F", ""], loud: 1.1, bright: 1500 },
@@ -286,6 +288,15 @@ export async function score(length: number, starts: Record<string, number>, cues
       env.gain.exponentialRampToValueAtTime(0.05, by + 1.2);
       env.gain.linearRampToValueAtTime(0, by + 1.6);
       hiss(at + CUT, 4.2, env);
+    },
+    chair(at) {
+      switched(at + CHAIR.lamp);
+      roll(at + 0.05, "Bb", 0.5);
+      piano(at + BAR, "F5", 2, 0.4);
+      // The file is carried in and let go.
+      swish(at + CHAIR.drop - 1.6, 1.7, 0.045, 500, 1900);
+      thud(at + CHAIR.drop + 0.2, 0.7);
+      chime(at + CHAIR.drop + 0.9, ["C5", "G5"], 0.1, 0.6);
     },
     built(at) {
       for (const piece of PIECES) click(at + piece);
