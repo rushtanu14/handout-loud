@@ -39,6 +39,8 @@ export const press: Scene = {
     /** Close, but above the band. */
     const band = app.doc().querySelector("[aria-label=Listen]")!.getBoundingClientRect().top;
     const near = { x: left - 24 + 960 / 3, y: Math.min(top + height / 2, band - 452 / 3), s: 3 };
+    /** How far the page moves up meanwhile, so that the band hides nothing of what is read. */
+    const up = Math.max(0, top + height + 14 - band);
     const cursor = mouse(stage, { x: 1700, y: 1130 }, [
       { at: 1.2, over: 1, to: () => middle(app.frame, row, 0.03, 0.25), click: true },
       { at: 3.4, over: 0.8, to: () => ({ x: 700, y: 830 }) },
@@ -46,6 +48,7 @@ export const press: Scene = {
       { at: PRESS.all + 0.6, over: 1, to: () => ({ x: 1990, y: 760 }) },
     ]);
     return (t) => {
+      app.doc().scrollingElement!.scrollTop = up * (ramp(t, 1, 2, inOut) - ramp(t, 10.6, 1, inOut));
       app.camera(path(t, [[0, WHOLE], [1, WHOLE, linear], [3, near], [10.6, { ...near, s: 3.08 }, linear], [11.6, WHOLE], [18, { x: 716, y: 334, s: 1.35 }, linear]]));
       app.words(t);
       return cursor(t);
