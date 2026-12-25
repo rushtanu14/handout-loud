@@ -7,7 +7,7 @@ import { startSpeech } from "../../core/listen.ts";
 import { readDocx } from "../../core/read-docx.ts";
 import { image, makeDocx, p, run } from "../../core/sample.ts";
 import type { Step } from "./desk.ts";
-import { boxesIn, echo, inTheDark, lineBefore, nextBox, type Place, questionsOf, readOn, stopsOf, whatYouDid, wordsFor } from "./walk.ts";
+import { boxesIn, echo, inTheDark, lineBefore, nextBox, type Place, questionFor, questionsOf, readOn, stopsOf, whatYouDid, wordsFor } from "./walk.ts";
 
 before(() => startSpeech());
 
@@ -63,6 +63,20 @@ test("a question goes from its picture or its number to its last box", () => {
   assert.deepEqual(found("Name: ____ Date: ____", PICTURE, "1. Use the graph.", "Speed: ____ m/s", "2. Explain why.", "", ""), ["question 1: 1-3, 1", "question 2: 4-4, 1"]);
   assert.deepEqual(found("1. Read the graph.", "a) How high is it? ____", "b) How far is it? ____", "Bonus: Which one is faster? ____"), ["question 1: 0-2, 2", "the bonus question: 3-3, 1"]);
   assert.deepEqual(found("What is a force? ____", "Fill in the table.", TABLE), ["line 1: 0-0, 1", "line 3: 2-2, 4"]);
+  // What comes after the last question is no part of it.
+  assert.deepEqual(found("1. How far is it? ____", "Complete the sentences.", "The sun is a ____."), ["question 1: 0-0, 1", "line 3: 2-2, 1"]);
+  assert.deepEqual(found("1. What is rain?", "The sun is a ____.", "Ice is ____ water."), ["line 2: 1-1, 1", "line 3: 2-2, 1"]);
+});
+
+test("a picture is described for the question next to it that speaks of one, or else for the next one with a number", () => {
+  const ask = (picture: number, ...lines: string[]) => {
+    const { blocks, questions } = open(...lines);
+    return questionFor(blocks, questions, picture);
+  };
+  assert.equal(ask(1, "1. How long is it? ____", PICTURE, "2. Name a unit. ____", "3. Which line in the graph is red? ____"), "3. Which line in the graph is red?");
+  assert.equal(ask(1, "1. Look at the graph below. ____", PICTURE, "2. Name a unit. ____"), "1. Look at the graph below.");
+  assert.equal(ask(0, PICTURE, "2. Name a unit. ____", "3. Why? ____", "4. How? ____", "5. Who? ____", "6. Use the graph. ____"), "2. Name a unit."); // the graph of question 6 is another one
+  assert.equal(ask(0, PICTURE, "Forces", "Mass: ____"), undefined);
 });
 
 test("a question with something silent in it is not for the dark", () => {

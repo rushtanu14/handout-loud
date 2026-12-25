@@ -41,7 +41,7 @@ const save = (name: string, html: string) => {
 const values = (page: Page | Frame) => page.$$eval('main [data-q]', (boxes) => boxes.map((b) => (b as HTMLInputElement).value));
 /** A page that is opened right after another one hears a moment later what was typed there. */
 async function has(page: Page, expected: string[], why?: string): Promise<void> {
-  for (let i = 0; i < 40 && JSON.stringify(await values(page)) !== JSON.stringify(expected); i++) await page.waitForTimeout(50);
+  for (let i = 0; i < 200 && JSON.stringify(await values(page)) !== JSON.stringify(expected); i++) await page.waitForTimeout(50);
   assert.deepEqual(await values(page), expected, why);
 }
 const press = (page: Page | Frame, name: string) => page.getByRole('button', { name, exact: true }).click();

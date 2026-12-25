@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import type { Page } from "playwright-core";
 import { image, makeDocx, p, run } from "../core/sample.ts";
-import { button, close, finish, hasFocus, left, openFile, openNext, openSample, passesAxe, skip, start, visit } from "./testing.ts";
+import { button, close, finish, hasFocus, left, openFile, openNext, openSample, passesAxe, skip, start, strip, visit } from "./testing.ts";
 
 const SAMPLE = readFileSync(new URL("../public/sample.docx", import.meta.url));
 
@@ -117,7 +117,7 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
           await redrawn(page, () => mend(page));
           assert.deepEqual(await misplaced(page), [], `after ${last}`);
         }
-        await page.locator(".domes:not(header *)").filter({ visible: true }).waitFor({ state: "detached" }); // yellow is only left in the name
+        await page.locator(".domes:not(header *)").filter({ visible: true }).first().waitFor({ state: "detached" }); // yellow is only left in the name
         assert.ok(await page.locator(".strip.box").count());
       }));
   }
@@ -171,13 +171,13 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
         // What is opened comes into view from wherever the page stands, and so does its strip when it is closed again.
         const toTheEnd = () => page.evaluate(() => scrollTo(0, document.body.scrollHeight));
         await toTheEnd();
-        await button(page, "Fix the first one").evaluate((next: HTMLElement) => next.click()); // the press of the test tool would scroll by itself
+        await button(page, "Next spot").evaluate((next: HTMLElement) => next.click()); // the press of the test tool would scroll by itself
         await hasFocus(button(page, "Leave it as it is"));
         assert.equal(await hidden(page), "");
         if (viewport.width >= 900) assert.ok(await page.locator("[data-spot][aria-expanded=true]").evaluate((strip) => strip.getBoundingClientRect().top >= 0));
         await toTheEnd();
         await page.keyboard.press("Escape");
-        await hasFocus(button(page, "Not heard, in the file's header"));
+        await hasFocus(strip(page, "Not heard, in the file's header"));
         assert.equal(await hidden(page), "");
       }));
   }
@@ -185,12 +185,12 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
   test("a worksheet that is one tall cell of a table stands still when a strip is pressed", () =>
     visit({ reducedMotion: "reduce" }, async (page) => {
       await openFile(page, "Stations.docx", Buffer.from(makeDocx(table([p(run("What do you see? ________")).repeat(60)]))));
-      const strip = page.locator("[data-spot]").nth(40);
-      await strip.scrollIntoViewIfNeeded();
-      const before = await strip.boundingBox();
-      await strip.click();
+      const one = page.locator("[data-spot]").nth(40);
+      await one.scrollIntoViewIfNeeded();
+      const before = await one.boundingBox();
+      await one.click();
       await hasFocus(page.locator("form"));
-      assert.deepEqual(await strip.boundingBox(), before);
+      assert.deepEqual(await one.boundingBox(), before);
     }));
 
   test("the arrow keys go from line to line, and Tab goes on from there", () =>
@@ -212,8 +212,10 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       await page.keyboard.press("Enter");
       assert.equal(await page.getByLabel("What does the picture show?").inputValue(), "Two lines ");
       await page.keyboard.press("Escape");
-      await button(page, "Fix the first one").click(); // and not the first one from here on
-      await page.getByText("Line 2 of 15.").waitFor();
+      for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown");
+      await page.getByText("Line 15 of 15.").waitFor();
+      await openNext(page); // from here on there is none, so it starts at the top again
+      await page.getByText("Line 9 of 15.").waitFor();
     }));
 
   test("the band shows every line while it is read, and a press on the track goes on from there", () =>
@@ -236,7 +238,7 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
   test("the ways back lead to where it was", () =>
     visit({}, async (page) => {
       await openSample(page);
-      await openNext(page);
+      await strip(page, "Blank, not heard").first().click();
       await redrawn(page, () => button(page, "Put in all 8 boxes").click());
       await left(page, 6).waitFor();
       await redrawn(page, () => button(page, "Undo").click());
@@ -246,9 +248,7 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       await page.getByText(/^The other \d+$/).click(); // a long list opens on request
       await button(page, "Line 13").click();
       await hasFocus(page.locator("math-field"));
-      const strip = page.getByRole("button", { name: "graphic, Maybe a picture of an equation, line 13" });
-      await strip.waitFor();
-      const { y, height } = (await strip.boundingBox())!;
+      const { y, height } = (await strip(page, "Maybe a picture of an equation").boundingBox())!;
       const band = (await page.locator("section[aria-label=Listen]").boundingBox())!;
       assert.ok(y >= 0 && y + height <= band.y, `the picture is at ${y} to ${y + height}, and the band starts at ${band.y}`);
     }));

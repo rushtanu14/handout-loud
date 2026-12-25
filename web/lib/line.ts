@@ -63,9 +63,7 @@ const SPOT: Record<Exclude<ProblemCode, "blank" | "not-read">, string> = {
   sign: "Sign that is not said",
   "outside-page": "Not heard",
 };
+export const kindOf = ({ problem, part, said }: Spot) => (problem ? SPOT[problem.code as keyof typeof SPOT] : part !== undefined ? "Blank, not heard" : said ? "Empty cell" : "Room for an answer, not heard");
+export const whereOf = ({ path, problem }: Spot) => (path.length ? `line ${path[0] + 1}` : /in the file's \w+/.exec(problem!.why)![0]);
 /** The name of the button that stands there. It starts with the words it covers, if there are any. */
-export function nameOf({ path, problem, part, said }: Spot) {
-  const kind = problem ? SPOT[problem.code as keyof typeof SPOT] : part !== undefined ? "Blank, not heard" : said ? "Empty cell" : "Room for an answer, not heard";
-  const where = path.length ? `line ${path[0] + 1}` : /in the file's \w+/.exec(problem!.why);
-  return [said.trim(), kind, where].filter(Boolean).join(", ");
-}
+export const nameOf = (spot: Spot) => [spot.said.trim(), kindOf(spot), whereOf(spot)].filter(Boolean).join(", ");
