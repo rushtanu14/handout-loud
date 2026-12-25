@@ -187,7 +187,7 @@ test('signs that are left out without a word: found, with the line in words, and
     [`He is 6' 2" tall.`, `' "`, 'He is 6 feet 2 inches tall.', 'He is 6 minutes 2 seconds tall.'], ['A 12” ruler', '”', 'A 12 inches ruler', 'A 12 seconds ruler'], ["The angle is 35°20'.", "'", 'The angle is 35°20 minutes.', 'The angle is 35°20 feet.'], ["From the 5' end to the 3' end", "'", 'From the 5 prime end to the 3 prime end', 'From the 5 feet end to the 3 feet end'],
     ['∆ABC has a 90˚ angle.', '∆ ˚', 'triangle ABC has a 90 degrees angle.', 'change in ABC has a 90 degrees angle.'], ['Find ∆x.', '∆', 'Find change in x.', 'Find triangle x.'], ['What is A \\ B?', '\\', 'What is A without B?'],
     ['If AB || CD, find x.', '|', 'If AB parallel to CD, find x.'], ['Is line m || line n?', '|', 'Is line m parallel to line n?'], ['N₂ + 3H₂ ⇌ 2NH₃', '⇌', 'N₂ + 3H₂ is in equilibrium with 2NH₃'], ['Draw ⊙O in ▱ABCD.', '⊙ ▱', 'Draw circle O in parallelogram ABCD.'],
-    ['Why is AB _|_ CD?', '_ |', 'Why is AB perpendicular to CD?'], ['If x != 0, find y.', '!', 'If x not equal to 0, find y.'], ['ABC ~= DEF', '~', 'ABC congruent to DEF', 'ABC about equal to DEF'], ['x = 3 +/- 2', '-', 'x = 3 plus or minus 2'],
+    ['If x != 0, find y.', '!', 'If x not equal to 0, find y.'], ['ABC ~= DEF', '~', 'ABC congruent to DEF', 'ABC about equal to DEF'], ['x = 3 +/- 2', '-', 'x = 3 plus or minus 2'],
     ['2H₂ + O₂ -> 2H₂O', '-', '2H₂ + O₂ right arrow 2H₂O'], ['Rain --> river <-> sea', '-', 'Rain right arrow river left right arrow sea'], ['x <- 3', '-', 'x left arrow 3', 'x less than minus 3'], ['x ↦ 2x', '↦', 'x maps to 2x'],
   ];
   for (const [line, signs, ...ready] of lines) {
@@ -204,7 +204,7 @@ test('signs that are left out without a word: found, with the line in words, and
   // A blank cuts the line into words that are replaced one at a time, and what stands beside it still counts.
   const both = lost('4 · ____ = 12 and {1, 2} has ____ parts');
   assert.deepEqual(both.map(({ part, ready }) => [part, ready![0].line]), [[0, '4 times '], [2, ' = 12 and the set 1, 2 has ']]);
-  for (const line of ['Name | Date | Period', 'Ana || May 3', 'Group A || Group B', '_|_|_|_', 'x = +/-3', '3 < 5 and 5 > 2', '1 --- 2 --- 3', '--> Start here', '|Element|Symbol|', 'a) 12|b) 14', 'my_function', 'Unit 3 ~ Motion', '~ Good luck! ~', '~ 3 ~', 'WARM UP ~ DAY 3', 'See school.edu/~smith.', '[3 points]', '[3]', '[+2]', 'Part [B]', 'She said it [sic].', '[p. 5-7]', 'Pick one [A-D].',
+  for (const line of ['Name | Date | Period', 'Ana || May 3', 'Group A || Group B', 'x = +/-3', '3 < 5 and 5 > 2', '1 --- 2 --- 3', '--> Start here', '|Element|Symbol|', 'a) 12|b) 14', 'my_function', 'Unit 3 ~ Motion', '~ Good luck! ~', '~ 3 ~', 'WARM UP ~ DAY 3', 'See school.edu/~smith.', '[3 points]', '[3]', '[+2]', 'Part [B]', 'She said it [sic].', '[p. 5-7]', 'Pick one [A-D].',
     'Quiz 3 · 20 points', 'Monday · 8:00', '8:00 · 9:30', '5 N·m', '3 · x = 12', 'Name · Date', '{your name}', '\\frac{1}{2}',
     'Mr. K · 2026', 'Room B · 3 pm', 'Water freezes at 0 °C · 32 °F', 'As shown in [1, 2], cells divide.', 'Love, ~K', 'Room 5^',
     'I am 5!', '2 + 3 = 5!', "Straight A's", "the 1990's", "the '90s", "Say 'Room 5'.", 'Say "Room 5".', "rock 'n' roll", "the students' books", 'C:\\Users']) assert.deepEqual([lost(line), hear(read(p(run(line))).blocks[0]).filter((sound) => sound.silent)], [[], []], line);
