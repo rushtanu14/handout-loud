@@ -48,6 +48,19 @@ test("a line waits for the voices, then uses one that is English and lives on th
   assert.equal(await done, true);
 });
 
+test("a line that began in silence, because the voices were late, starts again with the first of them", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  synth.voices = [];
+  const { play }: typeof import("./voice.ts") = await import(`./voice.ts?${"late"}`);
+  const done = play("a", "x equals");
+  t.mock.timers.tick(3500); // long enough to give up on them
+  assert.equal(synth.spoken.length, 0);
+  arrive(online, english);
+  assert.deepEqual(synth.spoken.map(({ text }) => text), ["x equals"]);
+  synth.spoken[0].onend();
+  assert.equal(await done, true);
+});
+
 test("a new line stops the one before it, and never talks over it", async () => {
   const first = play("a", "one");
   const cancelled = synth.cancelled;
