@@ -115,18 +115,19 @@ export function typedMath(parts: Part[]): TypedMath[] {
   if (!hits.length) return [];
 
   const words = Array.from(math.matchAll(/[^\s\uFFFC]+/g), (m) => ({ word: m[0], start: m.index, end: m.index + m[0].length }));
-  /** The "b)" in front of a part of the question, but not the end of "(a + b)". And the 2 of "Step 2 - x^2". */
+  /** The "b)" or "b." in front of a part of the question, but not the end of "(a + b)" or "x^2 + b." And the 2 of "Step 2 - x^2". */
   const isLabel = (k: number) => {
     const before = text.slice(0, words[k].start);
     const open = Array.from(before).reduce((depth, sign) => (sign === '(' ? depth + 1 : sign === ')' && depth ? depth - 1 : depth), 0);
-    return (!open && /^\(?(?:\p{L}|\d{1,2})\)$/u.test(words[k].word)) || (/^\d+$/.test(words[k].word) && LABEL.test(before));
+    const { word } = words[k];
+    return (!open && /^\(?(?:\p{L}|\d{1,2})\)$/u.test(word)) || (/^(?:\p{L}|\d{1,2})\.$/u.test(word) && /[\p{L}\d)]\s*$/u.test(before)) || (/^\d+$/.test(word) && LABEL.test(before));
   };
   const belongs = (k: number, near: number): boolean => {
     const word = words[k]?.word;
     const between = word && text.slice(Math.min(words[k].end, words[near].end), Math.max(words[k].start, words[near].start));
-    if (!word || between!.includes('\uFFFC') || isLabel(k)) return false;
+    if (!word || /[\uFFFC\t\n]|\s{2}/.test(between!) || isLabel(k)) return false; // "x² = 9     x² = 16" are two equations
     // A sign alone stands between two things: "= 6s^2" after "Surface area" starts with 6, and in "x^2 = 4 - see page 5" the dash is no minus.
-    if (/^[-–+=<>≤≥≠±×·⋅*÷/]$/.test(word)) return belongs(2 * k - near, k) || (k > near ? /^\s*(?:\uFFFC|$)/.test(text.slice(words[k].end)) : /\uFFFC\s*$/.test(text.slice(0, words[k].start)));
+    if (/^[-−–+=<>≤≥≠±×·⋅*÷/]$/.test(word)) return belongs(2 * k - near, k) || (k > near ? /^\s*(?:\uFFFC|$)/.test(text.slice(words[k].end)) : /\uFFFC\s*$/.test(text.slice(0, words[k].start)));
     return mathy(word.replace(/[;:?!]+$/, '')) && (!ENGLISH.test(word.replace(/^\(|\)$/g, '')) || /[=+\-−–*×·⋅÷/<>]$/.test(words[near].word));
   };
   const out: TypedMath[] = [];

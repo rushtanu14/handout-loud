@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { boxesOf } from './boxes.ts';
+import { applyFix } from './fix.ts';
 import { fromChange, groupsOf } from './groups.ts';
 import { startSpeech } from './listen.ts';
 import { toPage } from './page.ts';
@@ -63,6 +64,21 @@ test('typed math becomes an equation without asking only where its small letters
     assert.deepEqual([sure, yours.map(({ problem }) => problem.code)], [[], ['typed-math']], line);
   }
   for (const look of ['<w:strike/>', '<w:color w:val="C00000"/>', '<w:u w:val="single"/>', '<w:highlight w:val="yellow"/>']) assert.deepEqual(groups(p(run('3x', look) + run('2', '<w:vertAlign w:val="superscript"/>') + run(' + 1 = 4'))).sure, [], look);
+});
+
+test('an equation ends at a gap, so two of them on one line stay two, and the gap stays where it is', () => {
+  const [tab, breaks] = [run('\t'), run('').replace('</w:r>', '<w:br/></w:r>')];
+  const line = (...pieces: string[]) => p(pieces.map((piece) => (/^<w:r>/.test(piece) ? piece : small(piece).replace(/^<w:p>|<\/w:p>$/g, ''))).join(''));
+  for (const [body, ...math] of [
+    [line('Solve the system:', breaks, 'x{2} + y = 7', breaks, 'x + y = 5'), 'x2 + y = 7'], [line('x{2} = 9', tab, 'x{2} = 16'), 'x2 = 9', 'x2 = 16'], [line('3', tab, 'x{2} + 5x + 6 = 0'), 'x2 + 5x + 6 = 0'],
+    [line('x{2} = 9     x{2} = 16'), 'x2 = 9', 'x2 = 16'], [line('a. x{2} = 9 b. x{2} = 16'), 'x2 = 9', 'x2 = 16'], [line('1. x{2} = 9 2. x{3} = 8'), 'x2 = 9', 'x3 = 8'], [line('a. x{2}      b. x{3}      c. 2x'), 'x2', 'x3'], [line('x{2} = 4 − see page 5'), 'x2 = 4'],
+  ]) {
+    const sheet = read(body);
+    const { sure, yours } = groupsOf(sheet, new Map());
+    assert.deepEqual([sure.flatMap(({ spots }) => spots.map(({ problem }) => problem!.found)).sort(), yours], [math.sort(), []], math.join());
+    const words = ({ blocks: [block] }: typeof sheet) => (block.kind === 'table' ? '' : block.parts.map((part) => (part.type === 'text' ? part.text : part.type === 'math' ? part.mathml.replace(/<[^>]*>/g, '') : '?')).join(''));
+    assert.equal(words(sure.flatMap(({ spots }) => spots).reduce((now, { path, fix }) => applyFix(now, path, fix!), sheet)).replace(/ /g, ''), words(sheet).replace(/ /g, ''), 'the same letters and gaps, in the same order');
+  }
 });
 
 test('a bold line becomes a heading without asking only where it can be nothing else', () => {
