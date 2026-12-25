@@ -58,6 +58,7 @@ function standInVoice() {
       const words = [...line.text.matchAll(/\S+/g)];
       const step = (i: number) => {
         if (mine !== run) return;
+        if (!i) line.onstart?.({} as SpeechSynthesisEvent);
         if (i === words.length) return line.onend?.({} as SpeechSynthesisEvent);
         line.onboundary?.({ name: "word", charIndex: words[i].index } as SpeechSynthesisEvent);
         setTimeout(step, 5, i + 1);
