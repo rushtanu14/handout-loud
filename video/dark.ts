@@ -14,13 +14,12 @@ export const again: Scene = {
   async build(stage) {
     stage.className = "night";
     const app = await openApp(add(stage, `<div class="fill"></div>`), await kept("all"), { width: 1440, height: 810, className: "screen" });
-    // On from the scene before: the page is ready, and one can try it with the light off.
+    // On from the scene before: nothing is left to do, and one can try the page with the light off.
     (await until(() => find(app.doc(), "button", /^Finish$/))).click();
     const off = await until(() => find(app.doc(), "button", /^Turn the light off/));
-    off.parentElement!.scrollIntoView({ block: "center" }); // the sentence under the button may stand behind the band otherwise
-    const { left, top, height } = off.getBoundingClientRect();
-    /** Close to the button and its sentence. */
-    const near = { x: Math.max(1920 - 1440 * NEAR, 110 - left * NEAR), y: 540 - (top + height / 2) * NEAR, s: NEAR };
+    const title = app.doc().querySelector("#hand-out")!.getBoundingClientRect();
+    /** Close to what is left, the button and its sentence. */
+    const near = { x: Math.max(1920 - 1440 * NEAR, 110 - title.left * NEAR), y: 60 - title.top * NEAR, s: NEAR };
     const pointer = mouse(stage, { x: 1780, y: 900 }, [
       { at: 0.4, over: 0.8, to: () => middle(app.frame, off), click: true },
       { at: DARK.off + 0.3, over: 0.6, to: () => ({ x: 2100, y: 1200 }) },
