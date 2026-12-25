@@ -663,6 +663,12 @@ test('fixing the sample changes what is heard, leaves the old worksheet alone, a
   assert.deepEqual(old, copy);
 });
 
+test('the same math twice on one line: the equation goes in where the teacher pressed', () => {
+  const twice = read(p(run('Is x^2 = 9 the same as x^2 = 9?')));
+  const heard = review(twice).blocks[0].problems.map(({ part, found, from }) => say(applyFix(twice, [0], { kind: 'equation', part: part!, mathml: '<mi>y</mi>', found, from }).blocks[0]));
+  assert.deepEqual(heard, ['Is y the same as x 2 equals 9?', 'Is x 2 equals 9 the same as y?']);
+});
+
 test('a fix pointed at the wrong thing throws', () => {
   const w = read();
   assert.throws(() => applyFix(w, [99], { kind: 'heading', level: 2 }), RangeError);

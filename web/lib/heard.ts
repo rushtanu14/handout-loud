@@ -1,20 +1,35 @@
 // Cuts what is heard on every line where the page has something else to show: domes where a blind student misses something, or a box to type in.
 import type { Box, Boxes } from "../../core/boxes.ts";
-import { hear, say } from "../../core/listen.ts";
+import { hear, type review, say } from "../../core/listen.ts";
 import type { Block, Part, Path, Problem, Sound, TextBlock } from "../../core/types.ts";
+import type { Step } from "./desk.ts";
 import type { Piece, Spot, Stop } from "./line.ts";
 
 /** Two problems are the same spot when they are about the same words or picture, even after another fix moved them. Only the start says which line it is. */
-export const keyOf = (line: number, { code, at, id, found, part }: Problem) => [line, code, at?.slice(1), id ?? found ?? part].join(" ");
+export const keyOf = (line: number, { code, at, id, found, part, nth }: Problem) => [line, code, at?.slice(1), id ?? found ?? part].join(" ") + (nth ? ` ${nth}` : "");
+
+/** Counts the problems with the same words on one line, such as the same math twice. What is mended keeps its number, so the others keep theirs. */
+export function numbered({ blocks, file }: ReturnType<typeof review>, steps: Step[]): ReturnType<typeof review> {
+  const taken = new Set(steps.flatMap(({ path: [line = -1], problem, fix }) => (problem && fix ? [keyOf(line, problem)] : [])));
+  const count = (line: number, problems: Problem[]) =>
+    problems.map((problem) => {
+      let one = problem;
+      while (taken.has(keyOf(line, one))) one = { ...one, nth: (one.nth ?? 0) + 1 };
+      taken.add(keyOf(line, one));
+      return one;
+    });
+  return { blocks: blocks.map((one, i) => ({ ...one, problems: count(i, one.problems) })), file: count(-1, file) };
+}
 
 const lettersOf = (part: Part) => (part.type === "text" ? part.text : part.type === "blank" ? part.raw : "");
 /** The letters from the start of one part to the start of another. Pictures and equations have none. */
 const reach = (parts: Part[], from: number, to = from + 1) => [from, to].map((k) => parts.slice(0, k).map(lettersOf).join("").length) as [number, number];
 
 /** Where the words of a problem stand. They start in its part, and may go on in the next ones. */
-function wordsOf(parts: Part[], { part = 0, found = "" }: Problem): [number, number] {
+function wordsOf(parts: Part[], { part = 0, from: into = 0, found = "" }: Problem): [number, number] {
   const text = parts.map(lettersOf).join("");
-  const [from, to] = reach(parts, part);
+  const [start, to] = reach(parts, part);
+  const from = start + into;
   const first = text.indexOf(found, from);
   let at = first;
   while (at > from && /[\p{L}\p{N}]/u.test(text[at - 1])) at = text.indexOf(found, at + 1); // "red", but not in "hundred"

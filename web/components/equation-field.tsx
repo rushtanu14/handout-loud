@@ -2,7 +2,7 @@ import "mathlive/fonts.css";
 import { MathfieldElement } from "mathlive";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { sayMath } from "../../core/listen.ts";
-import type { Part } from "../../core/types.ts";
+import type { Part, Problem } from "../../core/types.ts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fromPlain, toMathml, toPlain, typedPlain } from "@/lib/plain-math";
@@ -21,7 +21,7 @@ interface Props {
   ref: Ref<Written>;
   /** The line with the math in it that this equation replaces, and which words of it. */
   typed: Part[];
-  found?: string;
+  problem: Problem;
   /** What was written here before, in plain text. */
   draft?: string;
   describedBy: string;
@@ -31,9 +31,9 @@ interface Props {
 }
 
 /** Two ways to type an equation: a formula field, and plain text for anyone the formula field does not suit. */
-export function EquationField({ ref, typed, found, draft, describedBy, invalid, onWrite }: Props) {
+export function EquationField({ ref, typed, problem: { part = 0, from = 0 }, draft, describedBy, invalid, onWrite }: Props) {
   const [plain, setPlain] = useState(() => matchMedia("(pointer: coarse)").matches); // a phone's own keyboard is the one its owner knows
-  const [text, setText] = useState(() => draft ?? typedPlain(typed, found));
+  const [text, setText] = useState(() => draft ?? typedPlain(typed, [part, from]));
   const [latex, setLatex] = useState(() => fromPlain(text));
   const place = useRef<HTMLDivElement>(null);
   const formula = useRef<MathfieldElement>(null);

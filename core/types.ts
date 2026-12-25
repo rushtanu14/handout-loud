@@ -91,6 +91,10 @@ export interface Problem {
   at?: Path;
   /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign': the sign, or the words between two of them. */
   found?: string;
+  /** 'typed-math': how far into its part they start. */
+  from?: number;
+  /** How many problems with the same words come before it on its line. Missing for the first one. */
+  nth?: number;
   /** 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. */
   ready?: { means: string; line: string }[];
   /** 'fake-heading': the level to suggest. */
@@ -124,8 +128,8 @@ export type Fix =
   | { kind: 'header-row'; row?: number }
   | { kind: 'describe'; part: number; text: string }
   | { kind: 'decorative'; part: number }
-  /** `found` says which words, when more than one piece of math is typed in the same part. */
-  | { kind: 'equation'; part: number; mathml: string; found?: string }
+  /** `found` and `from` say which words, when more than one piece of math is typed in the same part. */
+  | { kind: 'equation'; part: number; mathml: string; found?: string; from?: number }
   | { kind: 'reword'; part: number; text: string }
   | { kind: 'letters'; are: Letters }
   | { kind: 'answer-space'; lines: 0 | 1 | 3 };

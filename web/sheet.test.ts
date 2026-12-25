@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import type { Page } from "playwright-core";
 import { image, makeDocx, p, run } from "../core/sample.ts";
-import { button, close, finish, hasFocus, left, openFile, openNext, openSample, passesAxe, skip, start, strip, visit } from "./testing.ts";
+import { button, close, finish, hasFocus, left, openFile, openNext, openSample, passesAxe, sheet as lines, skip, start, strip, visit } from "./testing.ts";
 
 const SAMPLE = readFileSync(new URL("../public/sample.docx", import.meta.url));
 
@@ -121,6 +121,22 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
         assert.ok(await page.locator(".strip.box").count());
       }));
   }
+
+  test("the same math twice on one line is two strips, and each is decided on its own", () =>
+    visit({}, async (page) => {
+      await openFile(page, "Twice.docx", lines("1. Solve x^2 = 16. How many answers does x^2 = 16 have? ____"));
+      await left(page, 3).waitFor();
+      const math = strip(page, "Math typed as plain text");
+      await math.nth(1).click();
+      assert.deepEqual([await page.locator("form").count(), await misplaced(page)], [1, []]);
+      await redrawn(page, () => button(page, "Leave it as it is").click());
+      await left(page, 2).waitFor();
+      await math.click();
+      await hasFocus(page.locator("math-field"));
+      await redrawn(page, () => button(page, "Use this equation").click());
+      await left(page, 1).waitFor();
+      assert.deepEqual(await misplaced(page), []);
+    }));
 
   test("the list has the same spots, on a small screen and when the page cannot be drawn", () =>
     visit({}, async (page) => {
