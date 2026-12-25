@@ -85,6 +85,7 @@ function Work({ open }: { open: Open }) {
                       (() => {
                         setTyped(new Map());
                         setFinishing(false);
+                        moveTo(stops.findIndex(({ line }) => line === words.path[0]));
                         undo(words);
                         bringUp(placeOf(`${words.path[0] + 1}`)); // its form is open there, and undo leaves the window where it was
                       })
