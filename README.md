@@ -156,7 +156,7 @@ to back up. Put it behind HTTPS, which most hosts do for you. The container has 
 | Command | What it checks |
 | --- | --- |
 | `npm test` | The engine, the server's headers, the voice, the words on the page, and which fixes come back with a file. It skips one test until NVDA has read the pages in [proof](proof). |
-| `npm run e2e` | Drives the Chrome that is already on your computer: from the sample to a finished student page with the keyboard alone, the light off, a saved Word file that is opened again, a corrected worksheet handed out twice, axe in light and dark, and nothing off the side from 320 to 1280 pixels. It fails if anything is asked of another site. It takes a few minutes. |
+| `npm run e2e` | Drives the Chrome that is already on your computer: from the sample to a finished student page with the keyboard alone, the light off, a saved Word file that is opened again, a corrected worksheet handed out twice, a press while the page is still loading, axe in light and dark, and nothing off the side from 320 to 1280 pixels. It fails if anything is asked of another site. It takes a few minutes. |
 | `npm run typecheck` | The types. |
 
 While you change the code, use `npm run dev`.
