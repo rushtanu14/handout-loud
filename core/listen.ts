@@ -465,7 +465,7 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
     return { block, path: [i], problems: key.length ? [...found.filter(({ code }) => code !== 'fake-heading'), ...key] : [...found, ...lettersProblem(worksheet.blocks, i)] };
   });
   const file: Problem[] = [
-    ...worksheet.lost.map((t) => ({ code: 'not-read' as const, why: `The student hears nothing for this, because it could not be read: "${clip(t)}".`, found: t })),
+    ...worksheet.lost.map((t) => ({ code: 'not-read' as const, why: `${/^link (?:to|on)\b/.test(t) ? 'The words are there, but this link is not' : 'The student hears nothing for this, because it could not be read'}: "${clip(t)}".`, found: t })),
     // One that nobody has described yet has a spot of its own, and its form says the same.
     ...parts.flatMap((i) => (i.type === 'image' && !canShow(i) && !i.decorative && !i.checked && i.alt && ownWords(i.alt) === i.alt && !looksLikeEquation(i) ? [{ code: 'not-read' as const, why: `The picture${i.name && ` "${clip(i.name, 6)}"`} is not on the student page, because it is not saved in the file as a PNG or JPEG.`, found: i.name }] : [])),
     ...worksheet.elsewhere.map(([where, t]) => ({ code: 'outside-page' as const, why: `The student does not hear this, because it is in the file's ${where}: "${clip(t)}".`, found: t })),

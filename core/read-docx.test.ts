@@ -169,6 +169,7 @@ test('a link reaches the student page however Word keeps it, and one that cannot
   assert.deepEqual(page(p(`<w:hyperlink r:id="file">${run('the data')}</w:hyperlink>`)), [null, ['link to data.xlsx']]);
   assert.deepEqual(page(p(begin('"javascript:alert(1)"') + run('the data') + end)), [null, ['link to javascript:alert(1)']]);
   assert.deepEqual(page(p(`<w:hyperlink w:anchor="_Ref1">${run('see page 2')}</w:hyperlink>`)), [null, ['link to another place in this file']]);
+  assert.deepEqual(review(read(p(`<w:hyperlink w:anchor="_Ref1">${run('see page 2')}</w:hyperlink>`))).file.map(({ why }) => why), ['The words are there, but this link is not: "link to another place in this file".']);
   assert.deepEqual(page(p(`<w:hyperlink w:anchor="_Toc1">${run('Part A')}</w:hyperlink>`)), [null, []]); // the lines of a table of contents
 });
 
