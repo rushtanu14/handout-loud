@@ -42,7 +42,7 @@ export function Sheet({ bench, typed, form, onFail }: SheetProps) {
   useLayoutEffect(() => {
     let newest = true;
     async function redraw() {
-      const { draw } = await import("@/lib/draw");
+      const { draw, fit } = await import("@/lib/draw");
       const drawing = await draw(open.bytes, open.steps, sheet);
       if (!newest) return;
       const { page, wide } = drawing;
@@ -52,6 +52,7 @@ export function Sheet({ bench, typed, form, onFail }: SheetProps) {
       await Promise.allSettled([document.fonts.ready, ...Array.from(page.shadowRoot!.querySelectorAll("img"), (picture) => picture.decode())]);
       if (!newest) return page.remove();
 
+      fit(drawing.lines);
       const { stripFor, stopAt } = measure(drawing, host.current!);
       const places = new Map(stops.map((stop) => [stop, stopAt(stop)]));
       const strips = new Map(spots.map((spot) => [spot, stripFor(spot)]));

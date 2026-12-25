@@ -712,7 +712,14 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   if (kids(ofType('comments')).length) keeps.push('comments');
   if ([root, ...places.map(({ n }) => n)].some((n) => ['ins', 'del', 'moveFrom', 'moveTo'].some((name) => all(n, name).length))) keeps.push('tracked changes');
 
+  const read = Array.from(textBlocks(blocks), ({ block }) => [block, block.parts] as const);
   markQuestions(blocks);
+  // A line that was cut into its questions has a new list of parts, and the file knows its lines by the old one. A gap right after an equation
+  // leaves empty words in front of it, which the same line does not have once the teacher has put the equation there.
+  for (const [block, parts] of read) if (block.parts !== parts) {
+    parts.splice(0, Infinity, ...block.parts.filter((part) => part.type !== 'text' || part.text));
+    block.parts = parts;
+  }
   markAsked(blocks);
   markAbout(blocks);
   const parts = Array.from(textBlocks(blocks), ({ block }) => block.parts).flat();
