@@ -101,7 +101,8 @@ function Form({ problem, children, action, other, asks = "", onSubmit, onLeave }
     if (first && !form.current!.querySelector("[data-equation]")) first.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
-    if (wrong) form.current!.querySelector("[role=alert]")!.scrollIntoView({ block: "nearest" });
+    // It pushes the buttons down, so they come into view as well. In a low window it comes last, and counts.
+    if (wrong) for (const part of [form.current!.lastElementChild!, form.current!.querySelector("[role=alert]")!]) part.scrollIntoView({ block: "nearest" });
   }, [wrong]);
   return (
     <form
