@@ -8,6 +8,7 @@ import type { Written } from "@/components/equation-field";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useReady } from "@/lib/motion";
 
 const EquationField = lazy(() => import("@/components/equation-field").then((part) => ({ default: part.EquationField })));
 
@@ -99,6 +100,7 @@ function Form({ problem, children, action, other, asks = "", onSubmit, onLeave }
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const [wrong, setWrong] = useState<string>();
+  const ready = useReady(wrong);
   useEffect(() => {
     const first = form.current!.querySelector<HTMLElement>("textarea, [type=submit], [data-leave]");
     if (first && !form.current!.querySelector("[data-equation]")) first.focus({ preventScroll: true });
@@ -130,7 +132,8 @@ function Form({ problem, children, action, other, asks = "", onSubmit, onLeave }
           {wrong}
         </p>
       )}
-      <div className="flex flex-wrap gap-x-5 gap-y-3">
+      {/* What is wrong moves them, so another one can come up under the pointer. */}
+      <div className={`flex flex-wrap gap-x-5 gap-y-3 ${wrong && !ready ? "pointer-events-none" : ""}`}>
         {action && (
           <Button type="submit" variant="primary" className="max-w-full whitespace-normal" aria-describedby={`${id} ${asks}`}>
             {action}
