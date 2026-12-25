@@ -182,6 +182,17 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       }));
   }
 
+  test("a worksheet that is one tall cell of a table stands still when a strip is pressed", () =>
+    visit({ reducedMotion: "reduce" }, async (page) => {
+      await openFile(page, "Stations.docx", Buffer.from(makeDocx(table([p(run("What do you see? ________")).repeat(60)]))));
+      const strip = page.locator("[data-spot]").nth(40);
+      await strip.scrollIntoViewIfNeeded();
+      const before = await strip.boundingBox();
+      await strip.click();
+      await hasFocus(page.locator("form"));
+      assert.deepEqual(await strip.boundingBox(), before);
+    }));
+
   test("the arrow keys go from line to line, and Tab goes on from there", () =>
     visit({}, async (page) => {
       await openSample(page);

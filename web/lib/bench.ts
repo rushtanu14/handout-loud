@@ -18,7 +18,7 @@ export type Bench = ReturnType<typeof useBench>;
 
 /** Where a line stands on the screen, whichever way it is shown. */
 export const placeOf = (id: string) => document.querySelector<HTMLElement>(`[data-stop="${id}"]`);
-const openStrip = () => document.querySelector<HTMLElement>("[data-spot][aria-expanded=true]");
+const openStrip = (within: ParentNode = document) => within.querySelector<HTMLElement>("[data-spot][aria-expanded=true]");
 
 /** Changes the page around a line, and keeps the line where it is in the window. */
 export function inPlace(id: string, change: () => void) {
@@ -39,7 +39,10 @@ export function bringUp(line: HTMLElement | null, smooth = false) {
   if (!line) return;
   // In the list, the form of the line has the focus now. In a low window there is no room for both, and then the focus counts.
   const form = (line.closest("li") ?? line.parentElement!).contains(document.activeElement) && document.activeElement;
-  line.scrollIntoView({ block: line.offsetHeight < room(line) ? "nearest" : "start", behavior: smooth && !form && !byKeyboard() ? "smooth" : "instant" });
+  // Some worksheets are one big cell of a table, taller than the window. There the open strip counts, or else the top.
+  const fits = line.offsetHeight < room(line);
+  const strip = fits ? null : openStrip(line);
+  (strip ?? line).scrollIntoView({ block: fits || strip ? "nearest" : "start", behavior: smooth && !form && !byKeyboard() ? "smooth" : "instant" });
   if (form) form.scrollIntoView({ block: "nearest" });
 }
 
