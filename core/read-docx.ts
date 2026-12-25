@@ -42,10 +42,10 @@ function readSigns(text: string, font = ''): [text: string, unknown: string[]] {
   });
   return [read.join(''), unknown];
 }
-const FULL_LINE = '_'.repeat(70);
-const room = (): Part => ({ type: 'blank', raw: FULL_LINE, n: 0, added: true });
 /** The same for a sign that Word keeps as a number and a font: <w:sym w:font="Wingdings" w:char="F0FC"/>. */
 const signOf = (n: Element) => readSigns(String.fromCharCode(parseInt(attr(n, 'char') ?? '', 16)), attr(n, 'font'));
+const FULL_LINE = '_'.repeat(70);
+const room = (): Part => ({ type: 'blank', raw: FULL_LINE, n: 0, added: true });
 export const val = (n: Maybe<Element>) => attr(n, 'val');
 export const all = (n: Maybe<Node>, name: string) => (n ? Array.from((n as Element).getElementsByTagNameNS('*', name)) : []);
 export const inside = (n: Node, test: (up: Element) => boolean) => {
@@ -259,6 +259,8 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   const seen = new Set<Node>();
   const hidden: string[] = [];
   const white: string[] = [];
+  /** Words with something between them on the paper are not one word in the list. */
+  const apart = () => { for (const list of [hidden, white]) list.push(' '); };
   const unknown: string[] = [];
   /** Fields, links and pictures that cannot be passed on, in words for the teacher. */
   const named = new Set<string>();
@@ -315,7 +317,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
         name: `${attr(grouped ?? outer, 'name') ?? ''} ${file?.target.split('/').pop() ?? ''}`.trim(),
         src: file && mime && !file.external && zip[file.target] ? `data:${mime};base64,${btoa(strFromU8(zip[file.target], true))}` : null,
         ...(crop && { crop }),
-        ...(size && !grouped && { inches: [+(attr(size, 'cx') ?? 0) / 914400, +(attr(size, 'cy') ?? 0) / 914400] as [number, number] }),
+        ...(size && !grouped && id && { inches: [+(attr(size, 'cx') ?? 0) / 914400, +(attr(size, 'cy') ?? 0) / 914400] as [number, number] }),
         ...(own('OLEObject')[0] && { ole: attr(own('OLEObject')[0], 'ProgID') ?? '' }),
         ...(href && { href }),
         decorative: own('decorative').some((mark) => on(mark) && (!grouped || !inside(mark, (up) => up.localName === 'cNvPr' && up !== grouped))),
@@ -333,7 +335,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       off.add(shape);
       const words = all(shape, 't').filter(shown);
       for (const w of words) seen.add(w);
-      hidden.push(joined(words) || nameOf(eye));
+      hidden.push(` ${joined(words) || nameOf(eye)} `);
     }
     if (off.has(n)) return { picture: false, lines: [] };
     const every = within(n, '*').filter(drawn);
@@ -403,6 +405,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     const pieces: [from: Element, text: string][] = [];
     const add = (text: string, look: Look, blank?: { tab?: number }) => {
       pieces.push([here, text]);
+      apart();
       if (blank) spots.push({ start: length, end: length + text.length, ...blank });
       length += text.length;
       const last = run.at(-1);
@@ -501,7 +504,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
           else if (all(n, 'textInput').length && !list) add('\u2002\u2002\u2002', how, {}); // a box from Word's old form tools
         } else if (t === 'instrText' && fields.length) seen.add(n), (fields.at(-1)!.code += n.textContent);
         else if (['drawing', 'pict', 'object'].includes(t)) {
-          if (gone && !all(n, 't').length) hidden.push(nameOf(aboutOf(n)));
+          if (gone && !all(n, 't').length) hidden.push(` ${nameOf(aboutOf(n))} `);
           if (gone) continue;
           const { picture, lines } = drawing(n);
           if (picture) flush(), out.push(...pictures(n, how.href));
@@ -519,7 +522,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     // Counted within the paragraph, so a part keeps its id when something is added above it in Word.
     for (const [id, part] of out.entries()) if (part.type === 'math' || part.type === 'image') part.id = id;
     trail.lines.set(out, { p, pieces });
-    for (const list of [hidden, white]) list.push(' ');
+    apart();
     return { parts: out, boxes, numbered: !pPr || !unseen(pPr) };
   }
 

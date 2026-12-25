@@ -98,7 +98,8 @@ export function Sheet({ bench, typed, form, onFail }: SheetProps) {
       onFocus={({ target }) => setFocused(target.matches(":focus-visible") ? target.dataset.spot : undefined)}
       onBlur={() => setFocused(undefined)}
     >
-      <div ref={host} aria-hidden inert />
+      {/* A Word file can bring styles of its own. Whatever they do, they stay in here, under the domes. */}
+      <div ref={host} aria-hidden inert className={cn("absolute inset-0 isolate [contain:strict]", shown && "shadow-paper")} />
       {outside.map((spot) => (
         <Domes key={spot.key} spot={spot} strip={shown!.strips.get(spot)!} open={spot === opened} form={formOf(spot)} motion={shown!.motion} />
       ))}
