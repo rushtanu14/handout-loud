@@ -89,6 +89,7 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   omml.ts       Word math -> MathML. Reports what it does not understand.
   mathml.ts     safeMathml(source): the one gate every equation passes before it is part of a page
   read-docx.ts  readDocx(bytes, DOMParser?) -> Worksheet
+  ink.ts        the colors in a Word file, to find words that nobody can see on the paper
   text.ts       finds blanks and typed math in the words of a block
   signs.ts      which signs of a line are lost on a listener, and what they mean in words
   questions.ts  which lines are open questions, choices or parts, and which question a box belongs to
