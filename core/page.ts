@@ -130,7 +130,7 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
       if (b.kind === 'table') html += table(b);
       else if (b.kind === 'heading') {
         const h = `h${Math.min(Math.max(b.level, 1), 6)}`;
-        html += `<${h}>${b.list?.text ? `${esc(b.list.text)} ` : ''}${inline(b)}</${h}>${answers(b)}`;
+        html += `<${h}>${b.list?.text ? `${b.list.format === 'bullet' ? '•' : esc(b.list.text)} ` : ''}${inline(b)}</${h}>${answers(b)}`;
       } else if (b.kind === 'equation') html += `<div class="equation">${inline(b).replaceAll('<math ', '<math display="block" ')}</div>${answers(b)}`;
       else html += `<p>${inline(b)}</p>${answers(b)}`;
     }

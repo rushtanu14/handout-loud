@@ -155,7 +155,7 @@ function pieces(text: string, math: string, places: number[]): [start: number, e
   /** The "b)" or "b." in front of a part of the question, but not the end of "(a + b)" or "x^2 + b." And the 2 of "Step 2 - x^2". */
   const isLabel = (k: number) => {
     const { word, open } = words[k];
-    return (!open && /^\(?(?:\p{L}|\d{1,2})\)$/u.test(word)) || (/^(?:\p{L}|\d{1,2})\.$/u.test(word) && /[\p{L}\d)]\s*$/u.test(before(k))) || (/^\d+$/.test(word) && LABEL.test(before(k)));
+    return (!open && /^\(?(?:\p{L}|\d{1,2})\)$/u.test(word) && !(word[0] === '(' && /[-−–—+×÷*·⋅]\s$/.test(before(k)))) || (/^(?:\p{L}|\d{1,2})\.$/u.test(word) && /[\p{L}\d)]\s*$/u.test(before(k))) || (/^\d+$/.test(word) && LABEL.test(before(k)));
   };
   const belongs = (k: number, near: number, signs = 0): boolean => {
     const word = words[k]?.word;
@@ -205,10 +205,15 @@ export function typedMath(parts: Part[]): TypedMath[] {
 }
 
 /** What counts as a number beside a dash, as a blank does: a lone "?", a shape or a small picture, the signs in "½", "x⁴", "90%", "25¢", "f'(2)" and "5! -", and words such as "tens" in "8 tens - 5 tens" and "squared" in "x squared - 9 = 0". */
-const NUMBERS = /[■-◿★☆⬤♡\p{Extended_Pictographic}\uFE0F¼-¾⅐-⅞⁰-ₜ%∞'’′″∠∆˚$£€¢_]|(?<!\S)\?(?!\S)|!(?=\s?[-−–—+=×÷*/])|(?<=\d\s?)\p{Ll}{3,}|\b(?:squared|cubed|times|plus|factorial|prime)\b/gu;
+const NUMBERS = /[■-◿★☆⬤♡\p{Extended_Pictographic}\uFE0F¼-¾⅐-⅞⁰-ₜ%∞'’′″∠∆˚$£€¢_]|(?<![^\s=+×÷*/(−–—\-])\?(?![^\s=+×÷*/)−–—\-])|!(?=\s?[-−–—+=×÷*/])|(?<=\d\s?)\p{Ll}{3,}|\b(?:squared|cubed|times|plus|factorial|prime)\b/gu;
+const SPREAD = /(?<=\S)[ \u00A0\t]+(?=[-−–—+×÷*·=](?:\s|$))|(?<=(?:^|\s)[-−–—+×÷*·])[ \u00A0\t]+(?=\S)/g;
 /** The dashes of a line that a voice passes over. */
 function dashesIn(parts: Part[]): Lost[] {
-  const text = flatText(parts);
+  const line = flatText(parts);
+  // "8  –  3  =" is "8 – 3 =" spaced out: beside a sign that stands alone, any space counts as one.
+  const gone = new Set(Array.from(line.matchAll(SPREAD), ({ 0: { length }, index }) => Array.from({ length: length - 1 }, (_, k) => index + 1 + k)).flat());
+  const at = Array.from({ length: line.length }, (_, k) => k).filter((k) => !gone.has(k));
+  const text = at.map((k) => line[k]).join('').replace(SPREAD, ' ');
   const math = text.replaceAll('\uFFFC', '0').replace(NUMBERS, (all) => '0'.repeat(all.length)).replaceAll('≈', '=').replace(/["“”]/g, ' ');
   // The real minus signs count too, so the pieces stay the same when one dash after the other becomes one.
   const places = Array.from(math.matchAll(/\S+/g)).flatMap(({ 0: word, index }) => (/[-−–—]/.test(word) && mathy(word.replace(/[;:?!]+$/, '')) ? [index + word.search(/[-−–—]/)] : []));
@@ -217,7 +222,7 @@ function dashesIn(parts: Part[]): Lost[] {
     const start = startOf(parts, k);
     return p.type === 'text' ? Array.from(p.text.matchAll(SAID), (m) => start + m.index) : [];
   }));
-  return pieces(text, math, places).flatMap(([start, end]) => lostDashes(text, start, end)).filter(({ from }) => !said.has(from));
+  return pieces(text, math, places).flatMap(([start, end]) => lostDashes(text, start, end)).map((one) => ({ ...one, from: at[one.from], to: at[one.from] + 1 })).filter(({ from }) => !said.has(from));
 }
 
 /** The words around a part that are reworded together, as [first, one past the last]. A bold or coloured word belongs to its sentence. */

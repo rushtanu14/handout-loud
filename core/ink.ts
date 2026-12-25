@@ -65,7 +65,7 @@ export function coloursOf(theme: Maybe<Element>) {
       const name = attr(shape, 'fillcolor')?.split(' ')[0].toLowerCase() ?? 'white';
       return NAMED.get(name) ?? /^#([\da-f]{6})$/.exec(name)?.[1] ?? /^#([\da-f]{3})$/.exec(name)?.[1].replace(/./g, '$&$&') ?? '';
     }
-    const fill = kids(kid(shape, 'spPr')).find((n) => /Fill$/.test(n.localName)) ?? kid(kid(shape, 'style'), 'fillRef');
+    const fill = kids(kid(shape, 'spPr') ?? shape).find((n) => /Fill$/.test(n.localName)) ?? kid(kid(shape, 'style'), 'fillRef');
     if (!fill || fill.localName === 'noFill' || attr(fill, 'idx') === '0') return;
     const [own] = /^(?:solidFill|fillRef)$/.test(fill.localName) ? kids(fill) : [];
     const name = attr(own, 'lastClr') ?? attr(own, 'val') ?? '';
