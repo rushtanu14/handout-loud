@@ -262,7 +262,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
     visit(PHONE, async (page) => {
       await open(page, 9);
       const words = page.getByLabel("What does the picture show?");
-      await button(page, "Picture with no description").tap();
+      await page.locator('[data-stop="9"] [data-spot]').tap();
       await words.fill("Two straight lines.");
       await button(page, "Use this description").tap();
       await finish(page);
