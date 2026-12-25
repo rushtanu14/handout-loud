@@ -83,8 +83,8 @@ function startOf(element: Element, scale: number): number {
 export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element) {
   const zero = sheet.getBoundingClientRect();
   const scale = zero.width / wide;
-  // How high a strip is, and how much higher the box that takes its place. On a smaller sheet they get smaller with the print.
-  const [STRIP, ROOM] = [18, 3].map((size) => (size * zero.width) / WIDE);
+  // How high a strip is, how far the box that takes its place goes over it, and how far a box stays off the lines of its cell. On a smaller sheet they get smaller with the print.
+  const [STRIP, ROOM, CELL] = [18, 1, 3].map((size) => (size * zero.width) / WIDE);
   /** On whole pixels. To the sides it is never less than asked for, or the end of a line to write on would look out. */
   function at(left: number, top: number, width: number, height: number): Rect {
     const from = Math.floor(left - zero.left);
@@ -125,7 +125,7 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
       return rows.length ? whole(rows) : beside(corner());
     }
     const cell = cells.get(path.join())?.getBoundingClientRect();
-    if (cell) return { look: given ? "box" : "foot", rects: [at(cell.left + ROOM, cell.top + ROOM, cell.width - 2 * ROOM, cell.height - 2 * ROOM)] };
+    if (cell) return { look: given ? "box" : "foot", rects: [at(cell.left + CELL, cell.top + CELL, cell.width - 2 * CELL, cell.height - 2 * CELL)] };
     const line = lines.get(path.join());
     if (!line) return beside(margin(path.join(), cells.get([...path, 0, 0].join())!.closest("tr")!)); // the row that would name the columns
     if (letters) return over(lettersOf(line, letters));
