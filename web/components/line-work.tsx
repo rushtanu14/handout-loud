@@ -27,10 +27,11 @@ export function LineWork({ bench, line, onFinish }: Props) {
   const before = open.steps.findLast(({ path, problem }) => path[0] === line && problem);
   const block = sheet.blocks[line];
   if (done?.line === line) return <Report bench={bench} {...done} onFinish={onFinish} />;
+  const askable = noSpace.includes(line) ? block.kind !== "table" : given && mayAsk(block);
   return (
     <>
       {before && <Report bench={bench} line={line} steps={[before]} says={`Line ${line + 1} is ${before.fix ? "fixed" : "left as it is"}.`} />}
-      {(given || noSpace.includes(line)) && mayAsk(block) && <AnswerBox bench={bench} line={line} block={block} />}
+      {askable && <AnswerBox bench={bench} line={line} block={block as TextBlock} />}
     </>
   );
 }

@@ -1,8 +1,8 @@
 // Every answer box on the student page, and the name it is heard by. The page writes the boxes and the preview says them, so the two cannot differ.
 import { ownWords, sayMath } from './listen.ts';
-import { ANSWER, asks, columnOf, even, FORM_LINE, hasBlank, headsOf, HOUSEKEEPING, isEmptyCell, isFrame, isLine, isLines, isOption, isPair, isRoom, isSign, isSum, label, MATH_BLANK, namedBy, numberBlanks, OPEN, placesFirst, POINTS, questionFor, questionsIn, sectionTitle, typedLabel, withoutMatches, withoutPair } from './questions.ts';
+import { ANSWER, asks, BULLET, columnOf, even, FORM_LINE, goesOnWith, hasBlank, headsOf, HOUSEKEEPING, isApart, isEmptyCell, isFrame, isLine, isLines, isOption, isPair, isNumberOnly, isRoom, isSign, isSum, label, lettered, MATH_BLANK, namedBy, numberBlanks, OPEN, picturesLast, placesFirst, POINTS, questionFor, questionsIn, startsNew, typedLabel, withoutMatches, withoutPair } from './questions.ts';
 import { MOST_ROWS } from './student.ts';
-import { clip, flatText, ONLY_TICKS, withoutTicks } from './text.ts';
+import { clip, flatText, ONLY_TICKS, textBlocks, withoutTicks } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock } from './types.ts';
 
 export interface Box {
@@ -23,20 +23,23 @@ const SAYS = /[\p{L}\p{N}]/u;
 const WHOLE = /[.?!]["”’)\]]*$/; // a sentence or a question that is over
 const UNIT = /^[^\s(]+(?<![.?!])$/; // "cm" after a blank
 
-/** The words as written, for names: the screen reader turns signs into speech itself. Only math needs putting into words. A wide gap is one tab. */
-export const written = (parts: Part[]) => parts.map((p) => (p.type === 'text' ? even(p.text) : p.type === 'math' ? ` ${sayMath(p.mathml)} ` : p.type === 'image' ? ` ${ownWords(p.alt)} ` : ' blank ')).join('').replace(/\s+/g, (gap) => (gap.includes('\t') ? '\t' : ' ')).trim();
+/** The words as written, for names: the screen reader turns signs into speech itself. Only math needs putting into words. A wide gap is one tab, but not the one after a number: "1)    5 + 3". */
+export const written = (parts: Part[]) => parts.map((p) => (p.type === 'text' ? even(p.text) : p.type === 'math' ? ` ${sayMath(p.mathml)} ` : p.type === 'image' ? ` ${ownWords(p.alt)} ` : ' blank ')).join('').replace(/\s+/g, (gap) => (gap.includes('\t') ? '\t' : ' ')).trim().replace(BULLET, '')
+  .replace(/(?<=^|\t)([^\t]+)\t(?=([^\t]+))/g, (gap, one, next) => (typedLabel(one)?.[0] === one && !typedLabel(next) ? `${one} ` : gap));
 const wordsOf = (blocks: Block[]) => blocks.map((b) => (b.kind === 'table' ? '' : written(b.parts))).join(' ').trim();
-const withNumber = (b: TextBlock) => `${b.list && b.list.format !== 'bullet' ? `${b.list.text} ` : ''}${written(b.parts)}`;
+const withList = (b: TextBlock): Part[] => (b.list && b.list.format !== 'bullet' ? [{ type: 'text', text: `${b.list.text} ` }, ...b.parts] : b.parts);
+const withNumber = (b: TextBlock) => written(withList(b));
 /** What is asked, without its points and what there is to choose from: "T   F", "□ Yes □ No", "A. 5   B. 8" or the "a. leaving a union" that stands across from it. */
 function asked(text: string): string {
   const all = withoutTicks(withoutPair(text));
   const sign = typedLabel(all)?.[0] ?? '';
-  const question = withoutPair(all.slice(sign.length)).replace(/(?<=\S)\s+\(?(?:a[.)]\s.{1,80}?\s\(?b|1\)\s.{1,80}?\s\(?2)[.)]\s.*$/i, '').replace(/(?<![.?!:])\t\(?[a-z][.)]\s.*$/i, '').replace(POINTS, '').replace(/,$/, '');
+  const across = /[a-z]\W*$/i.test(sign) ? /$^/ : /(?<![.?!:])\t\(?[a-z][.)]\)?\s.*$/i; // not in "a) 3x     b) 5x", which has one box
+  const question = withoutPair(all.slice(sign.length)).replace(/(?<=\S)\s+\(?(?:a[.)]\)?\s.{1,80}?\s\(?b|1\)\s.{1,80}?\s\(?2)[.)]\)?\s.*$/i, '').replace(across, '').replace(POINTS, '').replace(/,$/, '');
   return clip(SAYS.test(question) ? `${sign.trim()} ${question}`.trim() : text, 12);
 }
 const short = (text: string) => clip(text, 6).replace(/(?<![.:,;])[.:,;]$/, '');
 /** The last words before a blank, from the sentence it stands in. */
-const ending = (text: string) => text.replace(POINTS, '').trim().replace(/^.*[.?!]["”’)\]]*\s+(?=\S)/, '').split(/\s+/).slice(-6).join(' ').replace(/^[,.;:)]+ |[:,.]$/g, '');
+const ending = (text: string) => withoutPair(text.slice(-300).replace(POINTS, '').trim().replace(/^.*[.?!]["”’)\]]*\s+(?=\S)/, '')).split(/\s+/).slice(-6).join(' ').replace(/^[,.;:)]+ |[:,.]$/g, '');
 /** "Speed", but not "The speed is" or "Explain why". */
 const isLabel = (text: string) => /^\p{Lu}$/u.test(text) || (/\p{L}{2}/u.test(text) && text.split(/\s+/).length < 5 && !WHOLE.test(text) && !OPEN.test(text));
 
@@ -55,16 +58,26 @@ const speaks = (p: Part) => (p.type === 'text' ? SAYS.test(p.text) : p.type !== 
 
 export function boxesOf(blocks: Block[]): Boxes {
   const found: { key: object; name: Name; rows: number; who: boolean; place: string }[] = [];
-  const nowhere = () => ({ number: '', main: '', letter: '' });
-  /** What a teacher calls the question at hand: "3", or "3b" for one of its parts. Letters start again under every number. */
+  const nowhere = () => ({ number: '', main: '', letter: '', to: '' });
+  /** What a teacher calls the question at hand: "3", or "3b" for one of its parts. Letters start again under every number. `to`: the last letter in the line. */
   let at = nowhere();
-  /** The last line that says something, or the last picture that is a question itself, with its number when it has one of its own. */
-  let above: { line: TextBlock; picture: number; number: string } | undefined;
+  /** The last line that says something, or the last picture that is a question itself, with its number when it has one of its own. `below`: a picture that has its place over it. */
+  let above: { line: TextBlock; number: string; below?: true } | undefined;
   let title = '';
   /** Inside a table: where, what a box without words of its own is called there, and the number when that has a cell of its own. */
   let cell: { place: string; name: string; sign: string } | undefined;
-  let [tables, pictures] = [0, 0];
+  let tables = 0;
   let named = false;
+  const pictures = new Map(Array.from(textBlocks(blocks)).flatMap(({ block }) => block.parts).filter((p) => p.type === 'image' && !p.decorative).map((p, i) => [p, i + 1]));
+  /** The words of a line, cut at its wide gaps. A picture with no words in it or next to it is "picture 2". */
+  function pieces(parts: Part[]): string[] {
+    const counted = parts.map((p): Part => (pictures.has(p) && !written([p]) ? { type: 'text', text: ` \uFFFC${pictures.get(p)} ` } : p));
+    return written(counted).split('\t').map((piece) => {
+      const words = piece.replace(/ ?\uFFFC\d+/g, '').trim();
+      return SAYS.test(words.slice(typedLabel(words)?.[0].length ?? 0)) ? words : piece.replace(/\uFFFC/g, 'picture ');
+    });
+  }
+  const wordsIn = (b: TextBlock, parts = withList(b)) => (isRoom({ ...b, parts }) ? pieces(parts).join(', ') : written(parts));
 
   const add = (key: object, name: string | Name, rows: number, before = '') => {
     const who = !named && IS_NAME.test(before.trim().replace(/(?<![\s:.,])[\s:.,]+$/, ''));
@@ -72,15 +85,15 @@ export function boxesOf(blocks: Block[]): Boxes {
     found.push({ key, name: typeof name === 'string' ? { of: {}, say: () => name } : name, rows, who, place: cell?.place ?? title });
   };
 
-  const follows = (label: string) => /^(?:a|\d+)$/i.test(label) || (!!cell && !!at.main && !at.letter) || label.charCodeAt(0) === at.letter.charCodeAt(0) + 1;
+  const follows = (label: string) => /^(?:a|\d+)$/i.test(label) || (!!cell && !!at.main && !at.letter) || (label.length === 1 && label >= at.letter && label.charCodeAt(0) <= at.to.charCodeAt(0) + 1);
   /** Goes on to the question with this number or letter. */
   function start(label: string, sub = false): void {
     const digits = /\d+(?:\.\d+)*[a-z]?$/i.exec(label)?.[0];
     if (sub) at = { ...at, number: `${at.main} part ${label}` };
-    else if (digits) at = { number: digits, main: digits, letter: '' };
-    else if (follows(label)) at = { ...at, number: at.main + label, letter: label };
+    else if (digits) at = { ...nowhere(), number: digits, main: digits };
+    else if (follows(label)) at = { ...at, number: at.main + label, letter: label, to: label };
     else if (/^[ivx]+$/.test(label)) at = { ...at, number: `${at.main}${at.letter} ${label}`.trim() };
-    else at = { number: label, main: '', letter: label };
+    else at = { number: label, main: '', letter: label, to: label };
   }
   /** "3b) the slope": a part goes with the number of its question. */
   const answerTo = (text: string, label: string) => `Answer to ${!label ? (cell?.sign ?? '') : at.number.endsWith(label) ? at.number.slice(0, -label.length) : ''}${asked(text)}`;
@@ -90,14 +103,22 @@ export function boxesOf(blocks: Block[]): Boxes {
     return { of: number ? at : of, say: (which) => (!which && alone) || [number && `Question ${number}`, number ? which && `blank ${which}` : `Blank ${which}`.trim(), context].filter(Boolean).join(', ') };
   }
 
-  /** For a place to write in with no words of its own: what stands above it. */
-  function roomName(mark = ''): string | Name {
+  /** For a place to write in with no words of its own, the `k`th of `many` in its line: what stands above it. */
+  function roomName(mark = '', k = 0, many = 1): string | Name {
     if (!above) return cell?.name || (mark ? `Question ${mark}` : counted(''));
-    const { line, picture, number } = above;
-    const text = written(line.parts.slice(0, line.parts.findLastIndex(speaks) + 1)) || `picture ${picture}`; // without the blank at its end
+    const { line, number, below } = above;
+    // "____     ____" under "1. dog     2. child" or under two pictures: each has its own words above it.
+    const side = many > 1 ? pieces(withList(line)) : [];
+    const own = side.length === many && (side.every((one) => typedLabel(one)) || !asks(flatText(line.parts))) ? side[k] : undefined;
+    const sign = own && !mark && typedLabel(own);
+    if (sign) {
+      start(sign[1]);
+      return counted(`after ${ending(own.slice(sign[0].length))}`, answerTo(own, sign[1]));
+    }
+    const text = own ?? wordsIn(line, line.parts.slice(0, line.parts.findLastIndex(speaks) + 1)); // without the blank at its end
     // "2. ____" after "1. The war began in ____." is a question of its own.
     if (at.number && /\d/.test(mark) && (hasBlank(line) || (number && at.number !== number))) start(mark);
-    const context = at.number.startsWith(number) ? `after ${ending(text.slice(typedLabel(text)?.[0].length ?? 0))}` : '';
+    const context = at.number.startsWith(number) ? `${below ? 'before' : 'after'} ${ending(text.slice(typedLabel(text)?.[0].length ?? 0))}` : '';
     if (at.number) {
       if (!mark || /\d/.test(mark)) return { ...counted(context, number === at.number ? answerTo(withNumber(line), label(line)) : ''), mark: Number(mark) || undefined };
       if (!follows(mark)) return counted(`after ${mark}`);
@@ -105,21 +126,22 @@ export function boxesOf(blocks: Block[]): Boxes {
       return counted(context);
     }
     if (mark) return `Answer ${mark}${/\d/.test(mark) ? '' : ')'} to ${asked(text)}`;
-    return isLabel(text) && !asks(text) && !isShown(line) ? short(text) : counted(context, `Answer to ${asked(text)}`, line);
+    return isLabel(text) && !asks(text) && !isShown(line) ? short(text) : counted(context, `Answer to ${asked(text)}`, own ? {} : line);
   }
 
   function blank(b: TextBlock, k: number, room: boolean): void {
     const part = b.parts[k] as Extract<Part, { type: 'blank' }>;
     const from = b.parts.findLastIndex((q, j) => j < k && q.type === 'blank') + 1;
     const to = b.parts.findIndex((q, j) => j > k && q.type === 'blank');
-    const near = written(b.parts.slice(from, k)).split('\t').findLast((words) => SAYS.test(words)) ?? '';
+    const near = pieces(b.parts.slice(from, k)).findLast((words) => SAYS.test(words)) ?? '';
     const after = written(b.parts.slice(k + 1, to < 0 ? undefined : to)).split('\t')[0];
     let mark = typedLabel(near)?.[1] ?? (from ? '' : label(b));
     // A line that is only a blank, or a long one, is for more than a word or two. About 80 underscores fill a line in Word.
     const alone = b.parts.every((q) => q === part || (q.type === 'text' && !q.text.trim()));
     const lines = part.raw.split('\n').reduce((sum, line) => sum + Math.max(1, Math.round(line.length / 80)), 0);
     const rows = alone || part.raw.length >= 40 ? Math.min(lines, MOST_ROWS) : 0;
-    if (room) return add(part, roomName(mark), rows);
+    const places = b.parts.filter((q) => q.type === 'blank');
+    if (room) return add(part, roomName(mark, places.indexOf(part), places.length), rows);
 
     // "3. a) x = ____   b) y = ____" has more than one question on a line.
     let [before, sign] = [near, from ? '' : withNumber({ ...b, parts: [] })];
@@ -128,7 +150,8 @@ export function boxesOf(blocks: Block[]): Boxes {
       if (from || mark !== label(b)) start(mark);
       before = before.slice(sign.length);
     }
-    const ends = /:$/.test(before) || ((!from || /^\p{Lu}/u.test(before)) && (!after || UNIT.test(after)));
+    const starts = !from || /^\p{Lu}/u.test(before) || /^(?:\s{2}|\t)/.test(flatText(b.parts.slice(from, k)));
+    const ends = /:$/.test(before) || (starts && (!after || UNIT.test(after)));
     if (!at.number && ends && isLabel(before.replace(/:$/, ''))) return add(part, short(before), rows, before);
     // "____ 1. The sun is a star." is an answer to all of it, "____ is a star" a word that is left out.
     const whole = (!at.number || !!mark) && (before ? WHOLE.test(before) : !!typedLabel(after) || /^\p{Lu}.*[.?!]$/u.test(after));
@@ -154,17 +177,18 @@ export function boxesOf(blocks: Block[]): Boxes {
     const row = t.rows[r];
     const words = (blocks: Block[] = []) => (blocks.some(hasBlank) ? '' : isSign(blocks) ? withNumber(blocks[0] as TextBlock).trim() : wordsOf(blocks)); // a cell to fill in names nothing
     const over = (k: number) => (head === undefined ? undefined : t.rows[head][namedBy(t, r, k, head) ?? -1]);
-    const asking = withoutMatches(row);
-    const filled = [...row.keys()].filter((k) => asking.includes(row[k]) && words(row[k]) && !ANSWER.test(words(row[k])));
+    const says = (cells: Block[][]) => [...row.keys()].filter((k) => cells.includes(row[k]) && words(row[k]) && !ANSWER.test(words(row[k])));
+    const matched = says(withoutMatches(row));
+    const filled = matched.length ? matched : says(row); // "1. osmosis | a. ____"
     const numbers = filled.filter((k) => isSign(row[k]));
     const places = row.filter((blocks, k) => isEmptyCell(t, r, k) || blocks.some(hasBlank)).length;
     const first = placesFirst(t, r);
     return (c) => {
       const column = short(words(over(c)));
       // Where the columns have names, the first cell says what the row is about. Elsewhere the cell before this one says what goes in it.
-      const says = [filled.filter((k) => !numbers.includes(k)), numbers].map((cells) => cells.filter((k) => k !== c)).find((cells) => cells.length) ?? [];
+      const others = [filled.filter((k) => !numbers.includes(k)), numbers].map((cells) => cells.filter((k) => k !== c)).find((cells) => cells.length) ?? [];
       const between = numbers.includes(c - 1) && filled.includes(c + 1) && !numbers.includes(c + 1); // "1. | ____ | osmosis"
-      const beside = (column ? undefined : first || between ? says.find((k) => k > c) : says.findLast((k) => k < c)) ?? says[0] ?? -1;
+      const beside = (column ? undefined : first || between ? others.find((k) => k > c) : others.findLast((k) => k < c)) ?? others[0] ?? -1;
       const value = short(words(row[beside]));
       const isQuestion = (text: string) => (asks(text) && /\S\s+\S+\s+\S/.test(text)) || (!column && WHOLE.test(text));
       const from = questions.get(row[c]) ?? (value ? row[beside] : column ? over(c)! : []);
@@ -220,16 +244,19 @@ export function boxesOf(blocks: Block[]): Boxes {
       }
       const text = flatText(b.parts).trim();
       const number = label(b) || (/^(?:question|problem|q)\.?\s*(\d+)/i.exec(text)?.[1] ?? '');
-      const room = isRoom(b);
+      const room = isRoom(b) && !b.parts.some((p) => pictures.has(p)); // "[a cat] ____     [a dog] ____"
       const says = !room && !isOption(siblings, i);
       // "Answers" and the lines "1. ____" to "9. ____" after question 9 are an answer sheet, with the numbers of the questions before it.
       const sheet = !number && /\banswers?\b/i.test(text) && !!at.main && lastNumber(siblings, i) === Number(at.main);
-      const isTitle = sectionTitle(b) || b.part;
+      const isTitle = startsNew(b) || b.part;
       if (isTitle) title = short(withNumber(b));
-      if (number && !b.part && !isOption(siblings, i) && !(room && hasBlank(b))) start(number, b.sub);
-      else if (isTitle || FORM_LINE.test(text)) at = nowhere();
+      if (number && !b.part && !isOption(siblings, i) && !(room && hasBlank(b))) {
+        start(number, b.sub);
+        for (const [, letter] of lettered(b) ? even(text).matchAll(/\t\(?([b-z])[.)]\)?\s/gi) : []) if (follows(letter)) at.to = letter; // "a) 3x     b) 5x" goes on with "c)"
+      }
+      else if (isTitle || FORM_LINE.test(text) || (!cell && isApart(siblings, i))) at = nowhere();
+      if (room && picturesLast(siblings, i)) above = { line: siblings[i + 1] as TextBlock, number: '', below: true };
       for (const [k, part] of b.parts.entries()) {
-        if (part.type === 'image' && !part.decorative) pictures++;
         if (part.type === 'blank') blank(b, k, room);
         if (part.type !== 'math') continue;
         const count = part.mathml.split(MATH_BLANK).length - 1;
@@ -237,12 +264,13 @@ export function boxesOf(blocks: Block[]): Boxes {
       }
       if (b.answer) {
         const question = questionFor(siblings, i);
-        const words = withNumber(question);
-        const only = !SAYS.test(words.slice(typedLabel(words)?.[0].length ?? 0)); // "a)" and a picture
-        add(b, cell && (ONLY_TICKS.test(words) || isPair(question)) ? cell.name : answerTo(only ? `${words} picture ${pictures}`.trim() : words, label(question)), b.answer === 3 ? 4 : 1);
+        const from = siblings.indexOf(question);
+        const words = wordsIn(question, isNumberOnly(siblings, from) ? [...withList(question), { type: 'text', text: ' ' }, ...(siblings[from + 1] as TextBlock).parts] : undefined);
+        const over = goesOnWith(siblings, from) ? `${at.number}. ` : ''; // "Answer to 1. Explain how you know."
+        add(b, cell && (ONLY_TICKS.test(words) || isPair(question)) ? cell.name : answerTo(over + words, over ? '' : label(question)), b.answer === 3 ? 4 : 1);
       }
       if (sheet) above = undefined;
-      else if (isShown(b) ? questionFor(siblings, i) === b : says && !HOUSEKEEPING.test(text) && !FORM_LINE.test(text)) above = { line: b, picture: pictures, number: number && at.number };
+      else if (isShown(b) ? questionFor(siblings, i) === b || isNumberOnly(siblings, i - 1) : says && !HOUSEKEEPING.test(text) && !FORM_LINE.test(text)) above = { line: b, number: number && at.number };
     }
   }
   visit(blocks);

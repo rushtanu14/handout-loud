@@ -7,8 +7,9 @@ import { withoutSpace } from "../../core/questions.ts";
 import { clip, textBlocks } from "../../core/text.ts";
 import type { Problem, Worksheet } from "../../core/types.ts";
 import { Forget } from "@/components/kept";
+import { NoBox } from "@/components/no-box";
 import { Button } from "@/components/ui/button";
-import { type Open, setSteps, type Step, useDesk } from "@/lib/desk";
+import { type Open, useDesk } from "@/lib/desk";
 import { keyOf } from "@/lib/heard";
 import { go } from "@/lib/route";
 import { inTheDark, questionsOf } from "@/lib/walk";
@@ -32,7 +33,8 @@ interface Props {
   onDark: (block: number) => void;
 }
 
-export function Finish({ open: { id, name, bytes, steps, drafts }, sheet, left, onBack, onSpot, onDark }: Props) {
+export function Finish({ open, sheet, left, onBack, onSpot, onDark }: Props) {
+  const { id, name, bytes, steps, drafts } = open;
   const { unkept } = useDesk();
   const page = useMemo(() => toPage(sheet, name, id), [sheet, name, id]);
   const { noSpace, count, byEar } = useMemo(() => {
@@ -142,20 +144,7 @@ export function Finish({ open: { id, name, bytes, steps, drafts }, sheet, left, 
             {list(missing.slice(shown))}
           </details>
         )}
-        {noSpace.length > 0 && (
-          <>
-            {noSpace.some((i) => sheet.blocks[i].kind !== "table") && <p>If the student should answer on a line without a box, go to that line and give it one.</p>}
-            <Button
-              className="justify-self-start"
-              onClick={() => {
-                setSteps([...steps, ...noSpace.map((i): Step => ({ path: [i], fix: { kind: "answer-space", lines: 0 } }))]);
-                title.current!.focus();
-              }}
-            >
-              {noSpace.length === 1 ? "This line needs" : `These ${noSpace.length} lines need`} no box
-            </Button>
-          </>
-        )}
+        <NoBox open={open} sheet={sheet} noSpace={noSpace} onChange={() => title.current!.focus()} />
         <p>{count} Handout Loud cannot find every spot, so try the page yourself first.</p>
         <Offer news={saved.page} about="One file that opens in any browser. The student types the answers and pastes them into Classroom or an email.">
           <Button variant="primary" onClick={savePage}>

@@ -8,7 +8,7 @@ import { writeDocx } from "../../core/write-docx.ts";
 import type { Kept, Step } from "./desk.ts";
 
 Object.assign(globalThis, { DOMParser });
-const { earlier, linesOf, readDocx, ready, refit, UPDATED, withSteps } = await import("./engine.ts");
+const { earlier, linesOf, readDocx, ready, refit, UPDATED, withNoBox, withSteps } = await import("./engine.ts");
 await ready;
 
 const PICTURE = p(image(1, "Picture 1", 4, 3));
@@ -111,4 +111,28 @@ test("after an update that reads some lines in another way, only what was done t
   const read = { ...before, lines: sizes.with(3, "7").join(" ") };
   assert.deepEqual(open(CELLS, read), { id: "cells", steps: [steps[0]], drafts, note: UPDATED });
   assert.match(open(CELLS.with(0, "Use the steep line."), read)!.note, /^You had a file with this name open before\. The earlier file is still on the start page/);
+});
+
+test("a box that was set by hand stays, whether choices or parts was answered before it or after", () => {
+  const worksheet = readDocx(docx("1. Look at the graph.", "a) the slope", "b) the height"));
+  const box = (line: number, lines: 0 | 1 | 3): Step => ({ path: [line], fix: { kind: "answer-space", lines } });
+  const answers = (...steps: Step[]) => withSteps(worksheet, steps).blocks.map((block) => block.answer);
+  for (const [are, rules] of [["parts", [1, 1]], ["choices", [undefined, 1]]] as const) {
+    const letters: Step = { path: [0], fix: { kind: "letters", are } };
+    assert.deepEqual(answers(letters).slice(1), rules);
+    for (const steps of [[box(1, 3), box(2, 0), letters], [letters, box(1, 3), box(2, 0)]]) assert.deepEqual(answers(...steps).slice(1), [3, 0], are);
+  }
+});
+
+test("lines that the teacher said need no box are known again, tables too, and one whose box was taken away is not among them", () => {
+  const lines = ["1. What is iron?", "Hypothesis:", "Bonus: Shade 3/4 of the circle.", "Iron is a metal."];
+  const worksheet = readDocx(docx(...lines));
+  const none = (line: number): Step => ({ path: [line], fix: { kind: "answer-space", lines: 0 } });
+  const [asked, ...listed] = [0, 1, 2].map(none);
+  assert.deepEqual(withNoBox(worksheet, []), []);
+  assert.deepEqual(withNoBox(worksheet, [asked]), []);
+  assert.deepEqual(withNoBox(worksheet, [asked, ...listed, none(3)]), listed);
+  const rows = ["Main idea:", "Detail 1:"].map((text) => `<w:tr><w:tc>${p(run(text))}</w:tc></w:tr>`);
+  const table = readDocx(makeDocx(`<w:tbl>${rows.join("")}</w:tbl>`));
+  assert.deepEqual(withNoBox(table, [none(0)]), [none(0)]);
 });
