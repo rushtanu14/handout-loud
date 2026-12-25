@@ -136,6 +136,10 @@ test('new words take the place and the look of the old ones, and all that stands
   // What nobody else in the line has is taken off, also when it comes from a style. A sign that XML cannot hold is left out.
   assert.equal(fixed(p(run('All bold', BOLD) + run(' and red', `${BOLD}<w:i/><w:color w:val="C00000"/>`)), [0, reword('New\u0001 & old')]), p(run('New & old', BOLD).replace('&amp;', '&#38;')));
   assert.equal(fixed(p(run('A') + run('B', '<w:rStyle w:val="x"/>'), style('Heading1')), [0, reword('C')]), p(`<w:r>${text('C')}</w:r>`, style('Heading1')));
+  // The title of a part is known by its letter, and "(1) oxygen" by its number, so without it the copy reads as another kind of line.
+  const [essay, gas] = ['1. Why is the sky blue?', '3. Which gas is it?'].map((line) => p(run(line)));
+  assert.equal(fixed(p(run('B. Essay')) + essay, [0, reword('Essay')]), p(run('Essay')) + essay);
+  assert.equal(fixed(gas + p(run('(1) oxygen')) + p(run('(2) helium')), [1, reword('oxygen')]), gas + p(run('oxygen')) + p(run('(2) helium')));
 });
 
 test('only the words that differ are written, and everything between the others stays where it was', () => {

@@ -452,7 +452,7 @@ function copyOf(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; fix: Fix | 
   /** Everything a worksheet says, without the ids and what only the student page has. */
   const essence = ({ lang, blocks, lost, elsewhere }: Worksheet, gone: Set<string | null>) =>
     JSON.stringify([lang, blocks, lost.filter((words) => !gone.has(words)), elsewhere], (key, value) => {
-      if (!value || ['id', 'n', 'checked', 'answer'].includes(key)) return;
+      if (!value || ['id', 'n', 'checked', 'answer', 'sub', 'part'].includes(key)) return;
       if (key === 'mathml') return asWord(value);
       if (key === 'src') return value.length;
       if (typeof value === 'string') return clean(value);

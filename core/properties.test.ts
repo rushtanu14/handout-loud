@@ -307,7 +307,7 @@ test(`${RUNS} random equations: every one passes the page's gate unchanged and h
 
 test(`${RUNS} random worksheets: a copy of the Word file with the fixes in it reads as the fixed worksheet, and nothing else in it changes`, () => {
   /** What a worksheet says. Ids and what only the student page has are not in the file. */
-  const said = ({ lost: _, ...rest }: Worksheet) => JSON.parse(JSON.stringify(rest, (key, value) => (['id', 'n', 'checked', 'answer'].includes(key) ? undefined : value || undefined)));
+  const said = ({ lost: _, ...rest }: Worksheet) => JSON.parse(JSON.stringify(rest, (key, value) => (['id', 'n', 'checked', 'answer', 'sub', 'part'].includes(key) ? undefined : value || undefined)));
   each(({ bytes, trace, worksheet, below, pick }) => {
     const after = (steps: ReturnType<typeof anyFix>[]) => steps.reduce((now, { path, fix }) => applyFix(now, path, fix), worksheet);
     let steps: ReturnType<typeof anyFix>[] = [];
