@@ -184,6 +184,13 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       assert.equal(await page.getByText("Go back to").count(), 0);
     }));
 
+  test("the lamp comes by itself, once both pictures of the table are there", () =>
+    visit({ viewport: { width: 1440, height: 900 } }, async (page) => {
+      await page.goto(base);
+      await page.locator(".lamp[data-light=loud]").waitFor();
+      assert.deepEqual(await page.locator(".lamp-table img").evaluateAll((pictures) => pictures.map((picture) => (picture as HTMLImageElement).naturalWidth > 0)), [true, true]);
+    }));
+
   for (const colorScheme of ["light", "dark"] as const) {
     test(`axe finds nothing wrong in ${colorScheme}`, () =>
       visit({ colorScheme, reducedMotion: "reduce" }, async (page) => {

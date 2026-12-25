@@ -20,7 +20,6 @@ export function Lamp({ children }: { children?: ReactNode }) {
   const scene = useRef<HTMLDivElement>(null);
   const [{ light, still }, setLight] = useState<{ light: Light; still: boolean }>(() => ({ light: crossed || byKeyboard() ? "loud" : "first", still: byKeyboard() }));
   const [played, setPlayed] = useState(false);
-  const [more] = useState(kept.length > 0); // known at once only on the way back from a worksheet. Later it would make the page jump
   const turn = (light: Light) => setLight({ light, still: byKeyboard() });
 
   // The lamp waits for both pictures, so it never crosses an empty table.
@@ -47,15 +46,16 @@ export function Lamp({ children }: { children?: ReactNode }) {
       over={over}
       reading={reading}
       tried={tried}
-      silent={voice === "none" && (played || at >= 0)}
-      more={more}
+      silent={voice === "none" && played}
+      kept={kept.length > 0}
       scene={scene}
       onOpen={choose}
       onSample={openSample}
       onPlay={() => {
         if (at >= 0) return stop();
         turn("loud");
-        void play("lamp", spoken(HEARD)).then(() => setPlayed(true));
+        setPlayed(true);
+        void play("lamp", spoken(HEARD));
       }}
       onLight={(light) => {
         if (light === "paper") stop();
