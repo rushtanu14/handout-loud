@@ -807,7 +807,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       const link = `<w:hyperlink r:id="rId9">${words("the video")}</w:hyperlink>`;
       await openFile(page, "Metals.docx", Buffer.from(makeDocx(p(`${words("Watch ")}${link}${words(" and write one fact: ____")}`), [["rId9", "hyperlink", `${base}/about`, "External"]])));
       const student = await studentPage(page);
-      const answer = student.locator("main input");
+      const answer = student.locator("main input").last();
       await answer.fill("Gold is soft.");
       const [other] = await Promise.all([page.waitForEvent("popup"), student.getByRole("link", { name: "the video" }).click()]);
       await other.locator("h1").waitFor(); // it is not sealed like the preview, or its script would not run
