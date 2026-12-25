@@ -6,7 +6,7 @@ import { button, close, hasFocus, inSight, openFile, openNext, openSample, sheet
 
 /** The number on top and the strips on the page say the same. */
 async function stands(page: Page, count: number) {
-  await page.getByRole("heading", { name: `${count} spots a blind student would miss` }).waitFor();
+  await page.getByRole("heading", { name: count ? `${count} spot${count === 1 ? "" : "s"} a blind student would miss` : "No spots left" }).waitFor();
   await page.waitForFunction((count) => document.querySelectorAll("[data-spot]").length === count, count);
 }
 const title = (page: Page) => page.locator("#standing");

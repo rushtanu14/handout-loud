@@ -816,19 +816,19 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
 
   test("a part of the file that could not be read is a spot, and the student page is not ready with it", () =>
     visit({}, async (page) => {
-      const field = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> EQ \\f(3,4) </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
-      await openFile(page, "Fractions.docx", Buffer.from(makeDocx(p(words("1. Write ") + field + words(" as a decimal: ____")))));
+      const choices = `<w:sdt><w:sdtPr><w:dropDownList>${["mitosis", "meiosis"].map((name) => `<w:listItem w:displayText="${name}" w:value="${name}"/>`).join("")}</w:dropDownList></w:sdtPr><w:sdtContent>${words("Choose an item.")}</w:sdtContent></w:sdt>`;
+      await openFile(page, "Cells.docx", Buffer.from(makeDocx(p(words("1. Skin grows by ") + choices + words(" Why? ____")))));
       await button(page, "Do this one").click();
       await left(page, 1).waitFor();
       await finish(page);
       await page.getByRole("heading", { name: "Ready, except for 1 thing" }).waitFor();
-      assert.match((await page.locator("#hand-out + ul > li").textContent())!, /^Not on the student page\. The student hears nothing for this, because it could not be read: "EQ .+"\.$/);
+      assert.match((await page.locator("#hand-out + ul > li").textContent())!, /^Not on the student page\. The student hears nothing for this, because it could not be read: "drop-down choices: mitosis, meiosis"\.$/);
       await button(page, "Not on the student page").click();
       await button(page, "Leave it as it is").click();
       await left(page, 0).waitFor();
       await finish(page);
       await page.getByRole("heading", { name: "The student page is ready" }).waitFor();
-      await page.getByText(/^Left as it is: "EQ .+" in your Word file\.$/).waitFor();
+      await page.getByText('Left as it is: "drop-down choices: mitosis, meiosis" in your Word file.').waitFor();
     }));
 
   test("a table or a line that is no place to answer loses its boxes with one press, and gets them back", () =>
