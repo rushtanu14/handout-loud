@@ -35,11 +35,9 @@ export const useVoiceState = () => useSyncExternalStore(watch, () => state);
 export const useReadingAt = (id: string) => useSyncExternalStore(watch, () => (reading?.id === id ? reading.at : -1));
 
 function findVoice() {
-  const local = synth!.getVoices().filter((v) => v.localService);
-  const english = local.filter((v) => /^en([-_]|$)/i.test(v.lang));
-  voice = english.find((v) => v.default) ?? english.find((v) => KNOWN.test(v.name)) ?? english[0];
+  const local = synth!.getVoices().filter((v) => v.localService && /^en([-_]|$)/i.test(v.lang));
+  voice = local.find((v) => v.default) ?? local.find((v) => KNOWN.test(v.name)) ?? local[0];
   if (voice) state = "ready";
-  else if (local.length) state = "none"; // the online ones can be listed before those of this device
   tell();
 }
 
@@ -47,8 +45,8 @@ if (synth) {
   synth.cancel(); // a line can outlive a refresh
   findVoice();
   synth.addEventListener?.("voiceschanged", findVoice);
-  // Voices load late, and older versions of Safari never say so.
-  let tries = 8;
+  // Voices load late: 5 seconds after a Chrome that has only just started. Older versions of Safari never say so.
+  let tries = 40;
   const retry = setInterval(() => {
     if (state === "waiting") findVoice();
     if (state === "waiting" && --tries > 0) return;
@@ -73,7 +71,6 @@ export function play(id: string, text: string): Promise<boolean> {
   stop();
   return new Promise((resolve) => {
     let timer = 0;
-    let unwatch = () => {};
     const later = (ms: number, next: () => void) => {
       clearTimeout(timer);
       timer = window.setTimeout(next, ms);
@@ -81,7 +78,6 @@ export function play(id: string, text: string): Promise<boolean> {
     const end = (completed: boolean) => {
       if (finish !== end) return;
       clearTimeout(timer);
-      unwatch();
       finish = reading = undefined;
       tell();
       resolve(completed);
@@ -131,15 +127,13 @@ export function play(id: string, text: string): Promise<boolean> {
       later(LATE_MS, () => walk(0, true));
       synth!.speak(utterance);
     };
-    if (state === "ready") return speak();
-    // A line that is asked for before the voices are there waits for them. If it had to begin in silence, it starts again with the first of them.
-    let known: string = state;
-    unwatch = watch(() => {
-      if (state === known) return;
-      known = state;
-      speak();
-    });
-    if (state === "none") speak();
+    if (state !== "waiting") return speak();
+    const start = () => {
+      unwatch();
+      if (finish === end) speak();
+    };
+    const unwatch = watch(() => (state !== "waiting" || finish !== end) && start());
+    later(LATE_MS, start);
   });
 }
 
