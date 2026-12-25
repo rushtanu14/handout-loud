@@ -32,7 +32,8 @@ const STYLES = {
 };
 const wsp = (inner: string, geometry = 'rect', fill = '', about = '') => `<wps:wsp>${about}<wps:spPr><a:xfrm ${A}><a:ext cx="5486400" cy="0"/></a:xfrm><a:prstGeom ${A} prst="${geometry}"/>${fill && (fill === 'none' ? `<a:noFill ${A}/>` : `<a:solidFill ${A}><a:srgbClr val="${fill}"/></a:solidFill>`)}</wps:spPr>${inner}</wps:wsp>`;
 const words = (inner: string) => `<wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx>`;
-const drawing = (inner: string, about = 'name="Group 2"') => `<w:r><w:drawing><wp:anchor><wp:docPr id="5" ${about}/>${inner}</wp:anchor></w:drawing></w:r>`;
+/** Low and wide, as a picture of an equation would be. */
+const drawing = (inner: string, about = 'name="Group 2"') => `<w:r><w:drawing><wp:anchor><wp:extent cx="2743200" cy="457200"/><wp:docPr id="5" ${about}/>${inner}</wp:anchor></w:drawing></w:r>`;
 
 test('words in the colour of what is behind them stay with the teacher, wherever the colour comes from', () => {
   const white = 'white text';
@@ -84,6 +85,8 @@ test('words that nobody can see leave their place: a line to write on, a number 
   const item = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
   const list = read(p(run('Name three metals.')) + ['iron', 'zinc', 'lead'].map((metal) => p(white(metal), item)).join(''));
   assert.deepEqual([names(list).length, list.elsewhere], [3, [['white text', 'iron zinc lead']]]);
+  const metals = read(p(white('TW') + white('ELVE') + run('\t') + white('Cu')) + p(run('Look')));
+  assert.deepEqual(metals.elsewhere, [['white text', 'TWELVE Cu']]);
   // A picture has no colour of its own, so white ink does not hide it.
   const owl = read(p(run('1. What animal is this?')) + p(image(1, 'Picture 1', 2, 2).replace('<w:r>', `<w:r><w:rPr>${ink('FFFFFF')}</w:rPr>`)));
   assert.deepEqual(codes(owl)[1], ['picture-no-description']);
@@ -171,6 +174,7 @@ test('numbers that go on across sections go on', () => {
 test('the last label of a form, or one alone on its line, has room after it', () => {
   const w = read(p(run('Name: ________ Date: ________ Period:')) + p(run('Teacher:')) + p(run('1. What is a noun?')));
   assert.deepEqual(names(w), ['Name', 'Date', 'Period', 'Teacher', 'Answer to 1. What is a noun?']);
+  assert.equal(heard(w)[1], 'Teacher: Teacher, edit');
   assert.deepEqual(names(read(p(run('Name:\t\t\tDate:')))), ['Name', 'Date']);
   const none = (body: string) => assert.deepEqual(names(read(body)), []);
   none(p(run('You will need:')) + p(run('a lamp')));

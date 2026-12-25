@@ -45,7 +45,7 @@ function readSigns(text: string, font = ''): [text: string, unknown: string[]] {
 /** The same for a sign that Word keeps as a number and a font: <w:sym w:font="Wingdings" w:char="F0FC"/>. */
 const signOf = (n: Element) => readSigns(String.fromCharCode(parseInt(attr(n, 'char') ?? '', 16)), attr(n, 'font'));
 const FULL_LINE = '_'.repeat(70);
-const room = (): Part => ({ type: 'blank', raw: FULL_LINE, n: 0, added: true });
+const room = (raw = FULL_LINE): Part => ({ type: 'blank', raw, n: 0, added: true });
 export const val = (n: Maybe<Element>) => attr(n, 'val');
 export const all = (n: Maybe<Node>, name: string) => (n ? Array.from((n as Element).getElementsByTagNameNS('*', name)) : []);
 export const inside = (n: Node, test: (up: Element) => boolean) => {
@@ -656,7 +656,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     for (const [i, b] of out.entries()) {
       const words = b.kind === 'paragraph' ? flatText(b.parts).trimEnd() : '';
       const last = words.split(/[\t\n\uFFFC]/).at(-1)!;
-      if (words.endsWith(':') && /\p{L}/u.test(last) && FORM_WORDS.test(last) && linesOnly(out[i + 1]) === undefined && (last !== words || tag(container) !== 'tc')) (b as TextBlock).parts.push(room());
+      if (words.endsWith(':') && /\p{L}/u.test(last) && FORM_WORDS.test(last) && linesOnly(out[i + 1]) === undefined && (last !== words || tag(container) !== 'tc')) (b as TextBlock).parts.push(room('_'.repeat(20)));
     }
     return out.filter((b, i) => {
       const above = out[i - 1];

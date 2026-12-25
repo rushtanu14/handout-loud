@@ -144,37 +144,6 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       }));
   }
 
-  test("the drawn page has the numbers that are heard, and the colors that decide what is heard", () =>
-    visit({}, async (page) => {
-      await openFile(page, "Told.docx", TOLD);
-      await page.locator("[data-spot]").first().waitFor();
-      const seen = await page.evaluate(() => {
-        const drawn = document.querySelector("[inert]")!.firstElementChild!.shadowRoot!;
-        const last = (list: string) => Number(list.split(" ").at(-1));
-        const numbers = [...drawn.querySelectorAll("p[class*=docx-num]")].map((p) => last(getComputedStyle(p).counterSet) + last(getComputedStyle(p, "::before").counterIncrement));
-        const colors = [...drawn.querySelectorAll("td")].slice(0, 2).map((cell) => [getComputedStyle(cell).backgroundColor, getComputedStyle([...cell.querySelectorAll("span")].at(-1)!).color]);
-        return { numbers, colors };
-      });
-      assert.deepEqual(seen.numbers, [1, 1, 2, 2, 3]);
-      assert.deepEqual(seen.colors, [["rgb(31, 56, 100)", "rgb(255, 255, 255)"], ["rgba(0, 0, 0, 0)", "rgb(255, 255, 255)"]]);
-    }));
-
-  test("the styles in a file change its own sheet and nothing around it", () =>
-    visit({ reducedMotion: "reduce" }, async (page) => {
-      /** docx-preview writes the name of a typeface into a style as it stands. */
-      const typeface = (name: string) => Buffer.from(makeDocx(p(run("1. The speed is ____ m/s.")), [["rIdT", "theme", "theme/theme1.xml"]], { "word/theme/theme1.xml": `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme><a:majorFont><a:latin typeface="${name}"/></a:majorFont></a:fontScheme></a:themeElements></a:theme>` }));
-      const look = async (name: string) => {
-        await openFile(page, "Speed.docx", typeface(name));
-        await page.locator("[data-spot]").first().waitFor();
-        return Promise.all([page.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 70 } }), page.locator("[data-spot]").screenshot()]);
-      };
-      const [header, domes] = await look("Arial");
-      const [under] = (await look("x; } :host { z-index: 9 !important } .y { color: red")).slice(1);
-      assert.ok(under.equals(domes), "the domes are gone");
-      const [covered] = await look("x; } :host { position: fixed !important; inset: 0 !important; transform: none !important; z-index: 9 !important; background: red !important } .y { color: red");
-      assert.ok(covered.equals(header), "the file lies over the header");
-    }));
-
   test("the list has the same spots, on a small screen and when the page cannot be drawn", () =>
     visit({}, async (page) => {
       await openFile(page, "Forces.docx", HARD);
@@ -244,6 +213,37 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       await one.click();
       await hasFocus(page.locator("form"));
       assert.deepEqual(await one.boundingBox(), before);
+    }));
+
+  test("the drawn page has the numbers that are heard, and the colors that decide what is heard", () =>
+    visit({}, async (page) => {
+      await openFile(page, "Told.docx", TOLD);
+      await page.locator("[data-spot]").first().waitFor();
+      const seen = await page.evaluate(() => {
+        const drawn = document.querySelector("[inert]")!.firstElementChild!.shadowRoot!;
+        const last = (list: string) => Number(list.split(" ").at(-1));
+        const numbers = [...drawn.querySelectorAll("p[class*=docx-num]")].map((p) => last(getComputedStyle(p).counterSet) + last(getComputedStyle(p, "::before").counterIncrement));
+        const colors = [...drawn.querySelectorAll("td")].slice(0, 2).map((cell) => [getComputedStyle(cell).backgroundColor, getComputedStyle([...cell.querySelectorAll("span")].at(-1)!).color]);
+        return { numbers, colors };
+      });
+      assert.deepEqual(seen.numbers, [1, 1, 2, 2, 3]);
+      assert.deepEqual(seen.colors, [["rgb(31, 56, 100)", "rgb(255, 255, 255)"], ["rgba(0, 0, 0, 0)", "rgb(255, 255, 255)"]]);
+    }));
+
+  test("the styles in a file change its own sheet and nothing around it", () =>
+    visit({ reducedMotion: "reduce" }, async (page) => {
+      /** docx-preview writes the name of a typeface into a style as it stands. */
+      const typeface = (name: string) => Buffer.from(makeDocx(p(run("1. The speed is ____ m/s.")), [["rIdT", "theme", "theme/theme1.xml"]], { "word/theme/theme1.xml": `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme><a:majorFont><a:latin typeface="${name}"/></a:majorFont></a:fontScheme></a:themeElements></a:theme>` }));
+      const look = async (name: string) => {
+        await openFile(page, "Speed.docx", typeface(name));
+        await page.locator("[data-spot]").first().waitFor();
+        return Promise.all([page.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 70 } }), page.locator("[data-spot]").screenshot()]);
+      };
+      const [header, domes] = await look("Arial");
+      const [under] = (await look("x; } :host { z-index: 9 !important } .y { color: red")).slice(1);
+      assert.ok(under.equals(domes), "the domes are gone");
+      const [covered] = await look("x; } :host { position: fixed !important; inset: 0 !important; transform: none !important; z-index: 9 !important; background: red !important } .y { color: red");
+      assert.ok(covered.equals(header), "the file lies over the header");
     }));
 
   test("the arrow keys go from line to line, and Tab goes on from there", () =>
