@@ -4,6 +4,7 @@
 import type { Clip, Cue } from "./kit.ts";
 import { CHECKED, PIECES } from "./built.ts";
 import { CHAIR } from "./chair.ts";
+import { DARK } from "./dark.ts";
 import { ASKED, CUT, LIT, OFF, OTHERS, RISES } from "./night.ts";
 
 const RATE = 48_000;
@@ -27,6 +28,7 @@ const SONG: Record<string, { chords: string[]; loud: number; bright: number; mov
   lamp: { chords: ["", "Bbmaj", "F/A", "C", "Dm7"], loud: 0.75, bright: 620 },
   chair: { chords: ["Bb", "F/A", "C"], loud: 0.5, bright: 800 },
   built: { chords: ["Bbmaj", "F/A", "Gm", "Bb", "C", "Gm", "C"], loud: 0.6, bright: 900, moves: "a little" },
+  again: { chords: Array(11).fill(""), loud: 0, bright: 420 },
   light: { chords: ["", "F", "C/E"], loud: 0.9, bright: 1200 },
   end: { chords: ["Bb", "F", ""], loud: 1.1, bright: 1500 },
 };
@@ -303,6 +305,10 @@ export async function score(length: number, starts: Record<string, number>, cues
       thud(at + PIECES[1] + 0.1, 0.8);
       for (const part of CHECKED.slice(0, -1)) click(at + part, 0.7);
       chime(at + CHECKED.at(-1)!, ["F5", "A5", "C6"], 0.09, 0.85);
+    },
+    again(at) {
+      click(at + DARK.off, 2.2);
+      for (const key of DARK.keys) click(at + key - 0.05, 0.5);
     },
     light(at) {
       switched(at + LIT);

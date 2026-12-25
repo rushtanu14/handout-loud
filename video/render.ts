@@ -165,7 +165,7 @@ async function film({ name, length }: Plan) {
     await page.evaluate("follow()");
     if (looking) {
       // Skipping most pictures runs faster than real time, and reading a file needs real time.
-      if (["chair"].includes(name)) await new Promise((done) => setTimeout(done, 15));
+      if (["chair", "again"].includes(name)) await new Promise((done) => setTimeout(done, 15));
       if (Math.floor(t / every) !== Math.floor((n - 1) / FPS / every) || n === count - 1) stills.push({ t, picture: await shoot() });
       continue;
     }
