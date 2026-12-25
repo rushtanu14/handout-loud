@@ -167,6 +167,16 @@ export async function openFile(file: File, startOver = false) {
 /** Called once the worksheet is on the screen. Drawing a long one takes a moment too. */
 export const drawn = () => set({ reading: undefined });
 
+/** The sample would lose something when it starts over. */
+export const tried = (kept: Work[]) => kept.some(({ id, steps, drafts }) => id === SAMPLE && steps.length + drafts.size > 0);
+
+/** For a press that did not say "from the start": on the sheet itself, or before the page knew what is kept. */
+export async function trySample() {
+  set({ reading: "the sample", refused: undefined });
+  await look();
+  tried(desk.kept) ? goOn(SAMPLE) : await openSample();
+}
+
 export async function openSample() {
   const mine = ++newest;
   set({ reading: "the sample", refused: undefined });

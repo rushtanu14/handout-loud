@@ -7,7 +7,7 @@ import { strFromU8, unzipSync } from "fflate";
 import type { Frame, Page } from "playwright-core";
 import { readDocx } from "../core/read-docx.ts";
 import { image, makeDocx, p, run as words } from "../core/sample.ts";
-import { base, button, close, finish, hasFocus, left, openFile, openNext, openSample, PICTURE, passesAxe, sheet, skip, start, strip, tabTo, visit } from "./testing.ts";
+import { base, button, close, docx, finish, hasFocus, left, openFile, openNext, openSample, PICTURE, passesAxe, sheet, skip, start, strip, tabTo, visit } from "./testing.ts";
 
 const AREAS = sheet("Areas", ...[1, 2, 3].flatMap((n) => [`${n}. Find the area of square ${n}.`, "a) 12 cm", "b) 14 cm"]), "4. Open the valve.", PICTURE);
 const goOn = (page: Page) => button(page, "Back to the sheet").click();
@@ -216,6 +216,38 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await button(page, "Try the sample from the start").waitFor();
       await press();
       await left(page, 4).first().waitFor();
+    }));
+
+  test("a press while the script is still loading counts, and never loses what was fixed in the sample", () =>
+    visit({}, async (page) => {
+      let script = Promise.withResolvers<void>();
+      await page.route("**/assets/index-*.js", (route) => script.promise.then(() => route.continue()));
+      const begin = () => {
+        script = Promise.withResolvers();
+        return page.goto(base, { waitUntil: "commit" });
+      };
+      const trySample = async () => {
+        await begin();
+        await button(page, "Try the sample").click();
+        await page.getByText("Reading the sample").waitFor();
+        script.resolve();
+        await hasFocus(page.getByRole("heading", { name: "Sample worksheet.docx" }));
+      };
+      await trySample();
+      await button(page, "Do these 10").click();
+      await page.goBack();
+      await button(page, "Try the sample from the start").waitFor();
+      await trySample();
+      await left(page, 4).first().waitFor();
+
+      await begin();
+      const chooser = page.waitForEvent("filechooser");
+      await button(page, "Open your own Word file").click();
+      const dialog = await chooser;
+      script.resolve();
+      await page.locator("#sample").waitFor({ state: "detached" }); // the page is alive now, and the dialog is still open
+      await dialog.setFiles(docx("Rivers.docx", sheet("Name a river.")));
+      await hasFocus(page.getByRole("heading", { name: "Rivers.docx" }));
     }));
 
   for (const colorScheme of ["light", "dark"] as const) {

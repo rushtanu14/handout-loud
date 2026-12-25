@@ -1,8 +1,15 @@
 import { WarningIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { look, MOST, openFile, openSample, SAMPLE, useDesk } from "@/lib/desk";
+import { look, MOST, openFile, openSample, tried, useDesk } from "@/lib/desk";
 import { byKeyboard } from "@/lib/motion";
+
+/** Opens what was chosen in this field. */
+export function take(field: HTMLInputElement) {
+  const file = field.files?.[0];
+  field.value = ""; // so the same file can be chosen again after it is mended
+  if (file) void openFile(file);
+}
 
 /** Takes in a file that is chosen, or dropped anywhere on the page, so a near miss still counts. */
 export function useDrop() {
@@ -29,22 +36,10 @@ export function useDrop() {
   return {
     over,
     /** The sample would lose something when it starts over. */
-    tried: kept.some(({ id, steps, drafts }) => id === SAMPLE && steps.length + drafts.size),
+    tried: tried(kept),
     choose: () => input.current!.click(),
     /** Has to be somewhere on the page. */
-    picker: (
-      <input
-        ref={input}
-        type="file"
-        hidden
-        accept=".docx"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = ""; // so the same file can be chosen again after it is mended
-          if (file) void openFile(file);
-        }}
-      />
-    ),
+    picker: <input ref={input} type="file" hidden accept=".docx" onChange={(event) => take(event.target)} />,
   };
 }
 

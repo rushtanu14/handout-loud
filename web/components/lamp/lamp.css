@@ -103,8 +103,12 @@
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.lamp-line[data-busy] > :first-child {
+:is(.lamp-line[data-busy], .lamp:target .lamp-line) > :first-child {
   visibility: hidden; /* keeps its place, so nothing moves */
+}
+/* The sample was pressed, and the script is still loading. */
+.lamp:not(:target) .lamp-early {
+  display: none;
 }
 .lamp-line > [role="status"] {
   font-weight: 600;
@@ -115,15 +119,27 @@
   gap: 0.5rem;
   margin-top: 1rem;
 }
-.lamp-do > button {
+.lamp-do > * {
+  position: relative;
   max-width: 100%;
   white-space: normal;
   padding-inline: min(0.75rem, 2.5vw);
   font-size: clamp(0.9375rem, 4.2vw, 1rem); /* both fit beside each other from 360 pixels on */
   text-shadow: none;
 }
-.lamp-do > button + button {
+.lamp-do > * + * {
   background: var(--band);
+}
+/* The field lies over its label and shows nothing of its own but the ring when it has the focus. */
+.lamp-do input {
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  font-size: 0;
+  cursor: inherit;
+}
+.lamp-do input::file-selector-button {
+  display: none;
 }
 .lamp-quiet {
   margin-top: 0.75rem;
@@ -149,7 +165,8 @@
   overflow-wrap: anywhere; /* a file can have a very long name */
 }
 .lamp :focus-visible:active,
-.lamp :focus-visible:active > span {
+.lamp :focus-visible:active > span,
+.lamp label:has(:focus-visible):active {
   scale: none; /* a key press moves nothing */
 }
 
@@ -158,7 +175,6 @@
   position: relative;
   container-type: size;
   overflow: clip;
-  margin-top: -0.75rem;
   background: #1d1914;
 }
 .lamp-scene::after {
@@ -206,13 +222,11 @@
 }
 /* The fixed page comes in from the left, over the other two. So what lies under it changes unseen, and at once, when it leaves. */
 .lamp-fixed {
-  right: 0;
-  transform: translateX(calc(var(--fixed) * 140cqw));
+  transform: translateX(calc(var(--fixed) * 140cqw - 145cqw));
   mask-image: linear-gradient(-100deg, transparent 45%, #000 52%);
 }
 .lamp-fixed img {
-  left: auto;
-  transform: translateX(calc(var(--fixed) * -140cqw));
+  transform: translateX(calc(145cqw - var(--fixed) * 140cqw));
 }
 .lamp-fixed:not([data-there]) {
   --fixed: 0;
@@ -329,8 +343,15 @@
   white-space: normal; /* the name of the box makes it too long for a phone */
 }
 .lamp-says .answer {
-  -webkit-box-decoration-break: slice; /* one box that goes on in the next line, and not two */
-  box-decoration-break: slice;
+  display: inline-block; /* in one piece, also where the line breaks */
+}
+.lamp-says > :nth-child(3) > :last-child {
+  white-space: nowrap; /* and so is what follows it */
+}
+@container (max-width: 43rem) {
+  .lamp-says > :nth-child(3) {
+    font-size: max(1rem, 0.78em); /* so the box has room beside "Speed:" */
+  }
 }
 @container (max-width: 19rem) {
   .lamp-says > p {
@@ -379,7 +400,7 @@
   color: var(--ink);
 }
 @media (hover: hover) {
-  .lamp-do > button + button:hover,
+  .lamp-do > * + *:hover,
   .lamp-switch > [aria-pressed="false"]:hover {
     background: var(--muted);
   }
@@ -463,7 +484,7 @@
     gap: 0.75rem;
     margin-top: clamp(1.25rem, 3.6svh, 2rem);
   }
-  .lamp-do > button {
+  .lamp-do > * {
     min-height: clamp(2.75rem, 3.6vw, 3.25rem);
     padding-inline: clamp(0.875rem, 1.7vw, 1.5rem);
     font-size: clamp(1rem, 1.25vw, 1.125rem);
@@ -477,7 +498,6 @@
   }
   .lamp-scene {
     grid-area: 1 / 1;
-    margin: 0;
   }
   .lamp-scene::after {
     content: none;

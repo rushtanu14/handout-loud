@@ -3,7 +3,7 @@ import { PlayIcon, StopIcon } from "@phosphor-icons/react";
 import type { CSSProperties, MouseEvent, ReactNode, Ref } from "react";
 import { Heard } from "@/components/heard";
 import { PageLink, SiteHeader } from "@/components/site";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { endOf, SAYS } from "./line";
 import places from "./scene.json";
 
@@ -55,8 +55,9 @@ interface Props {
   /** Worksheets to go on with wait below the first view, where nobody would look for them. */
   kept?: boolean;
   scene?: Ref<HTMLDivElement>;
-  onOpen?: () => void;
-  onSample?: () => void;
+  /** Without this one the script is still loading. */
+  onSample?: (event: MouseEvent) => void;
+  onFile?: (field: HTMLInputElement) => void;
   /** A press on the sheet itself. The button for the sample does the same, so nobody has to find this one. */
   onSheet?: (event: MouseEvent) => void;
   onPlay?: () => void;
@@ -75,11 +76,11 @@ const shares = Object.fromEntries(
   ]),
 ) as CSSProperties;
 
-export function FirstView({ light = "first", from, still, third, at = -1, over, reading, tried, silent, kept, scene, onOpen, onSample, onSheet, onPlay, onLight, onThird, notes, children }: Props) {
+export function FirstView({ light = "first", from, still, third, at = -1, over, reading, tried, silent, kept, scene, onSample, onFile, onSheet, onPlay, onLight, onThird, notes, children }: Props) {
   const says = LIGHTS[light === "first" ? "loud" : light]; // whoever listens hears about the domes from the start, and not that the light changed by itself
   const fixed = light === "fixed";
   return (
-    <div className="lamp" data-light={light} data-from={from} data-still={still || undefined} data-over={over || undefined} style={shares}>
+    <div id={onSample ? undefined : "sample"} className="lamp" data-light={light} data-from={from} data-still={still || undefined} data-over={over || undefined} style={shares}>
       <SiteHeader>
         {kept && (
           <a href="#kept" className="inline-flex min-h-11 items-center underline underline-offset-4">
@@ -95,13 +96,15 @@ export function FirstView({ light = "first", from, still, third, at = -1, over, 
               <p>
                 Yellow domes, like those on a train platform, mark what a blind student would miss. <span>Fix them and hand out one page everyone can complete.</span>
               </p>
-              <p role="status">{reading ? `Reading ${reading}` : over && "Let go to open it"}</p>
+              <p role="status">{reading ? `Reading ${reading}` : over ? "Let go to open it" : !onSample && <span className="lamp-early">Reading the sample</span>}</p>
             </div>
             <div className="lamp-do">
-              <Button variant="primary" disabled={!!reading} focusableWhenDisabled onClick={onOpen}>
+              {/* A real field and a real link, so a press counts while the script is still loading. lamp.tsx goes on with it. */}
+              <label data-disabled={reading ? "" : undefined} className={buttonVariants({ variant: "primary" })}>
                 Open your own Word file
-              </Button>
-              <Button disabled={!!reading} focusableWhenDisabled onClick={onSample}>
+                <input type="file" accept=".docx" aria-disabled={!!reading} onClick={(event) => reading && event.preventDefault()} onChange={(event) => onFile?.(event.target)} />
+              </label>
+              <Button nativeButton={false} render={<a href="#sample" />} disabled={!!reading} focusableWhenDisabled onClick={onSample}>
                 Try the sample{tried && " from the start"}
               </Button>
             </div>

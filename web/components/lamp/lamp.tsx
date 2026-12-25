@@ -1,6 +1,6 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { DropNotes, useDrop } from "@/components/drop";
-import { goOn, openSample, SAMPLE, useDesk } from "@/lib/desk";
+import { DropNotes, take, useDrop } from "@/components/drop";
+import { openSample, trySample, useDesk } from "@/lib/desk";
 import { spoken } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
 import { play, stop, useReadingAt, useVoiceState } from "@/lib/voice";
@@ -9,6 +9,14 @@ import { reach, SAYS } from "./line";
 import "./lamp.css";
 import places from "./scene.json";
 
+// What was pressed while this script was still loading: a file, whose dialog may still be open, or the sample.
+const early = document.querySelector<HTMLInputElement>(".lamp input");
+const sample = location.hash === "#sample";
+if (sample) history.replaceState(null, "", "/");
+if (early?.files!.length) take(early);
+else if (sample) void trySample();
+early?.addEventListener("change", () => take(early));
+
 /** How long the plain sheet lies there before the lamp comes, so it is seen what the domes cover. */
 const PLAIN_MS = 1000;
 let crossed = false; // the lamp comes by itself once, not again when the teacher comes back to this page
@@ -16,7 +24,7 @@ let crossed = false; // the lamp comes by itself once, not again when the teache
 /** The first view of the start page. `children` come below it. */
 export function Lamp({ children }: { children?: ReactNode }) {
   const { reading, kept, unkept } = useDesk();
-  const { over, tried, choose, picker } = useDrop();
+  const { over, tried } = useDrop();
   const at = useReadingAt("lamp");
   const voice = useVoiceState();
   const scene = useRef<HTMLDivElement>(null);
@@ -58,13 +66,16 @@ export function Lamp({ children }: { children?: ReactNode }) {
       silent={voice === "none" && played}
       kept={kept.length > 0}
       scene={scene}
-      onOpen={choose}
-      onSample={openSample}
+      onFile={take}
+      onSample={(event) => {
+        event.preventDefault();
+        void openSample();
+      }}
       onSheet={({ clientX, clientY }) => {
         if (reading || unkept) return; // a press beside a button must not cost the worksheet that this browser does not keep
         const far = Math.hypot(Math.max(clientX, innerWidth - clientX), Math.max(clientY, innerHeight - clientY));
         document.documentElement.style.setProperty("--pressed", `${far}px at ${clientX}px ${clientY}px`);
-        tried ? goOn(SAMPLE) : void openSample();
+        void trySample();
       }}
       onPlay={() => {
         if (at >= 0) return stop();
@@ -79,12 +90,7 @@ export function Lamp({ children }: { children?: ReactNode }) {
         turn(next);
       }}
       onThird={() => setThird("there")}
-      notes={
-        <>
-          {picker}
-          <DropNotes />
-        </>
-      }
+      notes={<DropNotes />}
     >
       {children}
     </FirstView>
