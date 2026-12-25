@@ -183,7 +183,7 @@ at the end.
 | `web` | The page. |
 | `server` | A small server for the built page. |
 | `video` | The demo film. |
-| `scripts` | `node scripts/lamp.ts` takes the pictures of the start page: the app draws its own sample, and that page is laid on a table. Run it again when the drawn page changes. It needs Chrome and a Mac. |
+| `scripts` | `node scripts/lamp.ts` takes the pictures of the start page: the app draws its own sample, before and after every fix, and those pages are laid on a table. Run it again when the drawn page changes. It needs Chrome and a Mac. |
 | `proof` | Two pages for the real NVDA to read, and the count of the lines that are the same. It has not run yet. |
 | `public/sample.docx` | The sample worksheet, made by `node core/sample.ts`. |
 
