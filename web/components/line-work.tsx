@@ -26,7 +26,7 @@ export function LineWork({ bench, line, onFinish }: Props) {
   const last = now[0] ?? open.steps.findLast(({ path, problem }) => path[0] === line && problem);
   const same = last && now.length < 2 ? bench.alike(last) : [];
   const block = sheet.blocks[line];
-  const askable = (given || noSpace.includes(line)) && mayAsk(block);
+  const askable = noSpace.includes(line) ? block.kind !== "table" : given && mayAsk(block);
   if (!last && !askable) return null;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-lg">
@@ -45,7 +45,7 @@ export function LineWork({ bench, line, onFinish }: Props) {
           </Button>
         </>
       )}
-      {askable && <AnswerBox bench={bench} line={line} block={block} />}
+      {askable && <AnswerBox bench={bench} line={line} block={block as TextBlock} />}
     </div>
   );
 }

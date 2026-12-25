@@ -1328,3 +1328,40 @@ test('directions with a letter or a Roman numeral over their own numbered list a
   // The order of one part does not go on in the next.
   assert.deepEqual(outcome('A. Translate the sentences.', '1. I am here.', 'B. The sun is a star.'), [['Answer to 1. I am here.'], [2]]);
 });
+
+test('true or false without a number gets one box a line in every way teachers write it, and other words to choose from are listed', () => {
+  for (const pair of ['T   F', 'T / F', '(T/F)', '(T or F)', 'T, F', '(T) (F)', 'TRUE   FALSE', '○ True ○ False', '☐ True ☐ False', 'True   False   Not Given', 'Yes / No', 'Agree   Disagree', 'Fact or Opinion', 'Right   Wrong'])
+    assert.deepEqual(outcome(`The sun is a star.   ${pair}`, `Iron floats.   ${pair}`), [['Answer to The sun is a star.', 'Answer to Iron floats.'], []], pair);
+  assert.deepEqual(outcome('T   F   The sun is a star.', 'True / False / Not sure   Iron floats.')[0], ['Answer to The sun is a star.', 'Answer to Iron floats.']);
+  assert.deepEqual(outcome('The sun is a star.', 'True / False', 'Iron floats.', 'True / False'), [['Answer to The sun is a star.', 'Answer to Iron floats.'], []]);
+  assert.deepEqual(outcome(words([['The sun is a star.', 'True', 'False'], ['Iron floats.', 'True', 'False']])), [['Answer to The sun is a star.', 'Answer to Iron floats.'], []]);
+  for (const choice of ['F   O', 'Real   Make-believe', 'Living / Nonliving', 'Always   Sometimes   Never']) assert.deepEqual(outcome(`Dogs can fly.   ${choice}`, 'Dogs bark.'), [[], [0]], choice);
+  // Nothing next to the facts says that they are questions, so the line that does is listed once.
+  for (const order of ['Circle T or F.', 'Write T for true or F for false.']) assert.deepEqual(outcome(order, 'The sun is a star.', 'Iron floats.', 'Read page 5.'), [[], [0]], order);
+  assert.deepEqual(outcome('There is no right or wrong.', 'Mr. Smith   Room 12', 'Yes, no one was there.', 'It is a matter of fact and opinion.'), [[], []]);
+});
+
+test('a place next to a picture goes by that picture, on whichever side it stands, and the last picture gets no box more', () => {
+  const [cat, dog] = ['A cat', 'A dog'].map((alt, i) => image(i + 1, `Picture ${i + 1}`, 4, 3, alt));
+  const [line, gap] = [run('________'), run('      ')];
+  assert.deepEqual(outcome('Name each animal.', p(cat + line), p(dog + line)), [['A cat', 'A dog'], []]);
+  assert.deepEqual(outcome('Name each animal.', p(line + cat), p(line + dog)), [['Blank 1 of 2, before A cat', 'Blank 2 of 2, before A dog'], []]);
+  assert.deepEqual(outcome('Name each animal.', p(cat), p(line), p(dog), p(line)), [['Answer to A cat', 'Answer to A dog'], []]);
+  assert.deepEqual(outcome('Name each animal.', p(run('1. ') + line), p(cat), p(run('2. ') + line), p(dog)), [['Answer 1 to A cat', 'Answer 2 to A dog'], []]);
+  assert.deepEqual(outcome('Name each animal.', p(run('1. ') + cat + line + gap + run('2. ') + dog + line)), [['Question 1, after A cat', 'Question 2, after A dog'], []]);
+  assert.deepEqual(outcome('Name each animal.', table([[cell(p(cat)), cell(p(line))], [cell(p(dog)), cell(p(line))]])), [['A cat, table 1, row 1', 'A dog, table 1, row 2'], []]);
+  assert.deepEqual(outcome('Name each animal.', table([[cell(p(cat)), cell(p(dog))], [cell(p(line)), cell(p(line))]])), [['A cat, table 1, row 2', 'A dog, table 1, row 2'], []]);
+});
+
+test('a question that looks like a heading is listed, unless its place or its text stands under it', () => {
+  const heading = (text: string, level = 2) => p(run(text), style(`Heading${level}`));
+  const [iron, water] = ['What is iron?', 'Explain the water cycle.'];
+  assert.deepEqual(outcome(heading(iron), heading(water), heading('Name a gas.')), [[], [0, 1, 2]]);
+  assert.deepEqual(outcome(heading(`1. ${iron}`), heading(`2. ${water}`), 'It never ends.', heading('3. Solve for x.'), '2x = 4'), [[], [0, 1, 3]]);
+  assert.deepEqual(outcome(heading(`1. ${iron}`), '__________', heading(`2. ${water}`), '__________')[1], []);
+  assert.deepEqual(outcome(heading(iron), 'Iron is a metal.', heading('Compare and contrast'), heading(water), '1. Where does rain come from?')[1], []);
+  assert.deepEqual(outcome(heading('What is matter?', 1), heading('Solids'), 'A solid keeps its shape.')[1], []);
+  // The teacher gives it a box, and the page has it under the heading.
+  const worksheet = applyFix(typedLines(heading(iron), heading(water)), [1], { kind: 'answer-space', lines: 3 });
+  assert.deepEqual([labels(worksheet), withoutSpace(worksheet.blocks)], [['Answer to Explain the water cycle.'], [0]]);
+});

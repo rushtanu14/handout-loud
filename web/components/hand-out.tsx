@@ -7,9 +7,10 @@ import { withoutSpace } from "../../core/questions.ts";
 import { clip } from "../../core/text.ts";
 import type { Problem, Worksheet } from "../../core/types.ts";
 import { Forget } from "@/components/kept";
+import { NoBox } from "@/components/no-box";
 import { PageLink } from "@/components/site";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { type Open, setSteps, type Step, useDesk } from "@/lib/desk";
+import { type Open, useDesk } from "@/lib/desk";
 import { keyOf } from "@/lib/heard";
 import { go } from "@/lib/route";
 
@@ -30,7 +31,8 @@ interface Props {
   onSpot: (block: number) => void;
 }
 
-export function HandOut({ open: { id, name, bytes, steps, drafts }, sheet, left, onBack, onSpot }: Props) {
+export function HandOut({ open, sheet, left, onBack, onSpot }: Props) {
+  const { id, name, bytes, steps, drafts } = open;
   const { unkept } = useDesk();
   const [noSpace, boxes] = useMemo(() => [withoutSpace(sheet.blocks), [...boxesOf(sheet.blocks).values()].flat().length], [sheet]);
   /** What became of the last file, and the lines with a fix that could not be put into it. */
@@ -103,19 +105,7 @@ export function HandOut({ open: { id, name, bytes, steps, drafts }, sheet, left,
           ))}
         </ul>
       )}
-      {noSpace.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3">
-          {noSpace.some((i) => sheet.blocks[i].kind !== "table") && <p>If the student should answer on a line without a box, go to that line and give it one.</p>}
-          <Button
-            onClick={() => {
-              setSteps([...steps, ...noSpace.map((i): Step => ({ path: [i], fix: { kind: "answer-space", lines: 0 } }))]);
-              title.current!.focus();
-            }}
-          >
-            {noSpace.length === 1 ? "This line needs" : `These ${noSpace.length} lines need`} no box
-          </Button>
-        </div>
-      )}
+      <NoBox open={open} sheet={sheet} noSpace={noSpace} onChange={() => title.current!.focus()} />
       <p>Handout Loud flags many directions that need sight or a pen, not all of them. Listen to the page once yourself before you hand it out.</p>
       <p>The student page is one web page in one file, with {boxes === 1 ? "1 box" : `${boxes || "no"} boxes`} to answer in. The student opens it in a browser, types the answers, and pastes them into Classroom or an email. Saving the page as a file or printing it works too.</p>
       <p>

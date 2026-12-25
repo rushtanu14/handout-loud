@@ -39,7 +39,7 @@ function asked(text: string): string {
 }
 const short = (text: string) => clip(text, 6).replace(/(?<![.:,;])[.:,;]$/, '');
 /** The last words before a blank, from the sentence it stands in. */
-const ending = (text: string) => text.replace(POINTS, '').trim().replace(/^.*[.?!]["”’)\]]*\s+(?=\S)/, '').split(/\s+/).slice(-6).join(' ').replace(/^[,.;:)]+ |[:,.]$/g, '');
+const ending = (text: string) => withoutPair(text.slice(-300).replace(POINTS, '').trim().replace(/^.*[.?!]["”’)\]]*\s+(?=\S)/, '')).split(/\s+/).slice(-6).join(' ').replace(/^[,.;:)]+ |[:,.]$/g, '');
 /** "Speed", but not "The speed is" or "Explain why". */
 const isLabel = (text: string) => /^\p{Lu}$/u.test(text) || (/\p{L}{2}/u.test(text) && text.split(/\s+/).length < 5 && !WHOLE.test(text) && !OPEN.test(text));
 

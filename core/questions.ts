@@ -27,15 +27,15 @@ const NEW = /^(?:directions?|instructions?|complete|fill|match|(?:use|read|look 
 const TRUE_FALSE = /\btrue\b\W+(?:or\W+)?false\b|\bT\s*(?:\/|or)\s*F\b|\bT\b[^.?!]{1,30}\btrue\b[^.?!]{1,20}\bF\b|\byes\s*(?:\/|or)\s*no\b/i;
 
 // "T   F", "Yes / No" or "○ True ○ False" to circle, before or after the words it is about. A letter on its own only counts as a capital.
-const pair = (between: string) => `(?:${['T|[Tt]rue|TRUE_F|[Ff]alse|FALSE', 'Y|[Yy]es|YES_N|[Nn]o|NO', '[Aa]gree_[Dd]isagree', '[Ff]act_[Oo]pinion', '[Cc]orrect_[Ii]ncorrect'].map((two) => `(?:${two.replace('_', `)${between}(?:`)})`).join('|')})(?![\\p{L}\\d])`;
+const pair = (between: string) => `(?:${['T|[Tt]rue|TRUE_F|[Ff]alse|FALSE', 'Y|[Yy]es|YES_N|[Nn]o|NO', '[Aa]gree_[Dd]isagree', '[Ff]act_[Oo]pinion', '[Cc]orrect_[Ii]ncorrect', '[Rr]ight_[Ww]rong'].map((two) => `(?:${two.replace('_', `)${between}(?:`)})`).join('|')})(?![\\p{L}\\d])`;
 const GAP = '[\\s/|()[\\]○◯–-]';
-const [EITHER, OR] = [pair(`${GAP}+`), pair('\\s+or\\s+')];
-const MAYBE = `(?:${GAP}+(?:[Nn]ot (?:sure|given)|[Mm]aybe|[Ss]ometimes))?`;
-const PAIR = `[\\s()[\\]○◯]*(?:${EITHER}[\\s)\\].:?-]*|${OR}(?:\\s*[)\\].:?]+\\s*|\\s{2,}|\\t|\\s*(?=\\(?\\d)))`; // "True or false questions" goes on
+const [EITHER, OR, COMMA] = [pair(`${GAP}+`), pair('\\s+or\\s+'), pair(', ?')]; // at the start, "Yes, no one was there." goes on
+const MAYBE = `(?:(?:${GAP}+|, ?)(?:[Nn]ot (?:[Ss]ure|[Gg]iven)|NOT GIVEN|NG|[Mm]aybe|[Ss]ometimes))?`;
+const PAIR = `[\\s()[\\]○◯]*(?:${EITHER}${MAYBE}[\\s)\\].:?-]*|${OR}(?:\\s*[)\\].:?]+\\s*|\\s{2,}|\\t|\\s*(?=\\(?\\d)))`; // "True or false questions" goes on
 const PAIR_FIRST = new RegExp(`^${PAIR}`, 'u');
 // After the end of a sentence, or after a gap that is more than one space. It starts where the gap starts, so a long gap stays quick.
-const PAIR_LAST = new RegExp(`(?<!${GAP})(?:(?<=[.?!:;,”"’\\uFFFC])${GAP}*|(?=${GAP}*(?:[\\t()[\\]○◯]| [–-] ))${GAP}+)(?:${EITHER}|${OR})${MAYBE}[\\s)\\].?]*(?:\\(\\d+ ?(?:marks?|points?|pts?\\.?)\\) ?)?$`, 'u');
-const ONLY_PAIR = new RegExp(`^${GAP}*(?:${EITHER}|${OR})${MAYBE}[\\s)\\].:?]*$`, 'u');
+const PAIR_LAST = new RegExp(`(?<!${GAP})(?:(?<=[.?!:;,”"’\\uFFFC])${GAP}*|(?=${GAP}*(?:[\\t()[\\]○◯]| [–-] ))${GAP}+)(?:${EITHER}|${OR}|${COMMA})${MAYBE}[\\s)\\].?]*(?:\\(\\d+ ?(?:marks?|points?|pts?\\.?)\\) ?)?$`, 'u');
+const ONLY_PAIR = new RegExp(`^${GAP}*(?:${EITHER}|${OR}|${COMMA})${MAYBE}[\\s)\\].:?]*$`, 'u');
 /** One tab for every wide gap. */
 export const even = (text: string) => text.replace(/\s+/g, (gap) => (gap === ' ' ? gap : '\t'));
 /** A line without the "T   F" or "Yes / No" at its start or end. */
@@ -66,7 +66,11 @@ const numbered = (b: Block | undefined) => !!b && b.kind !== 'table' && b.kind !
 export const isSum = (b: Block | undefined) => !!b && b.kind !== 'table' && b.kind !== 'heading' && /=\s*$/.test(words(b));
 /** What may stand after a question: "(2 pts)", "[3]", "/4", "*" or "(Hint: look at the graph)". */
 const ASIDE = /(?<!\s)\s*(?:[([][^()[\]]*[)\]]|\/\s?\d+|\*+)\s*$/;
-const endsAsking = (text: string): boolean => /\?["”’)\]]*$/.test(text) || (ASIDE.test(text) && endsAsking(text.replace(ASIDE, '')));
+/** Three of them at most, and only the end of a long line is read. */
+function endsAsking(text: string, asides = 3): boolean {
+  const end = text.slice(-200);
+  return /\?["”’)\]]*$/.test(end) || (asides > 0 && ASIDE.test(end) && endsAsking(end.replace(ASIDE, ''), asides - 1));
+}
 /** It asks for an answer, or has a place for one. */
 export const asksFor = (b: Block) => hasBlank(b) || (b.kind !== 'table' && (QUESTION_MARK.test(words(b)) || ORDER.test(words(b)) || isSum(b) || isStated(b) || isPair(b)));
 /** "1." in a cell of its own only numbers what stands next to it. */
@@ -263,7 +267,8 @@ export const OPEN = /(?:\b(?:is|are|was|were|be|has|have|had|can|could|will|woul
 const NO_OBJECT = new RegExp(`^(?:please\\s+)?(?:${ORDERS}|add|subtract|multiply|divide|complete|finish)(?:\\s+(?:and|or|then)\\s+(?:${ORDERS}|check))?(?:\\s+(?:completely|fully|mentally))?(?:\\s+(?:to|into|for|in|as|by|from|using|with|without|if|whether)\\b[^:=\\uFFFC]*)?\\s*[.:]?$`, 'i');
 const TO_FIND = new RegExp(`(?:,\\s+|\\b(?:and|to|then)\\s+)(?:${ORDERS})\\s*:?$`, 'i'); // "Use the graph to find:"
 const HOW = /^(?:(?:write|give|round|express|leave|check) (?:your|the|all) (?:final )?answers?|answer (?:in|to|as))\b/i; // "Answer in cm."
-export const POINTS = /(?<!\s)\s*[([]\s*\d+(?:\.\d+)?\s*(?:marks?|points?|pts?)\b[^()[\]]*[)\]]\s*$/i;
+/** "(2 points)" or "[2]" at the end, and "(3)" after a sentence. */
+export const POINTS = /(?<!\s)\s*(?:[([]\s*\d+(?:\.\d+)?\s*(?:marks?|points?|pts?)\b[^()[\]]*[)\]]|\[\s*\d{1,2}\s*\]|(?<=[.?!:]\s*)\(\s*\d{1,2}\s*\))\s*$/i;
 const GIVEN = /[\d=\uFFFC]|:\s*\S/;
 const VALUE = /^(?!\p{L}\()(?:\p{L}\s*=\s*)?[^=+×*÷]*[\d\uFFFC][^=+×*÷]*$/u; // "x = 5" or "12 cm", but not "f(2)"
 const EQUATION = /^(?!\p{L}\s*=)[^=]*[^\s=]\s*=\s*[^\s=]/u; // "2x = 10" is a task, "x = 5" an answer
@@ -533,6 +538,8 @@ const THEN_ASKS = new RegExp(`^(?:use|read|look|study|listen|watch|refer|work|cu
 const EXTRA = /^(?:bonus|extra credit|challenge|exit (?:ticket|slip))\b.{0,20}?[:–—-]\s*\S/i;
 /** "How many are left", "Is 17 prime or composite" */
 const NO_MARK = /(?:^|[.?!:]\s+)(?:(?:what|why|how|which|who|whose|when|where)\s+(?:[\w-]+\s+){0,2}?(?:is|are|was|were|do|does|did|can|could|will|would|should|has|have|had)\s|(?:is|are|was|were|do|does|did|can|could|would|should|has|have)\s+(?:[\w-]+\s+)+[\w-]+)[^.?!:]*$/i;
+/** "Dogs can fly.   Real   Make-believe" or "A   S   N   A square is a rectangle.", with one tab for every wide gap. */
+const OFFERS = /[.?!]["”’)]*\s+[^\s/]{1,15}(?:\s*[\t/]\s*[^\s/]{1,15}){1,3}$|^(?:[^\s/]{1,15}\t){2,4}(?:[^\s/]+ ){2,}\S*[.?!]$/;
 /** "Hypothesis:" */
 const isBareLabel = (b: Block | undefined) => b?.kind === 'paragraph' && !numbered(b) && /^[^.?!:]{2,40}:$/.test(words(b)) && !FORM_LINE.test(words(b)) && !/^(?:procedure|steps?|methods?|directions?|instructions?|note)\b/i.test(words(b));
 /** "Hypothesis:" or "My favorite color is" with nothing after it, not even on the next line. */
@@ -551,7 +558,19 @@ function mayAsk(blocks: Block[], i: number, b: TextBlock, inTable: boolean): boo
   if (speaksOfList(text) && !QUESTION_MARK.test(text) && isBank(blocks[i + 1]) && blocks[i + 2] && (isQuestionItem(blocks, i + 2) || hasBlank(blocks[i + 2]))) return false;
   if (lineAsks(blocks, i, b, text) || isUnfinished(blocks, i) || EXTRA.test(text)) return true;
   if (sectionTitle(b) && (!/[.:]\W*$/.test(text) || speaksOfList(text))) return false; // "Solve equations", or "Circle the correct answer." over the questions
-  return (ORDER.test(text) && !DO.test(text)) || (!inTable && ![CHOOSES, TRUE_FALSE, GENERAL].some((points) => points.test(text)) && [TASK, THEN_ASKS, NO_MARK].some((order) => order.test(text)));
+  return (ORDER.test(text) && !DO.test(text)) || (!inTable && OFFERS.test(even(text))) || (!inTable && ![CHOOSES, TRUE_FALSE, GENERAL].some((points) => points.test(text)) && [TASK, THEN_ASKS, NO_MARK].some((order) => order.test(text)));
+}
+/** A question that looks like a heading: "1. What is iron?", or "Explain the water cycle." with no place and no other question under it. Over a text, "What is iron?" is its title. */
+function asksAsHeading(blocks: Block[], i: number): boolean {
+  const b = blocks[i];
+  if (b.kind !== 'heading') return false;
+  const asking = endsAsking(words(b));
+  if (asking && (b.list || TYPED_LABEL.test(words(b)))) return true;
+  if (!asking && !(/\.\W*$/.test(words(b)) && ORDER.test(bare(b)))) return false;
+  let k = i + 1;
+  while (k < blocks.length && k - i < FAR && !(blocks[k].kind === 'heading' || asksFor(blocks[k]) || numbered(blocks[k]) || (!asking && (blocks[k] as TextBlock).answer))) k++;
+  const next = blocks[k];
+  return asking ? k === i + 1 && (!next || (next.kind === 'heading' && next.level <= b.level)) : !next || next.kind === 'heading';
 }
 /** Statements with "T   F" stand below. In a table only for a line that speaks of them. */
 function pairBelow(blocks: Block[], i: number): boolean {
@@ -692,13 +711,13 @@ function spaceBelow(blocks: Block[], i: number): 'sure' | 'maybe' | undefined {
   const text = bare(b);
   const [long, step] = [LONG.test(text), DO.test(text)];
   let apart = false; // "Iron is a metal." stands between them
-  for (let k = i + 1; k < blocks.length; k++) {
+  for (let k = i + 1; k < blocks.length && (numbered(b) || k - i < FAR); k++) { // the next number ends the search for a numbered one
     const later = blocks[k];
     if (isLine(later)) return 'sure';
     if (lettersAt(blocks, k)?.are === 'choices') continue; // "d) other: ____" has no room for the other choices
     if ((startsNew(later) && !(k === i + 1 && /^word (?:bank|box)\b/i.test(words(later as TextBlock)))) || isQuestionItem(blocks, k)) return;
     if (later.kind === 'table' ? !hasBlank(later) : isOption(blocks, k)) continue;
-    const said = later.kind === 'table' ? '' : words(later);
+    const said = later.kind === 'table' ? '' : even(words(later));
     if (FORM_LINE.test(said) || (!step && /\?\s*\uFFFC/.test(said))) return; // "Who did it? ____" is the space of "Read the text.", not of "What happened?"
     if (hasBlank(later) && !(long && later.kind !== 'table')) {
       if (later.kind !== 'paragraph' && isOption(blocks, i + 1)) return; // something new after the choices
@@ -852,6 +871,8 @@ function lastOf(blocks: Block[], i: number): number {
   return end;
 }
 
+/** "Which is right? Explain your answer." has more to write than the letter of a choice, "Why did he leave?" over a), b) and c) has not. */
+const ALSO_EXPLAINS = /(?:^|[.?!]\s+|\band\s+)(?:explain|justify|defend|describe|show)\b|(?:[.?!]\s+|\band\s+)why\b/i;
 /** The lines that get a box after them, with the lines of space in it. */
 function spaces(blocks: Block[], from = 0, to = blocks.length - 1): Map<number, 1 | 3> {
   const found = new Map<number, 1 | 3>();
@@ -861,7 +882,11 @@ function spaces(blocks: Block[], from = 0, to = blocks.length - 1): Map<number, 
     const b = blocks[i];
     if (b.kind === 'table' || isOption(blocks, i)) continue;
     if (part && PART_MARK.test(label(b)) && isRoman(label(b)) === isRoman(part) && !lettersAt(blocks, i)) lead = ''; // "C. …" is not under "B. Underline the verb."
-    if (wantsAnswer(blocks, i, lead)) found.set(lastOf(blocks, i), LONG.test(b.kind === 'picture' ? lead : bare(b)) ? 3 : 1);
+    if (wantsAnswer(blocks, i, lead)) {
+      const last = lastOf(blocks, i);
+      const long = last > i && isOption(blocks, last) ? ALSO_EXPLAINS : LONG;
+      found.set(last, long.test(b.kind === 'picture' ? lead : bare(b)) ? 3 : 1);
+    }
     if ((!numbered(b) || b.part) && b.kind !== 'equation' && b.kind !== 'picture') [lead, part] = [words(b), b.part ? label(b) : ''];
   }
   return found;
@@ -923,7 +948,7 @@ export function withoutSpace(blocks: Block[], inTable = false): number[] {
     if (answered.has(b) || isOption(blocks, i) || (isNote(b) && answered.has(blocks[i - 1] as TextBlock))) return [];
     if (b.kind === 'picture') return !lettersAt(blocks, i) && !isNumberOnly(blocks, i - 1) && maybeAsks(blocks, i) ? [i] : [];
     if (isQuestionItem(blocks, i) && isAlone(b) && blocks.slice(i + 1, nextItem(blocks, i)).some((line) => asksFor(line) || (line as TextBlock).answer)) return []; // its words are on the next lines
-    const asked = isQuestionItem(blocks, i) || mayAsk(blocks, i, b, inTable) || isOverFact(blocks, i) || (b.kind === 'heading' && (!!b.list || TYPED_LABEL.test(words(b))) && endsAsking(words(b)));
+    const asked = isQuestionItem(blocks, i) || mayAsk(blocks, i, b, inTable) || isOverFact(blocks, i) || asksAsHeading(blocks, i);
     return !asked || hasBlank(b) || hasParts(blocks, i, b) || spaceBelow(blocks, i) === 'sure' ? [] : [i];
   });
 }
