@@ -66,12 +66,12 @@ The student hands the answers in as text to paste into Classroom or an email. Th
 
 ### The answer boxes
 
-The student page gets a box for each blank, each empty table cell and each open question that is found, also for lines such as "T   F   4. The war began in 1861." Titles and directions such as "II. True or false? Circle T or F." get none.
+The student page gets a box for each blank, each empty table cell and each open question that is found, also for lines such as "T   F   4. The war began in 1861." Titles and directions over a list of questions, such as "II. True or false? Circle T or F.", get none.
 
 - **Names.** No two boxes have the same name, and the preview says the same ones as the page. A name starts with what a teacher would say out loud: "Question 1, blank 1 of 2, after x equals", "Answer to 4. Why did the war begin?" or "Distance (m) where Time (s) is 1, table 1, row 3".
-- **Choices or parts.** Lines a), b) and c) or (1), (2) and (3) under a question, or in the cells next to it and under it, share one box if they are choices, and get a box each if they are parts. Where the words do not show which, the teacher is asked. One answer can go for all the questions like it.
+- **Choices or parts.** Lines a), b) and c) or (1), (2) and (3) under a question, or in the cells next to it and under it, share one box if they are choices, and get a box each if they are parts. Where the words do not show which, as in "What is the verb?" over three lines, the teacher is asked. One answer can go for all the questions like it, and a box that was set by hand stays. Letters that stand in one line share one box.
 - **Tables.** Word names the columns of a table by its first row. The student page says the same names where that row must hold them, and leaves a word bank or two columns to match alone.
-- **Ready.** "The student page is ready" only appears when nothing is left. Until then the end of the page lists what the student would miss: spots that are not fixed, parts of the file that are not on the page, and questions and pictures without a box.
+- **Ready.** "The student page is ready" only appears when nothing is left. Until then the end of the page lists what the student would miss: spots that are not fixed, parts of the file that are not on the page, and questions and pictures without a box. A task that the rules cannot place, such as "Bonus: Use two words in one sentence.", is listed too, and now and then a line that is only a step to follow. One press says that these lines need no box, and "Undo" takes that back.
 
 ### What one press can fix
 
