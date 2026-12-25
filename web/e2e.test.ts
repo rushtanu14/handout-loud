@@ -447,7 +447,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
       await goBack(page, "Rivers.docx").click();
       await left(page, 3).waitFor(); // the color, the picture, and no place to answer
 
-      const lines = readDocx(file, DOMParser).blocks.map((block) => JSON.stringify(block, (key, value) => (key === "src" ? undefined : value)).length);
+      const lines = readDocx(file, DOMParser).blocks.map((block) => JSON.stringify(block, (key, value) => (["src", "asks"].includes(key) ? undefined : value)).length); // that version did not know "asks"
       await first({ id: `${Date.UTC(2026, 11, 1, 12)} 0.5`, lines: lines.join(" "), steps });
       await page.getByText("Last open Dec 1, 2026").waitFor(); // it did not count what is left
       await goBack(page, "Rivers.docx").click();
