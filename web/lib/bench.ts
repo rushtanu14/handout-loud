@@ -152,7 +152,7 @@ export function useBench(open: Open) {
     const [spotKey, id] = ["spot", "stop"].map((what) => (target as Element).closest<HTMLElement>(`[data-${what}]`)?.dataset[what]);
     const spot = spots.find(({ key }) => key === spotKey);
     if (spot) return spot === opened ? close() : openSpot(spot);
-    if (id) moveTo(stops.findIndex((stop) => stop.id === id));
+    if (id) inPlace(id, () => moveTo(stops.findIndex((stop) => stop.id === id)));
   }
 
   /** What to say once the words have changed. */

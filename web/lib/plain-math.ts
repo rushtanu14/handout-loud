@@ -46,6 +46,7 @@ export function toMathml(latex: string): string {
       .replace(/′′<\/mi><mo>&#8290;<\/mo><mi>′/g, "‴")
       .replaceAll("′′", "″")
       .replace(/<mo>([a-z]{2,})<\/mo>/g, "<mi>$1</mi>") // sin, log and lim are names, not signs
+      .replace(/(?:<mo>&#(?:8290|x2061);<\/mo>)?<mi>\/<\/mi>(?:<mo>&#8290;<\/mo>)?/g, "<mo>/</mo>") // but / is one, and "g/cm" is no function of cm
       .replace(/(<m(?:sup|sub|subsup)><mi>[fg]<\/mi>)<mo>&#x2061;<\/mo>/g, "$1") // "function of" is glued to every f and g, also in front of their powers
       .replace(/&#x2064;(?=<\/mo><mfrac>(?!<mn>\d+<\/mn><mn>\d+<\/mn><\/mfrac>))/g, "&#8290;"), // 2 1/3 is two and a third, but 2 x/3 is two times
   );
@@ -55,6 +56,8 @@ export function toMathml(latex: string): string {
 const INSIDE = String.raw`\s*\(((?:[^()]|\([^()]*\))*)\)`;
 const ROOT = new RegExp(`(?<![a-z])root${INSIDE}${INSIDE}`, "gi");
 const FRACTION = /(?<![\w^_.)\]])([a-z]|\d+(?:\.\d+)?)\s*\/\s*([a-z]|\d+(?:\.\d+)?)(?![\w^([])/gi;
+/** "12 in^2" is no "12 is a member of", and the cm of "g/cm^3" no function. */
+const UNIT = /(?<=^|[\d/·*]\s*)(?:in(?=\^)|(?:[cdkmn]m|ft|yd|mi|mol|[km]g|lb|m[LJs]|k[NJW]|k?Pa)(?![a-z(]))/gi;
 const INTERVAL = /\[([^()[\]]*,[^()[\]]*)\)|\(([^()[\]]*,[^()[\]]*)\]/g; // MathLive loses a bracket of [2, 5)
 
 /** Plain text to LaTeX, with what MathLive does not read by itself: d/t as a fraction, root(3)(8) as a cube root, and intervals. LaTeX, such as x^{2}, stays as it is. */
@@ -72,7 +75,7 @@ function readPlain(text: string): string {
   const rest = text
     .replace(ROOT, (_, power, inside) => keep(`\\sqrt[${fromPlain(power)}]{${fromPlain(inside)}}`))
     .replace(INTERVAL, (_, closed, open) => keep(closed === undefined ? `(${fromPlain(open)}\\rbrack ` : `\\lbrack ${fromPlain(closed)})`))
-    .replace(/(?<=^|\d\s*)(?:in|yd|[dn]m)(?=\^)/g, (unit) => keep(`\\mathrm{${unit}}`)) // "12 in^2" is no "12 is a member of"
+    .replace(UNIT, (unit) => keep(`\\mathrm{${unit}}`))
     .replace(/(?<=\d)\s*x\s*(?=\d)/g, " xx "); // "3 x 10^8" is 3 times
   return convertAsciiMathToLatex(rest.replace(FRACTION, "($1)/($2)"))
     .replace(/[_^]\{#\?[^}]*\}|#\?/g, "") // the empty boxes MathLive adds after lim
