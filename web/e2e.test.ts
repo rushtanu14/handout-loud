@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import { DOMParser } from "@xmldom/xmldom";
 import { strFromU8, unzipSync } from "fflate";
-import type { Frame, Page } from "playwright-core";
+import type { Frame, Locator, Page } from "playwright-core";
 import { readDocx } from "../core/read-docx.ts";
 import { image, makeDocx, p, run as words } from "../core/sample.ts";
 import { base, button, close, docx, finish, hasFocus, inSight, left, openFile, openNext, openSample, PICTURE, passesAxe, sheet, skip, start, strip, tabTo, visit } from "./testing.ts";
@@ -861,6 +861,24 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
         await none.waitFor();
       }
       assert.deepEqual(await names(), all);
+    }));
+
+  test("in the list, what can be done at a row of a long table stands right under that row", () =>
+    visit({ viewport: { width: 390, height: 700 } }, async (page) => {
+      const rows = Array.from({ length: 20 }, (_, i) => `<w:tr>${["Mon", i ? `${i}` : "Tue", ""].map((text) => `<w:tc>${p(text && words(text))}</w:tc>`).join("")}</w:tr>`);
+      await openFile(page, "Year.docx", Buffer.from(makeDocx(`<w:tbl>${rows.join("")}</w:tbl>`)));
+      await button(page, /^Do these/).click();
+      const row = page.locator('[data-stop="1.9"]');
+      const under = async (part: Locator) => {
+        const [above, below] = [await row.boundingBox(), await part.boundingBox()];
+        assert.ok((await inSight(part)) && below!.y - above!.y - above!.height < 20);
+      };
+      await row.click();
+      await under(button(page, "No boxes here"));
+      await button(page, "No boxes here").click();
+      await under(page.getByText("Fixed. The student gets no box in this table.", { exact: true }));
+      await button(page, "Undo").click();
+      await under(button(page, "No boxes here"));
     }));
 
   test("while a sheet has no place to answer, every line offers one, also a heading and a cell", () =>

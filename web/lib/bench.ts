@@ -172,9 +172,7 @@ export function useBench(open: Open) {
     if (spot) return spot === opened ? close() : openSpot(spot);
     if (!id) return;
     inPlace(id, () => moveTo(stops.findIndex((stop) => stop.id === id)));
-    // In the list, what can be done at a line is under it. A long table stays where it was pressed.
-    const item = placeOf(id)?.closest<HTMLElement>("li:not([data-stop])");
-    if (item && item.offsetHeight < room(item)) item.scrollIntoView({ block: "nearest" });
+    document.querySelector("li > [aria-current] + div")?.scrollIntoView({ block: "nearest" }); // in the list, what can be done at a line stands right under it
   }
 
   /** What to say once the words have changed. */
