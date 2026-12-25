@@ -42,11 +42,11 @@ export function bringUp(line: HTMLElement | null, smooth = false) {
   // Some worksheets are one big cell of a table, taller than the window. There the open strip counts, or else the top.
   const fits = line.offsetHeight < room(line);
   const strip = fits ? null : openStrip(line);
-  // In the list, the form of the line has the focus now. In a low window there is no room for both, and then the focus counts.
+  // In the list, the form of the line has the focus now. All of it comes up, down to its button, or in a low window at least the field with its hint.
   const focus = document.activeElement!;
   const form = (line.closest("li") ?? line.parentElement!).contains(focus) && !(fits && line.contains(focus)) && focus;
   (strip ?? line).scrollIntoView({ block: fits || strip ? "nearest" : "start", behavior: smooth && !form && !byKeyboard() ? "smooth" : "instant" });
-  if (form) form.scrollIntoView({ block: "nearest" });
+  if (form) for (const part of [form.closest("form"), form.closest("form > *") ?? form]) part?.scrollIntoView({ block: "nearest" });
 }
 
 /** Brings up what is open: its form where that hangs beside the strip, and everywhere else the line of the strip. */

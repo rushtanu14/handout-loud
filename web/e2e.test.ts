@@ -7,7 +7,7 @@ import { strFromU8, unzipSync } from "fflate";
 import type { Frame, Page } from "playwright-core";
 import { readDocx } from "../core/read-docx.ts";
 import { image, makeDocx, p, run as words } from "../core/sample.ts";
-import { base, button, close, finish, hasFocus, left, openFile, openNext, openSample, PICTURE, passesAxe, sheet, skip, start, strip, tabTo, visit } from "./testing.ts";
+import { base, button, close, docx, finish, hasFocus, left, openFile, openNext, openSample, PICTURE, passesAxe, sheet, skip, start, strip, tabTo, visit } from "./testing.ts";
 
 const AREAS = sheet("Areas", ...[1, 2, 3].flatMap((n) => [`${n}. Find the area of square ${n}.`, "a) 12 cm", "b) 14 cm"]), "4. Open the valve.", PICTURE);
 const goOn = (page: Page) => button(page, "Back to the sheet").click();
@@ -78,13 +78,22 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await button(page, "Play this line").waitFor(); // it was read to its end
       assert.deepEqual(await page.evaluate(() => window.spoken), ["Speed: m slash s"]); // nothing for the blank
       const news = page.locator(".lamp-words [aria-live=polite]");
-      for (const [name, says] of [["On paper", 'On paper, this line is "Speed", a blank to fill in, and "m/s".'], ["Out loud", 'Out loud, this line is "Speed, m slash s". Nothing is said for the blank.']]) {
+      const lights = [
+        ["On paper", 'On paper, this line is "Speed", a blank to fill in, and "m/s".'],
+        ["Out loud", 'Out loud, this line is "Speed, m slash s". Nothing is said for the blank.'],
+        ["Fixed", 'Fixed, this line is "Speed, Question 3, after Speed, edit, m slash s". The blank is a box with a name now.'],
+      ];
+      for (const [name, says] of lights) {
         const light = page.getByRole("group", { name: "Show the worksheet" }).getByRole("button", { name });
         await tabTo(light);
         await keyboard.press("Enter");
         await light.and(page.locator("[aria-pressed=true]")).waitFor();
         assert.equal(await news.textContent(), says);
       }
+      await tabTo(button(page, "Play this line"), "Shift+Tab");
+      await keyboard.press("Enter");
+      await page.waitForFunction(() => window.spoken.length === 2);
+      assert.equal(await page.evaluate(() => window.spoken[1]), "Speed: Question 3, after Speed, edit m slash s");
 
       await tabTo(button(page, "Try the sample"), "Shift+Tab");
       await keyboard.press("Enter");
@@ -180,24 +189,78 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       assert.equal(await page.getByText("Go back to").count(), 0);
     }));
 
-  test("the lamp comes by itself, once both pictures of the table are there", () =>
+  test("the lamp comes by itself, once both pictures of the table are there, and the fixed page is loaded after them", () =>
     visit({ viewport: { width: 1440, height: 900 } }, async (page) => {
+      const asked: string[] = [];
+      page.on("request", (request) => asked.push(...(/(paper|loud|fixed)-\d+\.avif/.exec(request.url())?.slice(1) ?? [])));
+      const there = () => page.locator(".lamp-table img").evaluateAll((pictures) => pictures.map((picture) => (picture as HTMLImageElement).naturalWidth > 0));
       await page.goto(base);
       await page.locator(".lamp[data-light=loud]").waitFor();
-      assert.deepEqual(await page.locator(".lamp-table img").evaluateAll((pictures) => pictures.map((picture) => (picture as HTMLImageElement).naturalWidth > 0)), [true, true]);
+      assert.deepEqual((await there()).slice(0, 2), [true, true]);
+      await page.locator(".lamp-fixed[data-there]").waitFor();
+      assert.deepEqual([await there(), asked.length, asked.at(-1)], [[true, true, true], 3, "fixed"]);
+    }));
+
+  test("a press on the sheet opens the sample, and never loses what was fixed in it", () =>
+    visit({ viewport: { width: 1440, height: 900 } }, async (page) => {
+      const press = async () => {
+        await page.locator(".lamp[data-light=loud]").waitFor();
+        await page.mouse.click(900, 300);
+        await hasFocus(page.getByRole("heading", { name: "Sample worksheet.docx" }));
+      };
+      await page.goto(base);
+      await press();
+      await button(page, "Do these 10").click();
+      await left(page, 4).first().waitFor();
+      await page.goBack();
+      await button(page, "Try the sample from the start").waitFor();
+      await press();
+      await left(page, 4).first().waitFor();
+    }));
+
+  test("a press while the script is still loading counts, and never loses what was fixed in the sample", () =>
+    visit({}, async (page) => {
+      let script = Promise.withResolvers<void>();
+      await page.route("**/assets/index-*.js", (route) => script.promise.then(() => route.continue()));
+      const begin = () => {
+        script = Promise.withResolvers();
+        return page.goto(base, { waitUntil: "commit" });
+      };
+      const trySample = async () => {
+        await begin();
+        await button(page, "Try the sample").click();
+        await page.getByText("Reading the sample").waitFor();
+        script.resolve();
+        await hasFocus(page.getByRole("heading", { name: "Sample worksheet.docx" }));
+      };
+      await trySample();
+      await button(page, "Do these 10").click();
+      await page.goBack();
+      await button(page, "Try the sample from the start").waitFor();
+      await trySample();
+      await left(page, 4).first().waitFor();
+
+      await begin();
+      const chooser = page.waitForEvent("filechooser");
+      await button(page, "Open your own Word file").click();
+      const dialog = await chooser;
+      script.resolve();
+      await page.locator("#sample").waitFor({ state: "detached" }); // the page is alive now, and the dialog is still open
+      await dialog.setFiles(docx("Rivers.docx", sheet("Name a river.")));
+      await hasFocus(page.getByRole("heading", { name: "Rivers.docx" }));
     }));
 
   for (const colorScheme of ["light", "dark"] as const) {
     test(`axe finds nothing wrong in ${colorScheme}`, () =>
       visit({ colorScheme, reducedMotion: "reduce" }, async (page) => {
         await page.goto(base);
-        for (const light of ["Out loud", "On paper"]) {
+        for (const light of ["Out loud", "On paper", "Fixed"]) {
           await button(page, light).click();
           await passesAxe(page, `start page, ${light}`);
         }
-        await page.getByRole("link", { name: "What it does not do" }).click();
-        await hasFocus(page.getByRole("heading", { name: "What it does not do" }));
-        await passesAxe(page, "what it does not do");
+        await page.getByRole("link", { name: "Limits and privacy" }).click();
+        await hasFocus(page.getByRole("heading", { name: "Limits and privacy" }));
+        await passesAxe(page, "limits and privacy");
         await openSample(page);
         await passesAxe(page, "worksheet");
         for (const spot of ["Math typed as plain text", "Only looks like a heading", "Picture with no description", "Needs color to follow", "Maybe a picture of an equation"]) {
@@ -243,9 +306,9 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
         };
         await page.goto(base);
         await check(page, "start page");
-        await page.getByRole("link", { name: "What it does not do" }).click();
-        await hasFocus(page.getByRole("heading", { name: "What it does not do" }));
-        await check(page, "what it does not do");
+        await page.getByRole("link", { name: "Limits and privacy" }).click();
+        await hasFocus(page.getByRole("heading", { name: "Limits and privacy" }));
+        await check(page, "limits and privacy");
         await openSample(page);
         await check(page, "worksheet");
         for (const spot of ["Math typed as plain text", "Picture with no description"]) {

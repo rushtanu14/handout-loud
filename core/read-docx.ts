@@ -76,7 +76,8 @@ function refuseOtherFiles(bytes: Uint8Array): void {
   }
   if (/^(?:\xFF\xD8\xFF|\x89PNG|GIF8|BM|II\*\0|MM\0\*|RIFF[^]{4}WEBP|[^]{4}ftyp)/.test(start)) throw new NotReadable('This is a picture, not a Word file. Use the Word file (.docx) with the worksheet in it.');
   if (start.startsWith('{\\rtf')) throw new NotReadable(`This is a rich text file. ${saveAs}`);
-  if (!start.startsWith('PK')) throw new NotReadable('This is not a Word file. Use a file that ends in .docx.');
+  // A Word file that is damaged at its start looks the same here as a file of another kind.
+  if (!start.startsWith('PK')) throw new NotReadable('This file cannot be opened. If it ends in .docx, open it in Word, save it again, and try once more.');
 }
 
 function unzip(bytes: Uint8Array): Unzipped {

@@ -21,11 +21,15 @@ const NEIGHBOURS = [
 export function About() {
   return (
     <>
-      <title>What it does not do, Handout Loud</title>
+      <title>Limits and privacy, Handout Loud</title>
       <SiteHeader />
       <main>
         <section className="page pt-10 pb-14 sm:pt-14 sm:pb-20">
-          <h1 className="text-4xl font-bold tracking-[-0.02em] sm:text-5xl">What it does not do</h1>
+          <h1 className="text-4xl font-bold tracking-[-0.02em] sm:text-5xl">Limits and privacy</h1>
+          <p className="mt-5 max-w-[60ch] text-xl">
+            Handout Loud is free. There is no account and no upload: the worksheet is read inside this browser and stays on this device. On a computer you share, forget it on the start page when you are done.
+          </p>
+          <h2 className="mt-12 text-3xl font-bold tracking-[-0.01em] sm:text-4xl">What it does not do</h2>
           <ul className="mt-8 gap-14 text-lg md:columns-2">
             {LIMITS.map(([limit, more]) => (
               <li key={limit} className="mb-7 break-inside-avoid">
@@ -51,8 +55,7 @@ export function About() {
       </main>
       <footer className="border-t-2 border-border">
         <div className="page py-10">
-          <p className="max-w-[65ch] text-lg">Handout Loud is free. There is no account and no upload: the worksheet is read inside this browser and stays on this device.</p>
-          <p className="mt-4 max-w-[75ch] text-muted-foreground">
+          <p className="max-w-[75ch] text-muted-foreground">
             The words for equations come from speech-rule-engine and the picture of the page from docx-preview (both Apache 2.0). It also uses MathLive, React, Base UI, Motion, Phosphor Icons, Tailwind CSS, Hono and fflate (all MIT). The
             typeface is Atkinson Hyperlegible Next, drawn by the Braille Institute for low-vision readers (SIL Open Font License).
           </p>

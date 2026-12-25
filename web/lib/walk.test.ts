@@ -77,6 +77,7 @@ test("a picture is described for the question next to it that speaks of one, or 
   assert.equal(ask(1, "1. Look at the graph below. ____", PICTURE, "2. Name a unit. ____"), "1. Look at the graph below.");
   assert.equal(ask(0, PICTURE, "2. Name a unit. ____", "3. Why? ____", "4. How? ____", "5. Who? ____", "6. Use the graph. ____"), "2. Name a unit."); // the graph of question 6 is another one
   assert.equal(ask(0, PICTURE, "Forces", "Mass: ____"), undefined);
+  assert.equal(ask(0, `<w:tbl><w:tr><w:tc>${p(run("1. Name this cloud. ____"))}</w:tc><w:tc>${PICTURE}</w:tc></w:tr></w:tbl>`, "2. Use the graph. ____"), undefined);
 });
 
 test("a question with something silent in it is not for the dark", () => {

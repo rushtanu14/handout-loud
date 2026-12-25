@@ -96,8 +96,9 @@ const PICTURE = /\b(?:graph|diagram|chart|map|photo|drawing|figure|picture)\b/i;
 
 const SHOWS = new RegExp(`${PICTURE.source}|\\b(?:image|shape|shown|below|above)\\b`, "i");
 
-/** The question to think of while a picture is described: the nearest line around it that speaks of a picture, or else the next question with a number. */
+/** The question to think of while a picture is described: the nearest line around it that speaks of a picture, or else the next question with a number. In a table nobody knows. */
 export function questionFor(blocks: Block[], questions: Question[], picture: number): string | undefined {
+  if (blocks[picture]?.kind === "table") return;
   const lines = questions.flatMap(({ name, from, to }) => blocks.slice(from, to + 1).flatMap((block, i) => (block.kind === "table" || block.kind === "picture" ? [] : [{ name, line: from + i, words: say(block) }])));
   const far = ({ line }: { line: number }) => Math.abs(line - picture);
   const near = lines.filter((line) => far(line) < 4 && SHOWS.test(line.words)).sort((a, b) => far(a) - far(b));

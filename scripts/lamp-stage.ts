@@ -1,5 +1,5 @@
 // A worksheet on a kitchen table, by day and under one lamp: for the still pictures of the start page, and for the film.
-// The domes are station paving: one thin mat with a beveled edge, low round domes, and every second row half a step along.
+// The domes are station paving, as everywhere in the app: a thin mat, low domes with pale flat tops, and every second row half a step along.
 
 const MATS = 16;
 
@@ -23,11 +23,16 @@ float noise(vec2 p) {
 }
 float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 17.; a *= .5; } return s; }
 
-/** One mat. Its corner is at the origin. */
-float matAt(vec3 p, vec2 wide, vec2 many, float up) {
+/** The nearer of two, without a crease where they meet. */
+float melt(float a, float b, float k) {
+  float h = clamp(.5 + .5 * (b - a) / k, 0., 1.);
+  return mix(b, a, h) - k * h * (1. - h);
+}
+/** One mat: how far away it is, and how high up on a dome this is, from 0 to 1. Its corner is at the origin. */
+vec2 matAt(vec3 p, vec2 wide, vec2 many, float up) {
   // Every row begins or ends half a step further in, and no dome is cut.
   vec2 cell = vec2(wide.x / (many.y + .4), wide.y / many.x);
-  float r = .29 * min(cell.x, cell.y * 1.16), high = r * .66, thick = min(.24, r * .3);
+  float r = .29 * min(cell.x, cell.y * 1.16), high = r * .7, thick = min(.24, r * .3), top = thick + high * .74;
   // It comes up like a wave that runs along it.
   float soft = max(4., wide.x * .35);
   p.y += (1. - smoothstep(0., 1., clamp((up * (wide.x + soft) - p.x) / soft, 0., 1.))) * (thick + high + .06);
@@ -41,23 +46,30 @@ float matAt(vec3 p, vec2 wide, vec2 many, float up) {
     vec3 middle = vec3((i + .45 + .5 * float(odd)) * cell.x, thick + high - ball, (j * 2. + float(odd) + .5) * cell.y);
     if (many.x > float(odd)) dome = min(dome, length(p - middle) - ball);
   }
-  // Cast in one piece: the dome runs into the mat without a crease.
-  float k = r * .12, h = clamp(.5 + .5 * (dome - d) / k, 0., 1.);
-  return mix(dome, d, h) - k * h * (1. - h);
+  dome = -melt(-dome, top - p.y, high * .5); // pressed flat, with a round edge
+  return vec2(melt(dome, d, r * .12), clamp((p.y - thick) / (top - thick), 0., 1.));
 }
-float matsAt(vec3 p) {
-  float d = 1e3;
+vec2 matsAt(vec3 p) {
+  vec2 near = vec2(1e3, 0.);
   for (int i = 0; i < count; i++) {
     vec4 m = mats[i];
     // Far from a mat its outline is enough, and much quicker.
     float away = length(max(vec3(abs(p.xz - m.xy - m.zw * .5) - m.zw * .5, p.y).xzy, 0.));
-    d = min(d, away > 3. ? away - 1.5 : matAt(p - vec3(m.x, 0., m.y), m.zw, rows[i], ups[i]));
+    vec2 mat = away > 3. ? vec2(away - 1.5, 0.) : matAt(p - vec3(m.x, 0., m.y), m.zw, rows[i], ups[i]);
+    if (mat.x < near.x) near = mat;
   }
-  return d;
+  return near;
 }
+/** How far beside the paper a place is. On it this is negative. */
+float beside(vec2 p) {
+  vec2 q = abs(p - sheet * .5) - sheet * .5;
+  return length(max(q, 0.)) + min(max(q.x, q.y), 0.);
+}
+/** A second sheet lies under the first, a little askew, so the paper has an edge that shows. */
+vec2 under(vec2 p) { return mat2(1., .002, -.002, 1.) * (p - vec2(0., sheet.y)) + vec2(.7, sheet.y + .7); }
 float map(vec3 p) {
-  vec2 q = abs(p.xz - sheet * .5) - sheet * .5;
-  return min(min(p.y + .05, max(abs(p.y + .02) - .02, max(q.x, q.y))), matsAt(p));
+  float sheets = min(max(abs(p.y + .02) - .02, beside(p.xz)), max(abs(p.y + .07) - .02, beside(under(p.xz))));
+  return min(min(p.y + .1, sheets), matsAt(p).x);
 }
 vec3 normal(vec3 p) {
   vec2 e = vec2(.002, 0);
@@ -79,7 +91,8 @@ vec3 shade(vec3 p, vec3 dir, float t) {
   vec3 n = normal(p);
   vec2 on = p.xz / sheet;
   bool paper = on.x > 0. && on.x < 1. && on.y > 0. && on.y < 1.;
-  bool mat = matsAt(p) < abs(p.y);
+  vec2 near = matsAt(p);
+  bool mat = near.x < abs(p.y);
   float shine = .03 * table, dull = 18.;
   // The table: dark oiled wood, quiet enough to write on. Its boards run across, a little askew to the paper.
   vec2 w = mat2(.985, -.174, .174, .985) * p.xz;
@@ -88,9 +101,15 @@ vec3 shade(vec3 p, vec3 dir, float t) {
   float pores = noise(vec2(w.x * .7, w.y * 9.));
   float gap = smoothstep(.0, .22, min(fract(w.y / 34.), 1. - fract(w.y / 34.)) * 34.);
   vec3 base = table * vec3(.030, .022, .0165) * (.68 + .64 * grain) * (.92 + .08 * pores) * mix(.5, 1., gap);
+  // Less light gets to where one thing lies on another.
+  float d = beside(under(p.xz));
+  base *= 1. - .75 * exp(-.7 * d);
+  if (d < 0.) base = vec3(.93, .92, .89) * (1. - .75 * exp(-2.2 * beside(p.xz)));
   if (mat) {
-    base = vec3(.98, .605, .004) * (.95 + .1 * fbm(p.xz * 5.));
-    shine = .07, dull = 24.; // rubber: a wide, soft highlight
+    // The three yellows that the app draws its domes with: the mat, the side of a dome, and its top.
+    base = mix(vec3(.98, .59, .004), mix(vec3(.77, .42, .0), vec3(1., .72, .075), smoothstep(.4, .95, near.y)), smoothstep(.02, .12, near.y));
+    base *= .95 + .1 * fbm(p.xz * 5.);
+    shine = .2, dull = 30.; // rubber: a wide, soft highlight
   } else if (paper) {
     float lod = log2(max(1., t / size.y / zoom / max(.25, -dir.y) * float(textureSize(print, 0).x) / sheet.x));
     base = textureLod(print, on, lod - .4).rgb;
@@ -105,9 +124,12 @@ vec3 shade(vec3 p, vec3 dir, float t) {
   vec3 to = lamp - p;
   vec3 light = tint * dot(lamp, lamp) / dot(to, to); // tint is the light in the corner of the paper
   to = normalize(to);
-  light *= max(dot(n, to), 0.) * shadow(p + n * .006, to);
+  if (mat) sum += base * light * .1 * (1. - n.y); // the yellow all around lights up the dark side of a dome
+  float wrap = mat ? .05 : 0.;
+  light *= max((dot(n, to) + wrap) / (1. + wrap), 0.) * shadow(p + n * .006, to);
   sum += base * light;
-  sum += light * pow(max(dot(n, normalize(to - dir)), 0.), dull) * shine;
+  // On a dome the highlight sits where the lamp is, as in the app's own drawing, and not where the camera is.
+  sum += light * pow(max(dot(n, normalize(to + (mat ? vec3(0., 1., 0.) : -dir))), 0.), dull) * shine;
   // The edge of the lamp's light, if it has one.
   return pool.z > 0. ? sum * mix(.045, 1., exp(-pow(length(p.xz - pool.xy) / pool.z, 2.6))) : sum;
 }

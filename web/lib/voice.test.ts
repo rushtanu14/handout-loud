@@ -4,10 +4,14 @@ import { beforeEach, test } from "node:test";
 /** Stands in for the browser's voice, so the rules around it can be checked without any sound. */
 const synth = Object.assign(new EventTarget(), {
   voices: [] as object[],
-  spoken: [] as (SpeechSynthesisUtterance & { onend(): void; onerror(): void })[],
+  spoken: [] as (SpeechSynthesisUtterance & { onstart(): void; onend(): void; onerror(): void })[],
+  prompt: true,
   cancelled: 0,
   getVoices: () => synth.voices,
-  speak: (line: never) => void synth.spoken.push(line),
+  speak(line: (typeof synth.spoken)[0]) {
+    synth.spoken.push(line);
+    if (synth.prompt) line.onstart();
+  },
   cancel: () => void synth.cancelled++,
 });
 const page = new EventTarget();
@@ -34,6 +38,7 @@ const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const { play, setRate, stop } = await import("./voice.ts");
 beforeEach(() => {
   stop();
+  synth.prompt = true;
   synth.spoken.length = 0;
 });
 
@@ -59,6 +64,26 @@ test("a new line stops the one before it, and never talks over it", async () => 
   synth.spoken[0].onend(); // the stopped line reports late
   synth.spoken[1].onend();
   assert.equal(await second, true);
+});
+
+test("a line is cut off when it has begun, not before, or Chrome says nothing any more", async () => {
+  synth.prompt = false;
+  const { cancelled } = synth;
+  void play("a", "one");
+  const done = play("b", "two");
+  await later(150);
+  assert.deepEqual([synth.cancelled, synth.spoken.length], [cancelled, 1], "the next line waits for that");
+  synth.spoken[0].onstart();
+  assert.equal(synth.cancelled, cancelled + 1);
+  await later(150);
+  synth.spoken[1].onstart();
+  synth.spoken[1].onend();
+  assert.equal(await done, true);
+});
+
+test("a voice that never begins does not keep the words back", async () => {
+  synth.prompt = false;
+  assert.equal(await play("a", "x or"), true);
 });
 
 test("Escape stops the line, also in the moment before it starts", async () => {
@@ -92,6 +117,16 @@ test("a line still ends when the voice fails", async () => {
   const done = play("a", "x or");
   synth.spoken[0].onerror();
   assert.equal(await done, true);
+});
+
+test("a line waits for the voices of a Chrome that has only just started", async () => {
+  synth.voices = [];
+  const { play }: typeof import("./voice.ts") = await import(`./voice.ts?${"early"}`);
+  void play("a", "one");
+  await later(3500);
+  assert.equal(synth.spoken.length, 0);
+  arrive(english);
+  assert.equal(synth.spoken.length, 1);
 });
 
 test("without a voice of its own the page goes through the line in silence", async () => {

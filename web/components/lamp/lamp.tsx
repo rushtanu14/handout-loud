@@ -1,35 +1,50 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { DropNotes, useDrop } from "@/components/drop";
-import { openSample, useDesk } from "@/lib/desk";
+import { DropNotes, take, useDrop } from "@/components/drop";
+import { openSample, trySample, useDesk } from "@/lib/desk";
 import { spoken } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
 import { play, stop, useReadingAt, useVoiceState } from "@/lib/voice";
 import { FirstView, type Light, WIDE } from "./first-view";
-import { HEARD, reach } from "./line";
+import { reach, SAYS } from "./line";
 import "./lamp.css";
 import places from "./scene.json";
 
+// What was pressed while this script was still loading: a file, whose dialog may still be open, or the sample.
+const early = document.querySelector<HTMLInputElement>(".lamp input");
+const sample = location.hash === "#sample";
+if (sample) history.replaceState(null, "", "/");
+if (early?.files!.length) take(early);
+else if (sample) void trySample();
+early?.addEventListener("change", () => take(early));
+
+/** How long the plain sheet lies there before the lamp comes, so it is seen what the domes cover. */
+const PLAIN_MS = 1000;
 let crossed = false; // the lamp comes by itself once, not again when the teacher comes back to this page
 
 /** The first view of the start page. `children` come below it. */
 export function Lamp({ children }: { children?: ReactNode }) {
-  const { reading, kept } = useDesk();
-  const { over, tried, choose, picker } = useDrop();
+  const { reading, kept, unkept } = useDesk();
+  const { over, tried } = useDrop();
   const at = useReadingAt("lamp");
   const voice = useVoiceState();
   const scene = useRef<HTMLDivElement>(null);
-  const [{ light, still }, setLight] = useState<{ light: Light; still: boolean }>(() => ({ light: crossed || byKeyboard() ? "loud" : "first", still: byKeyboard() }));
+  const [{ light, from, still }, setLight] = useState<{ light: Light; from?: Light; still: boolean }>(() => ({ light: crossed || byKeyboard() ? "loud" : "first", still: byKeyboard() }));
+  const [third, setThird] = useState<"asked" | "there">();
   const [played, setPlayed] = useState(false);
-  const turn = (light: Light) => setLight({ light, still: byKeyboard() });
+  const ask = () => setThird((now) => now ?? "asked");
+  const turn = (light: Light) => setLight((now) => (now.light === light ? now : { light, from: now.light, still: byKeyboard() }));
 
-  // The lamp waits for both pictures, so it never crosses an empty table.
+  // The lamp waits for both pictures, so it never crosses an empty table. The one of the fixed page comes after them.
   useEffect(() => {
+    document.documentElement.style.removeProperty("--pressed");
     let left = false;
-    const pictures = Array.from(scene.current!.querySelectorAll("img"), (picture) => picture.decode());
-    void Promise.allSettled([...pictures, new Promise((resolve) => setTimeout(resolve, 250))]).then(() => {
+    const [paper, lit] = scene.current!.querySelectorAll("img");
+    const seen = paper.decode().then(() => new Promise((resolve) => setTimeout(resolve, PLAIN_MS)));
+    void Promise.allSettled([seen, lit.decode()]).then(() => {
       if (left) return;
       crossed = true;
-      setLight((now) => (now.light === "first" ? { light: "loud", still: false } : now));
+      setLight((now) => (now.light === "first" ? { light: "loud", from: "first", still: false } : now));
+      ask();
     });
     return () => {
       left = true;
@@ -41,7 +56,9 @@ export function Lamp({ children }: { children?: ReactNode }) {
   return (
     <FirstView
       light={light}
+      from={from}
       still={still}
+      third={third}
       at={at}
       over={over}
       reading={reading}
@@ -49,24 +66,31 @@ export function Lamp({ children }: { children?: ReactNode }) {
       silent={voice === "none" && played}
       kept={kept.length > 0}
       scene={scene}
-      onOpen={choose}
-      onSample={openSample}
+      onFile={take}
+      onSample={(event) => {
+        event.preventDefault();
+        void openSample();
+      }}
+      onSheet={({ clientX, clientY }) => {
+        if (reading || unkept) return; // a press beside a button must not cost the worksheet that this browser does not keep
+        const far = Math.hypot(Math.max(clientX, innerWidth - clientX), Math.max(clientY, innerHeight - clientY));
+        document.documentElement.style.setProperty("--pressed", `${far}px at ${clientX}px ${clientY}px`);
+        void trySample();
+      }}
       onPlay={() => {
         if (at >= 0) return stop();
-        turn("loud");
+        const says = light === "fixed" ? "fixed" : "loud";
+        turn(says);
         setPlayed(true);
-        void play("lamp", spoken(HEARD));
+        void play("lamp", spoken(SAYS[says]));
       }}
-      onLight={(light) => {
-        if (light === "paper") stop();
-        turn(light);
+      onLight={(next) => {
+        if (next !== light) stop();
+        if (next === "fixed") ask();
+        turn(next);
       }}
-      notes={
-        <>
-          {picker}
-          <DropNotes />
-        </>
-      }
+      onThird={() => setThird("there")}
+      notes={<DropNotes />}
     >
       {children}
     </FirstView>

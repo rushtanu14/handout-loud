@@ -235,6 +235,15 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       assert.equal(await track.getAttribute("aria-valuetext"), "Line 15, row 4: row 4, Time (s), column 1, 2, Distance (m), column 2, blank");
     }));
 
+  test("the track is still there for a packet of thirty pages", () =>
+    visit({}, async (page) => {
+      await openFile(page, "Packet.docx", Buffer.from(makeDocx(Array.from({ length: 300 }, (_, i) => p(run(`${i + 1}. From ____ to ____ and back.`))).join(""))));
+      const painted = await page
+        .getByRole("slider", { name: "Line" })
+        .evaluate((track) => Array.from(track.querySelectorAll(":scope > * > *")).reduce((sum, part) => sum + part.getBoundingClientRect().width, 0) / track.clientWidth);
+      assert.ok(painted > 0.4, `${Math.round(100 * painted)} percent of it is painted, the rest is gaps`);
+    }));
+
   test("the ways back lead to where it was", () =>
     visit({}, async (page) => {
       await openSample(page);
