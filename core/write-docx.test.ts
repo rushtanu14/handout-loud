@@ -5,9 +5,8 @@ import { test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { startSpeech } from './listen.ts';
-import { readDocx } from './read-docx.ts';
 import { image, M, makeDocx, p, run, style } from './sample.ts';
-import type { Fix, Path, TextBlock } from './types.ts';
+import type { Fix, Path } from './types.ts';
 import { writeDocx } from './write-docx.ts';
 
 type Step = [path: number | Path, fix: Fix | null];
@@ -137,6 +136,10 @@ test('new words take the place and the look of the old ones, and all that stands
   // What nobody else in the line has is taken off, also when it comes from a style. A sign that XML cannot hold is left out.
   assert.equal(fixed(p(run('All bold', BOLD) + run(' and red', `${BOLD}<w:i/><w:color w:val="C00000"/>`)), [0, reword('New\u0001 & old')]), p(run('New & old', BOLD).replace('&amp;', '&#38;')));
   assert.equal(fixed(p(run('A') + run('B', '<w:rStyle w:val="x"/>'), style('Heading1')), [0, reword('C')]), p(`<w:r>${text('C')}</w:r>`, style('Heading1')));
+  // The title of a part is known by its letter, and "(1) oxygen" by its number, so without it the copy reads as another kind of line.
+  const [essay, gas] = ['1. Why is the sky blue?', '3. Which gas is it?'].map((line) => p(run(line)));
+  assert.equal(fixed(p(run('B. Essay')) + essay, [0, reword('Essay')]), p(run('Essay')) + essay);
+  assert.equal(fixed(gas + p(run('(1) oxygen')) + p(run('(2) helium')), [1, reword('oxygen')]), gas + p(run('oxygen')) + p(run('(2) helium')));
 });
 
 test('only the words that differ are written, and everything between the others stays where it was', () => {
@@ -154,13 +157,6 @@ test('only the words that differ are written, and everything between the others 
   // Next to words that Word fills in by itself, new ones go into the words of the teacher.
   const see = (front: string, back: string) => p(`${run(front)}<w:fldSimple w:instr=" REF q1 ">${run('Figure 1 on page 2')}</w:fldSimple>${run(back)}`);
   assert.equal(fixed(see('See ', '.'), [0, reword('See also Figure 1 on page 2 first.')]), see('See also ', ' first.'));
-});
-
-test('a line can lose the number that made it the title of a part, or a choice', () => {
-  const body = ['I. Warm-up', '1. Name a river.', 'II. Short answer', '1. Why do rivers bend?', '2. Which gas is it?', '(1) oxygen', '(2) helium'].map((line) => p(run(line))).join('');
-  const { blocks } = readDocx(makeDocx(body), DOMParser);
-  assert.deepEqual([2, 6].map((i) => { const { part, sub } = blocks[i] as TextBlock; return [part, sub]; }), [[true, undefined], [undefined, true]]);
-  assert.match(fixed(body, [2, reword('Short answer')], [6, reword('or helium')]), />Short answer<.*>or helium</);
 });
 
 test('white words in a box or a shaded cell stay white, and no other words turn white', () => {
