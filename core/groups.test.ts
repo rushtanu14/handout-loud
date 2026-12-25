@@ -104,6 +104,7 @@ test('brackets in a sum of numbers go with the one press, and the ones in algebr
   for (const [line, heard] of [
     ['2 × (4 + 3) = ____', '2 times open paren 4 plus 3 close paren equals'], ['14 - (3 + 2) = ____', '14 minus open paren 3 plus 2 close paren equals'], ['1,200 ÷ (4 × 2) = ____', '1,200 divided by open paren 4 times 2 close paren equals'],
     ['(-2)(-3) = ____', 'negative 2 times negative 3 equals'], ['5(3) = ____', '5 times 3 equals'], ['What is 2 * (4 — 3)?', 'What is 2 times open paren 4 minus 3 close paren?'],
+    ['Area = length × (4 + 3)', 'Area equals length times open paren 4 plus 3 close paren'], ['(4 + 3) × width', 'open paren 4 plus 3 close paren times width'],
   ]) {
     const { sure, yours } = groupsOf(read(p(run(line))), new Map());
     assert.deepEqual([sure.map(({ kind, now }) => [kind, now]), yours], [[['math', heard]], []], line);

@@ -105,7 +105,8 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   listen.ts     startSpeech(), hear(block, { level?, boxes? }) -> what is said and what is silent, say(...) -> its words,
                 problems(block), review(worksheet)
   fix.ts        applyFix(worksheet, path, fix) -> a new Worksheet, blockAt(worksheet, path)
-  raised.ts     typed math with raised letters -> an equation, or nothing where it could mean something else
+  raised.ts     typed math with raised or lowered letters, or a sum with brackets -> an equation, or nothing where it could
+                mean something else
   groups.ts     groupsOf(worksheet, boxes) -> what one press can fix, and what only the teacher can
   page.ts       toPage(worksheet, fileName) -> one html file for the student
   student.ts    the script and the styles of that file

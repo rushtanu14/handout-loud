@@ -20,6 +20,10 @@ test("an equation made without asking is the one the teacher's own form starts w
   }
 });
 
+test("bars inside bars are read in pairs", () => {
+  assert.equal(heard(typedPlain([{ type: "text", text: "Solve ||x - 3| - 5| = 2." }])), "the absolute value of the absolute value of x minus 3 minus 5 equals 2");
+});
+
 test("units and the x that means times are read as such", () => {
   assert.deepEqual(["12 in^2", "3 x 10^8", "3x + 2"].map(heard), ["12 in squared", "3 times 10 to the eighth power", "3 x plus 2"]);
 });
