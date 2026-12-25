@@ -93,7 +93,7 @@ export function cutSums(parts: Part[]): Part[] {
 }
 /** The last place of a line is often only the rest of the paper: "7 × 8 = ____  6 × 9 =" or "Name: ____  Date: ____  Period:". */
 export function lacksLast(b: Block, next?: Block): boolean {
-  if (b.kind === 'table' || (next && isLine(next))) return false;
+  if (b.kind === 'table' || (next && isLine(next) && !numbered(next))) return false;
   const line = lettersOf(b.parts).join('');
   return (/=\s*$/.test(line) && /=\s*\uFFFC/.test(line)) || /:\s*\uFFFC\s*[\p{L}' ]{1,20}:\s*$/u.test(line);
 }
@@ -591,16 +591,23 @@ const listBelow = (blocks: Block[], i: number) => isQuestionItem(blocks, i + 1) 
 const asksInside = (b: Block | undefined) => b?.kind === 'table' && b.rows.flat().some(([first]) => numbered(first));
 /** How to answer the questions of a list: "Write the correct letter.", "Write an equation.", "Draw a picture to help you.", "Explain your thinking." Not "Write a letter to a friend." */
 const HOW_TO = /\b(?:equations?|(?:complete|full|number) sentences?|the (?:\w+ )?(?:letters?|words?|numbers?)|your (?:\w+ )?(?:work|thinking|reasoning)|how you (?:know|got)|(?:to|and|then) (?:solve|help|show|match))\b/i;
+/** Over a list, "Which word rhymes?", "How many syllables?", "Noun or verb?", "What comes next?" or "What would you do?" asks about each line of it. */
+const OF_ITEMS = /\b(?:words?|numbers?|letters?|syllables?|sentences?|statements?|signs?|mistakes?|ideas?|or)\b|\b(?:next|this|am I|(?:do|would|can|did) you \w+)\?/i;
+/** "Explain why rivers flood." or "Write a paragraph about rivers." says what it is about, "Write the meaning." and "Write how many." do not. */
+const SAYS_WHAT = /\b(?:why|how(?! (?:many|much)\b)|about)\s+\w/i;
 /**
- * Over a list, "What do you already know about rivers?" asks something of its own when "1. Name a river." does so too, or when there is room under it.
- * "What is the plural?" over "1. child", "Answer the questions." and "Write an equation." are for the list.
+ * A question or an order over a list with numbers, or over a table with them, is for that list when it needs it: "Answer the questions.", "Write an equation.", "What is the plural?" over "1. child".
+ * "What do you already know about rivers?" asks something of its own, and so does any line with room under it.
  */
 function standsAlone(blocks: Block[], i: number): boolean {
   const [text, next] = [words(blocks[i] as TextBlock), blocks[i + 1]];
   const asking = endsAsking(text);
   if (!wantsWords(text) || [EACH, TRUE_FALSE, GENERAL, PROBLEMS].some((points) => points.test(text)) || (!asking && (speaksOfList(text) || HOW_TO.test(text)))) return false;
+  if (isRoomy(blocks[i])) return true;
+  if (saysNoMore(text) || OF_SENTENCE.test(text)) return false;
   const item = next.kind === 'table' ? next.rows.flatMap(linesIn).find(numbered) : next;
-  return isRoomy(blocks[i]) || isSum(item) || (!!item && asks(bare(item as TextBlock)) && !NO_OBJECT.test(bare(item as TextBlock)));
+  const asksToo = isSum(item) || (!!item && asks(bare(item as TextBlock)) && !NO_OBJECT.test(bare(item as TextBlock))); // so the list has questions of its own
+  return asksToo || ((asking || SAYS_WHAT.test(text)) && !OF_ITEMS.test(text));
 }
 // Orders that the rules above do not know, but that end in something to hand in: not "Use the word bank.", but "Use both words in one sentence."
 const TASK = starts('add|subtract|multiply|divide|count|classify|sort|order|arrange|interpret|infer|reflect|create|design|brainstorm|paraphrase|restate|retell|reduce|express|shade|trace|spell|annotate|highlight|cross out|decide|change|quote|make(?! sure)|measure|record|copy|colou?r|complete|use(?=\\b.*\\bin (?:a|one|two|your own) (?:\\w+ )?sentences?)');

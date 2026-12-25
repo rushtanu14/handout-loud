@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import type { Page } from "playwright-core";
 import { image, makeDocx, p, run } from "../core/sample.ts";
-import { button, close, finish, hasFocus, left, openFile, openNext, openSample, passesAxe, skip, start, strip, visit } from "./testing.ts";
+import { button, close, finish, hasFocus, left, openFile, openNext, openSample, passesAxe, PICTURE, sheet, skip, start, strip, visit } from "./testing.ts";
 
 const SAMPLE = readFileSync(new URL("../public/sample.docx", import.meta.url));
 
@@ -30,6 +30,8 @@ const HARD = Buffer.from(
     { "word/header1.xml": `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${p(run("Name: ________ Period: ____"))}</w:hdr>` },
   ),
 );
+/** Places that are only the rest of the paper, so nothing in the file says where they are: after the last sum, after "Period:" and after "3." */
+const REST = sheet("1. 7 × 8 =          2. 6 × 9 =", "Name: ________ Period:", "3.", "4.", PICTURE);
 
 /** Does something to the worksheet, and waits until the page is drawn again. */
 async function redrawn(page: Page, act: () => Promise<void>) {
@@ -103,7 +105,7 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
   before(start);
   after(close);
 
-  for (const [name, file, count] of [["Motion.docx", SAMPLE, 14], ["Forces.docx", HARD, 29]] as const) {
+  for (const [name, file, count] of [["Motion.docx", SAMPLE, 14], ["Forces.docx", HARD, 29], ["Sums.docx", REST, 7]] as const) {
     test(`every strip lies on what it is about, from the first to the last fix in ${name}`, () =>
       visit({}, async (page) => {
         await openFile(page, name, file);

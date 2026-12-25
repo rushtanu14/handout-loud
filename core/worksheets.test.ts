@@ -1164,6 +1164,7 @@ test('two sums or more on one line have a place each, also the last one and thos
   // The last label of a name line, unless a line to write on comes next.
   for (const line of ['Name: ____ Date: ____ Period:', 'Name:          Date:          Period:', 'Name: ____\tDate: ____\tPeriod:']) assert.deepEqual(outcome(line)[0], ['Name', 'Date', 'Period'], line);
   assert.deepEqual(outcome('Word: ____ Definition:', '____________________')[0].length, 2);
+  assert.deepEqual(outcome('Name: ____ Period:', '1. ____', '2. ____')[0].slice(0, 2), ['Name', 'Period']); // "1. ____" is no line for the period
   assert.deepEqual(outcome('You need: ____', 'Speed: 5 m/s', 'First: rinse it. Then:')[0], ['You need']);
 });
 
@@ -1461,7 +1462,12 @@ test('a line over a numbered list is listed when it asks something of its own, h
     'Answer the questions.', 'Write in complete sentences.', 'Write your answers on the lines.', 'Write the correct letter.', 'Write the letter of the correct answer.', 'Write T or F.', 'Explain your answers.', 'Explain your thinking.', 'Explain how you know.', 'Show your work.',
     'Draw a picture to help you.', 'Draw a picture. Then solve.', 'Write an equation and solve.', 'Write a number sentence.', 'Read the story and answer the questions.', 'Look at the picture. Write the word.', 'Can you solve these?', 'True or false?', 'Solve each problem.', 'Word problems',
   ]) assert.deepEqual(outcome(directions, ...STORIES), [STORIES.map((line) => `Answer to ${line}`), []], directions);
-  assert.deepEqual(outcome('What is the plural?', '1. child', '2. mouse'), [['Answer to 1. child', 'Answer to 2. mouse'], []]);
+  // Over plain words the list has no questions of its own. It may be for them, unless the line says what it is about.
+  const [plain, boxes] = [['1. delta', '2. spring'], ['Answer to 1. delta', 'Answer to 2. spring']];
+  for (const own of ['What do you already know about rivers?', 'Why do rivers flood?', 'What is a river?', 'Who was Rosa Parks?', 'How does the story end?', 'Explain why rivers flood.', 'Write a paragraph about rivers.']) assert.deepEqual(outcome(own, ...plain), [boxes, [0]], own);
+  for (const ofThem of [
+    'What is the plural?', 'What does the word mean?', 'What do these words mean?', 'How many syllables?', 'Noun or verb?', 'Which word rhymes?', 'What number comes next?', 'What would you do?', 'Who am I?', 'How do you spell it?', 'What is the main idea?', 'Write the meaning.', 'Write how many.', 'Write a sentence.', 'Explain why.',
+  ]) assert.deepEqual(outcome(ofThem, ...plain), [boxes, []], ofThem);
 });
 
 test('words to match have nowhere to be matched, unless the lines under them are for that', () => {
