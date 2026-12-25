@@ -345,6 +345,8 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
     visit({}, async (page) => {
       await openSample(page);
       await page.locator("[data-spot]").first().waitFor();
+      const cut = page.locator("section[aria-label=Listen] p[data-on]");
+      assert.equal(await cut.count(), 0, "the first line fits");
       await page.keyboard.press("Space");
       await button(page, "Pause").waitFor();
       await page.locator("section[aria-label=Listen] .reading").waitFor();
@@ -356,6 +358,8 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       assert.equal(spoken[0], "heading level 1, Motion and Quadratics Practice");
       assert.equal(spoken.at(-1), "row 4, Time (s), column 1, 2, Distance (m), column 2, blank");
       assert.equal(await track.getAttribute("aria-valuetext"), "Line 15, row 4: row 4, Time (s), column 1, 2, Distance (m), column 2, blank");
+      await strip(page, "red line, Needs color to follow").click();
+      await cut.waitFor(); // question 3 is longer than the band, and its edge says so
     }));
 
   test("the track is still there for a packet of thirty pages", () =>
