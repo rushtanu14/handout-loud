@@ -12,7 +12,7 @@ import { rate, setRate, stop, useReadingAt, useVoiceState } from "@/lib/voice";
 
 /** `keys`: Space plays, and Up and Down go from line to line, wherever the focus is. */
 export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
-  const { blocks, stops, spots, current, playing, playFrom, moveTo } = bench;
+  const { blocks, stops, spots, current, playing, opened, playFrom, moveTo } = bench;
   const { unkept } = useDesk();
   const voice = useVoiceState();
   const at = useReadingAt(current.id);
@@ -47,28 +47,38 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
     return () => watch.disconnect();
   }, []);
 
-  // Turns to the word that is said, like a page, when it is out of sight. The edge goes soft where the line goes on.
+  // Turns to the word that is said, like a page, when it is out of sight, or to the spot that is open, with some words before it. The edge goes soft where the line goes on.
   useEffect(() => {
     const line = words.current!;
-    const word = line.querySelector<HTMLElement>(".reading");
-    const { scrollLeft, scrollTop, clientWidth, clientHeight } = line;
-    const seen = word && word.offsetLeft >= scrollLeft && word.offsetLeft + word.offsetWidth <= scrollLeft + clientWidth && word.offsetTop >= scrollTop && word.offsetTop + word.offsetHeight <= scrollTop + clientHeight + 4;
-    const [left, top] = seen ? [scrollLeft, scrollTop] : [word?.offsetLeft ?? 0, word?.offsetTop ?? 0];
-    if (!seen) line.scrollTo({ left, top, behavior: byKeyboard() ? "instant" : "smooth" });
+    const said = line.querySelector<HTMLElement>(".reading");
+    const word = said ?? line.querySelector<HTMLElement>("[data-open]");
+    const { clientWidth, clientHeight } = line;
+    const wraps = getComputedStyle(line).whiteSpace !== "nowrap"; // on a small screen, in two rows
+    const row = Math.floor((2 * (word?.offsetTop ?? 0)) / clientHeight); // it starts 2 pixels lower, under the domes of the row before
     const end = line.lastElementChild as HTMLElement | null;
-    line.toggleAttribute("data-on", !!end && (end.offsetLeft + end.offsetWidth > left + clientWidth + 1 || end.offsetTop + end.offsetHeight > top + clientHeight + 4));
-  }, [at, current]);
+    const goesOn = (left: number, top: number) => !!end && (end.offsetLeft + end.offsetWidth > left + clientWidth + 1 || end.offsetTop + end.offsetHeight > top + clientHeight + 4);
+    const [x, y] = said ? [line.scrollLeft, line.scrollTop] : [0, 0];
+    const clear = clientWidth - (!wraps && goesOn(x, y) ? 112 : 0); // nobody can read what stands in the soft edge
+    const seen = !word || (word.offsetLeft >= x && word.offsetLeft + word.offsetWidth <= x + clear && word.offsetTop >= y && word.offsetTop + word.offsetHeight <= y + clientHeight + 4);
+    const [left, top] = seen ? [x, y] : wraps ? [0, row && (row * clientHeight) / 2 + 2] : [said ? word.offsetLeft : Math.max(0, word.offsetLeft - clientWidth / 3), 0];
+    if (left !== line.scrollLeft || top !== line.scrollTop) line.scrollTo({ left, top, behavior: byKeyboard() ? "instant" : "smooth" });
+    line.toggleAttribute("data-on", goesOn(left, top));
+    line.toggleAttribute("data-since", !said && left > 0);
+  }, [at, current, opened]);
 
   return (
     <section ref={band} aria-label="Listen" className="z-10 bg-band text-band-foreground tall:fixed tall:inset-x-0 tall:bottom-0">
       {/* On a wide screen a long line runs off the side of the window, and turns when the voice gets there. The room after its end lets every word start the row. */}
-      <div className="page flex items-center gap-4 pt-4 sheet:gap-5.5 sheet:pt-5.5 sheet:pr-0">
+      <div className="page flex items-center gap-4 pt-3 sheet:gap-5.5 sheet:pt-3.5 sheet:pr-0">
         <button type="button" aria-label={playing ? "Pause" : `Play from line ${current.line + 1}`} onClick={toggle} className="grid size-12 shrink-0 place-items-center rounded-full bg-band-foreground text-ink transition-[scale] duration-150 ease-out active:scale-[0.95] sheet:size-16">
           {playing ? <PauseIcon weight="fill" className="size-6" /> : <PlayIcon weight="fill" className="size-6" />}
         </button>
-        <p ref={words} aria-hidden className="relative h-[2lh] min-w-0 flex-1 content-center-safe overflow-hidden text-[1.625rem] leading-[1.4] font-medium sheet:h-[1lh] sheet:text-[2.625rem] sheet:leading-[4rem] data-on:[mask-image:linear-gradient(#000_60%,transparent_115%)] sheet:whitespace-nowrap sheet:after:inline-block sheet:after:w-full sheet:data-on:[mask-image:linear-gradient(to_left,transparent,#000_7rem)]">
-          <Heard pieces={current.pieces} at={at} />
-        </p>
+        <div aria-hidden className="min-w-0 flex-1">
+          <p className="leading-tight text-band-muted">What a blind student hears</p>
+          <p ref={words} className="relative h-[2lh] content-center-safe overflow-hidden text-[1.625rem] leading-[1.4] font-medium sheet:h-[1lh] sheet:text-[2.625rem] sheet:leading-[3.5rem] data-on:[mask-image:linear-gradient(#000_60%,transparent_115%)] sheet:whitespace-nowrap sheet:after:inline-block sheet:after:w-full sheet:[mask-image:linear-gradient(to_right,transparent,#000_var(--since,0px),#000_calc(100%-var(--on,0px)),transparent)]! sheet:data-on:[--on:7rem] sheet:data-since:[--since:3rem]">
+            <Heard pieces={current.pieces} at={at} opened={opened?.key} />
+          </p>
+        </div>
       </div>
       <div className="page pb-3">
         <Track stops={stops} i={i} moveTo={moveTo} />

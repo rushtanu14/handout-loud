@@ -136,7 +136,7 @@ function Spots({ bench: { yours, openSpot } }: { bench: Bench }) {
   const list = (spots: Spot[]) => (
     <ul>
       {spots.map((spot) => (
-        <li key={spot.key} className="border-border not-first:border-t">
+        <li key={spot.key}>
           <button type="button" onClick={() => openSpot(spot)} className="block w-full py-2 text-left leading-snug hover:bg-muted">
             <span className="block font-semibold underline underline-offset-4">{kindOf(spot)}</span>
             <span className="block text-base text-muted-foreground">
@@ -152,7 +152,7 @@ function Spots({ bench: { yours, openSpot } }: { bench: Bench }) {
     <>
       {list(yours.slice(0, shown))}
       {yours.length > shown && (
-        <details className="border-t border-border">
+        <details>
           <summary className="cursor-pointer py-2 font-semibold underline underline-offset-4">The other {yours.length - shown}</summary>
           {list(yours.slice(shown))}
         </details>

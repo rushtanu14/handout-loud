@@ -57,14 +57,16 @@ function useMedia(query: string) {
 
 /** One open worksheet. On a wide screen it is the drawn page with a column beside it, and otherwise the list of its lines. */
 function Work(open: Open) {
-  const bench = useBench(open);
+  const [finishing, setFinishing] = useState(false);
+  const bench = useBench(open, finishing);
   const { sheet, boxes, questions, stops, spots, asIs, opened, done, playing, current, news, openSpot, moveTo, undo } = bench;
   /** The drawn page needs room for its words and for the band. web/index.css asks the same question under the name `sheet`. */
   const wide = useMedia("(min-width: 900px) and (min-height: 30rem)");
   /** From here on the column has room beside it, and web/index.css asks for the same width. */
-  const beside = useMedia("(min-width: 1200px)");
+  const beside = useMedia("(min-width: 1024px)");
+  /** And from here on the sheet has its whole width. */
+  const roomy = useMedia("(min-width: 1176px)");
   const [failed, setFailed] = useState(false);
-  const [finishing, setFinishing] = useState(false);
   /** The line where the light went off. */
   const [dark, setDark] = useState<number>();
   /** What was answered in the dark, until the teacher says whether it can be. */
@@ -132,8 +134,6 @@ function Work(open: Open) {
   const form = opened && <OpenSpot key={opened.key} bench={bench} spot={opened} />;
   /** What takes the place of the column. Where there is room, the form hangs from its strip on the sheet instead. */
   const instead = light || (!beside && form);
-  /** What the student page lacks. The answer boxes are in it, whether the teacher has pressed the button for them or not. */
-  const left = spots.filter(({ problem }) => problem);
   const other = !wide ? "Open a file" : open.id === SAMPLE ? "Open your own Word file" : "Open another file";
 
   return (
@@ -150,7 +150,7 @@ function Work(open: Open) {
           {other}
         </PageLink>
       </SiteHeader>
-      <Band bench={finishing ? { ...bench, spots: left } : bench} keys={onDrawing && !finishing && dark === undefined} />
+      <Band bench={bench} keys={onDrawing && !finishing && dark === undefined} />
       {/* Outside of main, whose children keep clear of the band when they scroll. */}
       {dark !== undefined && (
         <Dark
@@ -171,7 +171,7 @@ function Work(open: Open) {
           </p>
         )}
         {finishing && !typed.size ? (
-          <Finish open={open} sheet={sheet} left={left} asIs={asIs} onBack={back} onDark={setDark} />
+          <Finish open={open} sheet={sheet} left={spots} asIs={asIs} onBack={back} onDark={setDark} />
         ) : onDrawing ? (
           <div className="bench">
             {instead && (
@@ -185,7 +185,7 @@ function Work(open: Open) {
                 {!opened && line !== undefined && <LineWork bench={bench} line={line} onFinish={finish} />}
               </Column>
             </div>
-            <Sheet bench={bench} typed={typed} form={beside && form} onFail={() => setFailed(true)} />
+            <Sheet key={`${beside} ${roomy}`} bench={bench} typed={typed} form={beside && form} onFail={() => setFailed(true)} />
           </div>
         ) : (
           <div className="grid max-w-[760px] gap-6">

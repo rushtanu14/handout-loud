@@ -98,7 +98,17 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
       }
     }));
 
-  for (const viewport of [{ width: 900, height: 600 }, { width: 1180, height: 745 }]) {
+  for (const width of [1024, 1176]) {
+    test(`from 1024 px the column stands beside the whole sheet, at ${width} px`, () =>
+      visit({ viewport: { width, height: 768 }, reducedMotion: "reduce" }, async (page) => {
+        await openSample(page);
+        await stands(page, 14);
+        const [sheet, column] = await page.evaluate(() => [".sheet", ".column:not([hidden])"].map((part) => document.querySelector(part)!.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+        assert.ok(sheet.left > 0 && sheet.right < column.left, JSON.stringify([sheet, column]));
+      }));
+  }
+
+  for (const viewport of [{ width: 900, height: 600 }, { width: 1020, height: 745 }]) {
     test(`where the column lies over the sheet, a strip slides out beside its form, at ${viewport.width} px`, () =>
       visit({ viewport, reducedMotion: "reduce" }, async (page) => {
         await openSample(page);

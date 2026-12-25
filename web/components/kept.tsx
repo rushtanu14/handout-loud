@@ -3,16 +3,19 @@ import { PageLink } from "@/components/site";
 import { Button } from "@/components/ui/button";
 import { forget, goOn, MOST, useDesk } from "@/lib/desk";
 
-/**
- * The answer to a question that comes up right where the teacher pressed. The second half of a double click, or a key that is
- * still held, is no answer.
- */
-function Yes({ onClick, ...props }: ComponentProps<typeof Button>) {
+/** For what comes up right where the teacher pressed. The second half of a double click comes before it is ready. */
+export function useReady() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const soon = setTimeout(setReady, 600, true);
     return () => clearTimeout(soon);
   }, []);
+  return ready;
+}
+
+/** The answer to a question that comes up there. A key that is still held is no answer either. */
+function Yes({ onClick, ...props }: ComponentProps<typeof Button>) {
+  const ready = useReady();
   return <Button autoFocus className={ready ? "" : "pointer-events-none"} onKeyDown={(event) => event.repeat && event.preventDefault()} onClick={ready ? onClick : undefined} {...props} />;
 }
 

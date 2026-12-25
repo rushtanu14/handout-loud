@@ -63,7 +63,8 @@ export const isBox = ({ fix }: Step) => fix?.kind === "answer-space";
 /** What stands in no line, or stands there no more. */
 const spotOf = ({ line, problem }: Missing): Spot => ({ key: keyOf(line, problem), path: line < 0 ? [] : [line], problem, said: "" });
 
-export function useBench(open: Open) {
+/** `finishing`: the student page has every answer box, whether the teacher has pressed the button for them or not. */
+export function useBench(open: Open, finishing: boolean) {
   const { worksheet, steps, note } = open;
   const sheet = useMemo(() => withSteps(worksheet, steps), [worksheet, steps]);
   const { blocks, file } = useMemo(() => numbered(review(sheet), steps), [sheet]);
@@ -77,7 +78,7 @@ export function useBench(open: Open) {
     const isLeft = (i: number, problem: Problem) => left.has(keyOf(i, problem));
     // A box that the teacher gave to a line is in at once. The others wait for the one press.
     const byHand = steps.filter(({ fix }) => fix?.kind === "answer-space" && fix.lines);
-    const given = steps.some((step) => step.boxes);
+    const given = finishing || steps.some((step) => step.boxes);
     const its = Map.groupBy(missing, ({ line }) => line);
     const stops = blocks.flatMap(({ block }, i) => listen(i, block, (its.get(i) ?? []).map(({ problem }) => problem), boxes, given || byHand.some(({ path }) => path[0] === i)));
     const spots = [...(its.get(-1) ?? []).map(spotOf), ...spotsIn(stops)];
@@ -98,11 +99,13 @@ export function useBench(open: Open) {
       /** The file has no place to answer, so the teacher can give a box to any line, and goes on doing that after the first one. */
       bare: isBare((byHand.length ? withSteps(worksheet, steps.filter((step) => !byHand.includes(step))) : sheet).blocks),
     };
-  }, [sheet, steps]);
+  }, [sheet, steps, finishing]);
   const count = waiting.length;
   /** The rules that find the questions miss some, so this never says that every question has a box. */
   const boxNews = count === 1 ? "1 answer box is in." : `${count} answer boxes are in.`;
-  useEffect(() => setLeft(spots.length), [spots.length]);
+  /** What the teacher finds when they come back to the sheet. */
+  const left = spots.length + (finishing && !steps.some((step) => step.boxes) ? count : 0);
+  useEffect(() => setLeft(left), [left]);
 
   /** The line that is read, or that would be read next. It is the first one until somebody goes somewhere, and until then `at` is empty. */
   const [at, setAt] = useState("");

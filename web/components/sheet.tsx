@@ -4,10 +4,10 @@ import { type CSSProperties, memo, type MouseEvent, type ReactNode, useLayoutEff
 import { type Bench, bringUp, inPlace, placeOf } from "@/lib/bench";
 import { nameOf, type Spot, spotsIn, type Stop } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
-import { measure, type Rect, type Strip, WIDE } from "@/lib/places";
+import { measure, type Rect, type Strip } from "@/lib/places";
 import type { Typed } from "@/lib/walk";
 
-const FINGER = 13; // a finger needs 44 pixels, and a strip is 18 high
+const FINGER = 15; // a finger needs 44 pixels, and a strip is 14 to 18 high
 
 /** What is on the screen now. After a fix the old page stays until all of the new one is ready. */
 interface Shown {
@@ -46,7 +46,7 @@ export function Sheet({ bench, typed, form, onFail }: SheetProps) {
       const drawing = await draw(open.bytes, open.steps, sheet);
       if (!newest) return;
       const { page, wide } = drawing;
-      Object.assign(page.style, { position: "absolute", top: "0", left: "0", width: `${wide}px`, transform: `scale(${WIDE / wide})`, transformOrigin: "0 0", visibility: "hidden" });
+      Object.assign(page.style, { position: "absolute", top: "0", left: "0", width: `${wide}px`, transform: `scale(${host.current!.clientWidth / wide})`, transformOrigin: "0 0", visibility: "hidden" });
       host.current!.append(page);
       page.getBoundingClientRect(); // from here on the browser knows which typefaces the page needs
       await Promise.allSettled([document.fonts.ready, ...Array.from(page.shadowRoot!.querySelectorAll("img"), (picture) => picture.decode())]);
@@ -96,8 +96,8 @@ export function Sheet({ bench, typed, form, onFail }: SheetProps) {
   const ends = strip ? [right(strip.rects[0])] : line ? [shown!.places.get(line)!.end, ...line.pieces.flatMap(({ spot }) => (spot ? shown!.strips.get(spot)!.rects.map(right) : []))] : [];
   return (
     <div
-      className={cn("sheet relative isolate [overflow-anchor:none]", !shown && "bg-paper shadow-paper", !byKeyboard() && "moves")}
-      style={{ width: WIDE, height: shown?.high ?? "60vh", "--right": `${Math.max(0, ...ends)}px` } as CSSProperties}
+      className={cn("sheet relative isolate w-(--wide) [overflow-anchor:none]", !shown && "bg-paper shadow-paper", !byKeyboard() && "moves")}
+      style={{ height: shown?.high ?? "60vh", "--right": `${Math.max(0, ...ends)}px` } as CSSProperties}
       onClick={pressed}
       onFocus={({ target }) => setFocused(target.matches(":focus-visible") ? target.dataset.spot : undefined)}
       onBlur={() => setFocused(undefined)}
@@ -192,9 +192,9 @@ function Hung({ strip: { look, rects }, from = { left: 0, top: 0 }, children }: 
   const moves = byKeyboard() ? "" : "moves";
   return (
     <>
-      <span aria-hidden className={cn("ink-line", moves)} style={{ left: start - from.left, top: at, width: WIDE - start }} />
+      <span aria-hidden className={cn("ink-line", moves)} style={{ left: start - from.left, top: at, width: `calc(var(--wide) - ${start}px)` }} />
       {/* A press in here is no press on the line. */}
-      <div className={cn("hung", moves)} style={{ left: WIDE - from.left, top: at }} onClick={(event) => event.stopPropagation()}>
+      <div className={cn("hung", moves)} style={{ left: `calc(var(--wide) - ${from.left}px)`, top: at }} onClick={(event) => event.stopPropagation()}>
         {children}
       </div>
     </>
@@ -206,7 +206,7 @@ const rectStyle = ({ left, top, width, height }: Rect, from: Pick<Rect, "left" |
 const filledStyle = (rect: Rect, from: Rect, boxes: Rect[]): CSSProperties => {
   const { width: minWidth, height: minHeight, ...at } = rectStyle(rect, from);
   const next = boxes.filter(({ left, top }) => left > rect.left && Math.abs(top - rect.top) < rect.height).map(({ left }) => left - 4);
-  return { ...at, minWidth, minHeight, width: "max-content", maxWidth: Math.max(rect.width, Math.min(WIDE - 40, ...next) - rect.left) };
+  return { ...at, minWidth, minHeight, width: "max-content", maxWidth: `max(${rect.width}px, min(var(--wide) - 40px, ${Math.min(9999, ...next)}px) - ${rect.left}px)` };
 };
 /** How long something waits until the wave down the page has reached it. */
 const waits = ({ top }: Rect, wave = Infinity) => ({ "--wait": `${Math.min(Math.max(top - wave, 0), 800)}ms` }) as CSSProperties;
