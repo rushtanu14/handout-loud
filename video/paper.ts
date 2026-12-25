@@ -12,6 +12,8 @@ export interface Paper {
   deep: number;
   /** In reading order, with the names the app gives them, such as "red line, Needs color to follow, line 10". */
   mats: [name: string, mat: Mat][];
+  /** The middle of the answer that the teacher typed in the dark. */
+  answer?: { x: number; z: number };
 }
 
 /** Runs in the app. Reads where the strips are, then hides everything that lies on the page, except the boxes and what is in them. */
@@ -30,7 +32,8 @@ function bare(wide: number) {
     return [strip.getAttribute("aria-label")!, { x: (left - corner.left) * unit, z, wide: width * unit, deep, rows, many: Math.max(1, Math.round((width * unit * rows) / deep / 1.16 - 0.4)) }];
   });
   for (const part of sheet.querySelectorAll<HTMLElement>(":scope > ol, :scope > ol *")) part.style.visibility = part.matches(".box") ? "visible" : "hidden";
-  return { wide, deep: corner.height * unit, mats };
+  const typed = sheet.querySelector(".pen")?.getBoundingClientRect();
+  return { wide, deep: corner.height * unit, mats, answer: typed && { x: (typed.left + typed.width / 2 - corner.left) * unit, z: (typed.top + typed.height / 2 - corner.top) * unit } };
 }
 
 /** The app's page as a picture, and what lies on it. For the recorder, with a page that shows the worksheet. */

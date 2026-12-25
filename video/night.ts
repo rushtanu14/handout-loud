@@ -105,7 +105,9 @@ export const light: Scene = {
   length: 9,
   async build(stage) {
     stage.className = "night";
-    const see = table(stage, await paper("after"));
+    const sheet = await paper("after");
+    const { x, z } = sheet.answer!;
+    const see = table(stage, sheet);
     add(stage, `<div class="scrim"></div>`);
     const low = captions(stage, [[2.4, 5, "That was the graph."], [5.4, 8.8, "You read it without seeing it."]]);
     return (t) => {
@@ -114,8 +116,8 @@ export const light: Scene = {
         const c = path(t, [
           [0, { ex: 92, ey: 88, ez: 158, ax: 84, az: 84, zoom: 1.6, blur: 0.06, wide: 62 }],
           [3.6, { ex: 90, ey: 82, ez: 154, ax: 84, az: 83, zoom: 1.6, blur: 0.06, wide: 62 }, linear],
-          [6.2, { ex: 13, ey: 12, ez: 130, ax: 20, az: 110, zoom: 1.6, blur: 0.22, wide: 46 }],
-          [9, { ex: 15, ey: 12, ez: 129.5, ax: 21, az: 110, zoom: 1.6, blur: 0.22, wide: 46 }, linear],
+          [6.2, { ex: x - 8, ey: 13, ez: z + 23, ax: x + 1, az: z + 2.5, zoom: 1.6, blur: 0.22, wide: 46 }],
+          [9, { ex: x - 6, ey: 13, ez: z + 22, ax: x + 2, az: z + 2.5, zoom: 1.6, blur: 0.22, wide: 46 }, linear],
         ]);
         return { eye: [c.ex, c.ey, c.ez], at: [c.ax, c.az], zoom: c.zoom, blur: c.blur, light: lampAt(catches(t, LIT), c.ax, c.az, c.wide), mats: [] };
       });
