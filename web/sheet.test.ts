@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import { image, makeDocx, p, run } from "../core/sample.ts";
-import { button, close, finish, hasFocus, left, openFile, openNext, openSample, passesAxe, PICTURE, sheet, skip, start, strip, visit } from "./testing.ts";
+import { button, close, finish, hasFocus, inSight, left, openFile, openNext, openSample, passesAxe, PICTURE, sheet, skip, start, strip, visit } from "./testing.ts";
 
 const SAMPLE = readFileSync(new URL("../public/sample.docx", import.meta.url));
 
@@ -123,6 +123,19 @@ const hidden = (page: Page) =>
     return own === document.body || seen.length === 2 || (seen.length && height > innerHeight / 2) ? "" : `${own.ariaLabel ?? own.textContent} at ${Math.round(top)} to ${Math.round(bottom)}`;
   });
 
+/** How much of what the screen shows there is yellow. `reader` is an empty page, which may look into a picture. */
+async function yellow(what: Locator, reader: Page) {
+  await what.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  return reader.evaluate(async (png) => {
+    const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+    const canvas = new OffscreenCanvas(picture.width, picture.height).getContext("2d")!;
+    canvas.drawImage(picture, 0, 0);
+    const { data } = canvas.getImageData(0, 0, picture.width, picture.height);
+    const pixels = Array.from({ length: data.length / 4 }, (_, i) => data.subarray(4 * i, 4 * i + 3));
+    return pixels.filter(([red, green, blue]) => red > 200 && green > 150 && blue < 120).length / pixels.length;
+  }, (await what.screenshot()).toString("base64"));
+}
+
 describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () => {
   before(start);
   after(close);
@@ -145,6 +158,22 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
         assert.ok(await page.locator(".strip.box").count());
       }));
   }
+
+  test("the same math twice on one line is two strips, and each is decided on its own", () =>
+    visit({}, async (page) => {
+      await openFile(page, "Twice.docx", sheet("1. Solve x^2 = 16. How many answers does x^2 = 16 have? ____"));
+      await left(page, 3).waitFor();
+      const math = strip(page, "Math typed as plain text");
+      await math.nth(1).click();
+      assert.deepEqual([await page.locator("form").count(), await misplaced(page)], [1, []]);
+      await redrawn(page, () => button(page, "Leave it as it is").click());
+      await left(page, 2).waitFor();
+      await math.click();
+      await hasFocus(page.locator("math-field"));
+      await redrawn(page, () => button(page, "Use this equation").click());
+      await left(page, 1).waitFor();
+      assert.deepEqual(await misplaced(page), []);
+    }));
 
   test("the list has the same spots, on a small screen and when the page cannot be drawn", () =>
     visit({}, async (page) => {
@@ -177,6 +206,45 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
         }
       }));
   }
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`a contrast theme in ${colorScheme} shows every dome, every word on domes, and which line is read`, () =>
+      visit({ colorScheme, forcedColors: "active", reducedMotion: "reduce" }, async (page) => {
+        await openSample(page);
+        await strip(page, "red line, Needs color to follow").click(); // so the band has such words too
+        await page.keyboard.press("Escape");
+        const reader = await page.context().newPage();
+        for (const one of await page.locator("[data-spot]").all()) assert.ok((await yellow(one, reader)) > 0.15, (await one.getAttribute("aria-label"))!);
+        await page.setViewportSize(NARROW);
+        await listed(page);
+        assert.deepEqual(await page.locator(".domes.foot").evaluateAll((words) => words.filter((one) => getComputedStyle(one).color !== getComputedStyle(one.closest("p")!).color).map((one) => one.textContent)), []);
+        const bars = await page.locator("[data-stop]").evaluateAll((lines) => lines.map((line) => getComputedStyle(line).borderLeftColor));
+        assert.equal(bars.filter((bar) => bar !== bars[0]).length, 1);
+      }));
+  }
+
+  test("where the column covers the end of a line, going to that line brings it out, and a short line lets the sheet go back", () =>
+    visit({ viewport: { width: 960, height: 700 }, reducedMotion: "reduce" }, async (page) => {
+      await openFile(page, "Cells.docx", sheet(`Name: ${"_".repeat(26)} Date: ${"_".repeat(18)} Period: ____`, "Read this."));
+      const period = strip(page, "Blank, not heard").nth(2);
+      await period.waitFor();
+      const left = () => page.locator(".sheet").evaluate((sheet) => sheet.getBoundingClientRect().left);
+      const atRest = await left();
+      assert.equal(await inSight(period), false);
+      await page.locator('[data-stop="1"]').click({ position: { x: 9, y: 9 } }); // on "Name"
+      assert.ok(await inSight(period));
+      await page.locator('[data-stop="2"]').click();
+      assert.equal(await left(), atRest);
+      await page.keyboard.press("ArrowUp");
+      assert.ok(await inSight(period));
+      // All of this line is under the column, and it is the current one from the start. Its bar on the track brings it out.
+      await openFile(page, "Fox.docx", Buffer.from(makeDocx(p(run("Name: ________"), '<w:jc w:val="right"/>') + p(run("Read this.")))));
+      const name = strip(page, "Blank, not heard");
+      await name.waitFor();
+      assert.equal(await inSight(name), false);
+      await page.getByRole("slider", { name: "Line" }).click({ position: { x: 9, y: 20 } });
+      assert.ok(await inSight(name));
+    }));
 
   for (const viewport of [{ width: 1280, height: 800 }, { width: 960, height: 600 }, NARROW, { width: 320, height: 200 }]) {
     test(`Tab reaches every spot at ${viewport.width} by ${viewport.height}, and what has the focus is in view`, () =>

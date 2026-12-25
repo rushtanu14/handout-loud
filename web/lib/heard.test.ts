@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { DOMParser } from "@xmldom/xmldom";
 import { boxesOf } from "../../core/boxes.ts";
+import { applyFix } from "../../core/fix.ts";
 import { review, say, sayMath, startSpeech } from "../../core/listen.ts";
 import { readDocx } from "../../core/read-docx.ts";
 import { makeDocx, p, run } from "../../core/sample.ts";
 import { NotReadable } from "../../core/text.ts";
 import type { Block, TableBlock, TextBlock } from "../../core/types.ts";
 import { writeDocx } from "../../core/write-docx.ts";
-import { listen } from "./heard.ts";
+import { keyOf, listen, numbered } from "./heard.ts";
 import { nameOf, type Stop, spoken, spotsIn } from "./line.ts";
 import { fromPlain, toMathml, toPlain, typedPlain } from "./plain-math.ts";
 import { prepare } from "./sample.ts";
@@ -76,6 +77,23 @@ test("the name of a spot starts with its words, and says what is wrong and where
   assert.deepEqual(sheet.flatMap((_, i) => spotsIn(stopsOf(sheet, i, false))).map(nameOf), ["red line, Needs color to follow, line 1", "Blank, not heard, line 1", "Room for an answer, not heard, line 2"]);
   const [header] = review({ lang: "en", blocks: [], lost: [], elsewhere: [["header", "Name: ____"]] }).file;
   assert.equal(nameOf({ key: "", path: [], problem: header, said: "" }), "Not heard, in the file's header");
+});
+
+test("the same math twice on one line is two spots, and each keeps its key when the other one is mended", () => {
+  const sheet = { lang: "en", blocks: [line({ parts: [text("Is x^2 = 9 the same as x^2 = 9?")] })], lost: [], elsewhere: [] };
+  const [{ block, problems }] = numbered(review(sheet), []).blocks;
+  const stops = listen(0, block, problems, new Map(), false);
+  assert.deepEqual(shape(stops), ["Is <x 2 equals 9> the same as <x 2 equals 9>?"]);
+  const keys = spotsIn(stops).map(({ key }) => key);
+  assert.equal(keys[0], "0 typed-math  x^2 = 9"); // as in the worksheets that were kept before there was a number
+  for (const [i, { part, found, from }] of problems.entries()) {
+    const fix = { kind: "equation", part: part!, mathml: "<mi>y</mi>", found, from } as const;
+    const [after] = numbered(review(applyFix(sheet, [0], fix)), [{ path: [0], fix, problem: problems[i] }]).blocks;
+    assert.deepEqual(after.problems.map((problem) => keyOf(0, problem)), [keys[1 - i]]);
+  }
+  // Signs come twice as well.
+  const [signs] = numbered(review({ ...sheet, blocks: [line({ parts: [text("Is ~p true? "), blank(1), text(" Is ~q true? "), blank(2)] })] }), []).blocks;
+  assert.deepEqual(signs.problems.filter(({ code }) => code === "sign").map((problem) => keyOf(0, problem)), ["0 sign  ~", "0 sign  ~ 1"]);
 });
 
 test("a line that did not change keeps its stops, so a fix in a long worksheet stays quick", () => {

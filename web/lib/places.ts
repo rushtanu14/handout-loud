@@ -136,14 +136,16 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
     return beside(given ? at(left, bottom - STRIP - 1 - ROOM, Math.min(Math.max(zero.right - 20 - left, SHORT), 4 * SHORT), STRIP + 2 * ROOM) : at(left, bottom - STRIP - 1, SHORT, STRIP));
   }
 
-  /** Where a line stands, for the bar beside the one that is read. It starts where its words start. */
-  function stopAt({ line, row }: Stop): Rect {
+  /** Where a line stands, for the bar beside the one that is read. It starts where its words start, and they end at `end`. */
+  function stopAt({ line, row }: Stop): Rect & { end: number } {
     const table = cells.get([line, 0, 0].join());
     const elements = row !== undefined ? [cells.get([line, row, 0].join())!.closest("tr")!] : table ? [table.closest("table")!] : lines.get(`${line}`)!.elements;
     const boxes = elements.map((element) => element.getBoundingClientRect());
     const [top, bottom] = [Math.min(...boxes.map((box) => box.top)), Math.max(...boxes.map((box) => box.bottom))];
     const start = table ? boxes[0].left : startOf(elements[0], scale);
-    return at(start, top, Math.max(...boxes.map((box) => box.right)) - start, bottom - top);
+    const right = Math.max(...boxes.map((box) => box.right));
+    const end = table ? right : Math.max(start, ...elements.flatMap(rowsOf).map((words) => words.right));
+    return { ...at(start, top, right - start, bottom - top), end: Math.ceil(end - zero.left) };
   }
 
   return { stripFor, stopAt };

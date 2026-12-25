@@ -16,7 +16,7 @@ test("an equation made without asking is the one the teacher's own form starts w
   for (const line of ["x{2} - 5x + 6 = 0", "3{x + 1} = 27", "2{3} · 2{4} = 2{7}", "v{2} = v[0]{2} + 2ad", "2(x + 3){2} - 1", "AB{2} + BC{2} = AC{2}", "12 in{2}", "9.8 m/s{2}", "2.7 g/cm{3}", "mol/dm{3}", "1 kg·m/s{2}", "10{-3} m", "f(x) = x{2} + 1", "x{2} ≤ 4", "((x + 1){2} - 3){2} = 0"]) {
     const parts = line.split(/([{[][^}\]]*[}\]])/).filter(Boolean).map((text): Part => (/^[{[]/.test(text) ? { type: "text", text: text.slice(1, -1), script: text[0] === "{" ? "sup" : "sub" } : { type: "text", text }));
     const [typed] = typedMath(parts);
-    assert.equal(sayMath(safeMathml(raisedMath(parts, typed)!)), heard(typedPlain(parts, typed.text)), line);
+    assert.equal(sayMath(safeMathml(raisedMath(parts, typed)!)), heard(typedPlain(parts, typed.from)), line);
   }
 });
 

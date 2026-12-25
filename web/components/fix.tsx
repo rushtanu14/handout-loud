@@ -340,7 +340,7 @@ function Equation({ block, problem, typed, other, draft, onDraft, onFix, onLeave
       other={other}
       onSubmit={() => {
         try {
-          onFix({ kind: "equation", part: problem.part!, mathml: field.current?.mathml() ?? "", found: problem.found });
+          onFix({ kind: "equation", part: problem.part!, mathml: field.current?.mathml() ?? "", found: problem.found, from: problem.from });
         } catch (reason) {
           if (!(reason instanceof NotReadable)) throw reason;
           return reason.message;
@@ -356,7 +356,7 @@ function Equation({ block, problem, typed, other, draft, onDraft, onFix, onLeave
               {problem.code === "equation-picture" ? "If it is an equation, type it here" : "Type it as an equation"}
             </p>
             <Suspense fallback={<p className="min-h-58 text-lg @lg:min-h-45">Getting the formula field.</p>}>
-              <EquationField ref={field} typed={typed} found={problem.found} draft={draft?.text} describedBy={`${id} ${wrong ?? ""}`} invalid={!!wrong} onWrite={(text) => onDraft({ text })} />
+              <EquationField ref={field} typed={typed} problem={problem} draft={draft?.text} describedBy={`${id} ${wrong ?? ""}`} invalid={!!wrong} onWrite={(text) => onDraft({ text })} />
             </Suspense>
           </div>
         </>

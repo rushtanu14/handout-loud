@@ -10,7 +10,7 @@ import { clip } from "../../core/text.ts";
 import type { Fix, Path, Problem } from "../../core/types.ts";
 import { type Open, setSteps, type Step } from "./desk.ts";
 import { withSteps } from "./engine.ts";
-import { keyOf, listen } from "./heard.ts";
+import { keyOf, listen, numbered } from "./heard.ts";
 import { type Spot, spoken, spotsIn } from "./line.ts";
 import { byKeyboard } from "./motion.ts";
 import { play, stop } from "./voice.ts";
@@ -61,7 +61,7 @@ export function bringUpOpen() {
 export function useBench(open: Open) {
   const { worksheet, steps, note } = open;
   const sheet = useMemo(() => withSteps(worksheet, steps), [worksheet, steps]);
-  const { blocks, file } = useMemo(() => review(sheet), [sheet]);
+  const { blocks, file } = useMemo(() => numbered(review(sheet), steps), [sheet]);
   const boxes = useMemo(() => boxesOf(sheet.blocks), [sheet]);
   const count = [...boxes.values()].flat().length;
   /** The rules that find the questions miss some, so this never says that every question has a box. */
@@ -82,12 +82,12 @@ export function useBench(open: Open) {
     const outside = file.filter(({ code }) => code === "outside-page").filter((_, k) => !/text$/.test(sheet.elsewhere[k][0]));
     const notes = file.filter((problem) => !outside.includes(problem));
     const spots = [...open(-1, outside).map((problem): Spot => ({ key: keyOf(-1, problem), path: [], problem, said: "" })), ...spotsIn(stops)];
-    const sure = groupsOf(sheet, boxes, isLeft).sure.filter(({ kind }) => kind !== "boxes" || !given);
+    const sure = groupsOf(sheet, boxes, isLeft, { blocks, file }).sure.filter(({ kind }) => kind !== "boxes" || !given);
     const certain = new Set(sure.flatMap(({ spots }) => spots.flatMap(({ path, problem }) => (problem ? [keyOf(path[0], problem)] : []))));
     return { stops, spots, sure, yours: spots.filter(({ key, problem }) => problem && !certain.has(key)), outside, notes };
   }, [sheet, steps]);
 
-  /** The line that is read, or that would be read next. It is the first one until somebody goes somewhere. */
+  /** The line that is read, or that would be read next. It is the first one until somebody goes somewhere, and until then `at` is empty. */
   const [at, setAt] = useState("");
   const [playing, setPlaying] = useState(false);
   const [openKey, setOpenKey] = useState<string>();
@@ -207,5 +207,5 @@ export function useBench(open: Open) {
     return !sort ? [] : spots.flatMap((spot) => (sortOf(spot.problem) === sort ? [{ path: spot.path, fix: fix?.kind === "blanks" ? { ...fix, blanks: spot.problem!.blanks! } : fix, problem: spot.problem }] : []));
   };
 
-  return { open, sheet, blocks, boxes, count, given, noSpace, questions, stops, spots, sure, yours, outside, notes, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
+  return { open, sheet, blocks, boxes, count, given, noSpace, questions, stops, spots, sure, yours, outside, notes, at, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
 }

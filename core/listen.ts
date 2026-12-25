@@ -307,7 +307,7 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
   }
   const typed = typedMath(parts);
   for (const { text: found, from } of typed)
-    flag('typed-math', `The student hears "${clip(sayWords(found))}", because this math is typed as plain text and ${/\|/.test(found) ? 'its bars are silent' : /√/.test(found) ? 'nobody hears where the root ends' : 'its powers or roots are lost'}.`, { part: from[0], found });
+    flag('typed-math', `The student hears "${clip(sayWords(found))}", because this math is typed as plain text and ${/\|/.test(found) ? 'its bars are silent' : /√/.test(found) ? 'nobody hears where the root ends' : 'its powers or roots are lost'}.`, { part: from[0], from: from[1], found });
   for (const { why, ...more } of lostWords(block, typed)) flag('sign', why, more);
   const gap = gapsIn(block, usedNames, typed);
   if (gap) flag('gap', `The student hears "${clip(sayWords(clipAround(text, gap.at).replaceAll('\uFFFC', ' ')))}", and not that there may be a gap.`, { part: gap.part, found: gap.found, blanks: gap.blanks });

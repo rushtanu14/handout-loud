@@ -49,7 +49,7 @@ function fixed(worksheet: Worksheet, block: Block, fix: Exclude<Fix, { kind: 'le
   if (fix.kind === 'blanks') return fix.blanks.reduceRight<Block>((now, [part, text]) => fixed(worksheet, now, { kind: 'reword', part, text }), block);
 
   const part = block.parts[fix.part];
-  if (fix.kind === 'equation') return withEquation(block, fix.part, { type: 'math', mathml: safeMathml(fix.mathml), problems: [] }, fix.found);
+  if (fix.kind === 'equation') return withEquation(block, fix.part, { type: 'math', mathml: safeMathml(fix.mathml), problems: [] }, fix.found, fix.from);
   if (fix.kind === 'reword') {
     if (part?.type !== 'text') throw new TypeError('Only words can be reworded.');
     let n = Math.max(0, ...Array.from(textBlocks([...worksheet.blocks, block]), (b) => b.block.parts).flat().map((p) => (p.type === 'blank' ? p.n : 0)));
@@ -128,11 +128,11 @@ function reworded(was: TextPart[], text: string, crossedOut: boolean): TextPart[
   return out;
 }
 
-function withEquation(block: TextBlock, at: number, equation: Part, found?: string): TextBlock {
+function withEquation(block: TextBlock, at: number, equation: Part, found?: string, offset = 0): TextBlock {
   const part = block.parts[at];
   if (!part || part.type === 'blank') throw new TypeError('There is nothing here to turn into an equation.');
   const here = typedMath(block.parts).filter(({ from, to }) => at >= from[0] && at <= to[0]);
-  const typed = here.find(({ text, from }) => text === found && from[0] === at) ?? here[0];
+  const typed = here.find(({ text, from }) => text === found && from[0] === at && from[1] >= offset) ?? here[0];
   let parts = block.parts.with(at, equation);
   if (part.type === 'text' && typed) {
     const [first, start] = typed.from;

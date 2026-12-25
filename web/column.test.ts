@@ -114,7 +114,7 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
           assert.ok(await inSight(field), (await one.getAttribute("aria-label"))!);
           await button(page, "Close").evaluate((close: HTMLElement) => close.click());
         }
-        await title(page).focus();
+        await page.locator('[data-stop="3"]').click(); // all of this short line is beside the column anyway
         assert.equal(await left(), atRest);
       }));
   }

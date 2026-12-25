@@ -1,6 +1,6 @@
 import { convertAsciiMathToLatex, convertLatexToAsciiMath, convertLatexToMathMl } from "mathlive";
 import { safeMathml } from "../../core/mathml.ts";
-import { NotReadable, typedMath } from "../../core/text.ts";
+import { NotReadable, type TypedMath, typedMath } from "../../core/text.ts";
 import type { Part } from "../../core/types.ts";
 
 /** What MathLive draws but leaves out of its MathML, or writes so that it is heard as something else, and what to give it instead. */
@@ -96,10 +96,10 @@ export function toPlain(latex: string): string {
   return !latex || comesBack(text) ? text : latex;
 }
 
-/** The math a teacher typed as text, with its raised and lowered letters written as ^ and _. `found` says which, when a line has more than one. */
-export function typedPlain(parts: Part[], found?: string): string {
+/** The math a teacher typed as text, with its raised and lowered letters written as ^ and _. `at` says where it starts, when a line has more than one. */
+export function typedPlain(parts: Part[], at?: TypedMath["from"]): string {
   const all = typedMath(parts);
-  const typed = all.find(({ text }) => text === found) ?? all[0];
+  const typed = all.find(({ from }) => `${from}` === `${at}`) ?? all[0];
   if (!typed) return "";
   const [first, start] = typed.from;
   const [last, end] = typed.to;
