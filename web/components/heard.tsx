@@ -20,7 +20,7 @@ export const Heard = memo(function Heard({ pieces, at = -1, buttons, opened }: P
     from += text.length;
     const look = box ? "answer" : spot && (words ? "domes foot" : "domes gap");
     const shown = look ? (
-      <span className={look} style={{ "--wide": spot?.box ? 3.8 : 2 } as CSSProperties}>
+      <span className={look} data-open={(spot && spot.key === opened) || undefined} style={{ "--wide": spot?.box ? 3.8 : 2 } as CSSProperties}>
         {said}
       </span>
     ) : (

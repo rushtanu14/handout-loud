@@ -7,7 +7,7 @@ import { type Box, type Boxes, boxesOf } from './boxes.ts';
 import { applyFix, blockAt } from './fix.ts';
 import { groupsOf } from './groups.ts';
 import { hear, problems, review, say, sayBox, sayMath, startSpeech } from './listen.ts';
-import { hasPlaceToAnswer, withoutSpace } from './questions.ts';
+import { asks, hasPlaceToAnswer, withoutSpace } from './questions.ts';
 import { marksOf } from './marks.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
@@ -76,7 +76,9 @@ function sheet(seed: number) {
       () => drawing(`${shape('')}${textBox(p(run(words())))}`, random() < 0.5 ? ' descr="A cell"' : ''),
       () => (emptyCells++, drawing(textBox(p('')))),
     ])();
-  const paragraph = () => p(`${run(`${mark()} `)}${some(4, inline)}`, pick(['', '', style('Heading2'), style('nothing'), ...[0, 1, 2].map((l) => `<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr>`)]));
+  const COLONS = ['the ratio 12:16 ', '3:4 = x:12 ', '3 : 4 ', '1:2:3 ', 'at 8:15 ', 'puppy : dog :: kitten : ', 'hot:cold::up:down ', 'Note: see 4 : 5 ', '3 cats : 4 dogs ', 'the ratio of boys : girls ', '9:3:3:1 ', 'Scale: 1 cm : 5 km ', 'AB : BC = 3 : ', 'Na+ and Cl- ', '0.333... ', '1 + 2 + ... + 9 ', '3 : 4 ', 'mix it 2:1 ', '3x^2 : 4x = 5 : (x + 1) ', '(a : b) = 2 : 5 '];
+  const SUMS = ['2) 6)72 ', '7 ) 84 ', 'a) 5)65 b) 3)27 ', 'puppy : dog :: kitten : cat ']; // on lines of their own, where no cell is empty for them
+  const paragraph = () => seed >= LATER && random() < 0.15 ? p(run(pick(SUMS))) : p(`${seed < LATER ? run(`${mark()} `) : run(random() < 0.6 ? pick(COLONS) : `${mark()} `)}${seed < LATER || random() < 0.6 ? some(4, inline) : ''}`, pick(['', '', style('Heading2'), style('nothing'), ...[0, 1, 2].map((l) => `<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr>`)]));
   const table = (deep: number): string => {
     const [high, wide] = [1 + below(4), 1 + below(4)];
     const cells = Array.from({ length: high }, () => Array.from({ length: wide }, () => (random() < 0.35 ? '' : some(2, () => block(deep - 1)))));
@@ -85,7 +87,7 @@ function sheet(seed: number) {
     cells.forEach((row, r) => row.forEach((content, c) => {
       if (content || (corner && r + c === 0)) return;
       emptyCells++;
-      const numbered = (next: string) => /^<w:p><w:pPr><w:numPr>/.test(next);
+      const numbered = (next: string) => /^<w:p><w:pPr><w:numPr>/.test(next) || asks(next.replace(/<[^>]*>/g, ' '));
       if ([...row, ...(cells[r - 1] ?? [])].some(numbered)) mayBeLeft++; // after the last question of a grid, or next to b), c) and d)
     }));
     return `<w:tbl>${cells.map((row, r) => `<w:tr>${r === 0 && random() < 0.4 ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${row.map((content) => `<w:tc>${content || p('')}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
@@ -96,7 +98,8 @@ function sheet(seed: number) {
     return p(run(`${word} ${more}`, '<w:b/>'));
   };
   const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : random() < 0.2 ? bold(deep) : paragraph());
-  const body = (random() < 0.5 ? p(run(mark()), style('Heading1')) : '') + some(7, () => block(2));
+  const written = (random() < 0.5 ? p(run(mark()), style('Heading1')) : '') + some(7, () => block(2));
+  const body = /<w:(?:t|drawing)[ >]/.test(written) ? written : written + p(run(mark())); // a sheet of empty cells has nothing to change
   const bytes = makeDocx(body, [['good', 'hyperlink', 'https://example.org/?a=1&b="2"', 'External'], ['bad', 'hyperlink', 'javascript:alert(1)', 'External']]);
   const trace = {} as Trace;
   return { bytes, trace, worksheet: readDocx(bytes, DOMParser, trace), marks, blanks, mathBlanks, emptyCells, mayBeLeft, random, below, pick };
@@ -129,8 +132,12 @@ const freeze = <T>(value: T): T => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) Object.values(Object.freeze(value)).forEach(freeze);
   return value;
 };
+/** From this one on they also have ratios, analogies, divisions, ions, and dots. The ones before stay as they were, for the list below. */
+const LATER = 10_000;
+/** These broke a rule once, when ten times as many were tried: signs inside brackets, a name beside an equation, a box that goes and moves the next one. */
+const ONCE = [358, 591, 632, 733, 763, 804, 1032, 1181, 1196, 1762, 2474, 2499];
 const each = (check: (s: ReturnType<typeof sheet>) => void) => {
-  for (let seed = 0; seed < RUNS; seed++) {
+  for (const seed of [...Array(RUNS).keys(), ...ONCE, ...Array.from({ length: RUNS / 3 }, (_, k) => LATER + k)]) {
     try {
       const made = sheet(seed);
       freeze(made.worksheet); // so any change to the worksheet by review, toPage or a fix throws
@@ -188,7 +195,7 @@ test(`${RUNS} random worksheets: a sign nobody hears belongs to one spot, and wi
       const { parts } = block;
       const unheard = (parts: Part[]) => hear({ ...block, parts }).flatMap(({ silent, part = 0, from, to }) => (silent && from !== undefined ? [{ part, at: startOf(parts, part) + from, signs: flatText([parts[part]]).slice(from, to) }] : []));
       const spots = problems(block).filter(({ code }) => code === 'sign');
-      const minus = problems(block).filter(({ code }) => code === 'minus').map(({ part, from }) => startOf(parts, part!) + from!);
+      const minus = problems(block).filter(({ code }) => code === 'minus' || code === 'ratio').map(({ part, from }) => startOf(parts, part!) + from!);
       const math = typedMath(parts);
       assert.deepEqual(problems(block).filter(({ code }) => code === 'typed-math').map(({ found }) => found), math.map(({ text }) => text));
       for (const { part, at } of unheard(parts)) {
@@ -197,7 +204,8 @@ test(`${RUNS} random worksheets: a sign nobody hears belongs to one spot, and wi
       }
       for (const { part, ready } of spots) for (const { line } of ready!) {
         const next = blockAt(applyFix(worksheet, path, { kind: 'reword', part: part!, text: line }), path) as TextBlock;
-        assert.ok(unheard(next.parts).length < unheard(parts).length, line);
+        const silent = (parts: Part[]) => unheard(parts).flatMap(({ signs }) => signs.match(/[^\p{L}\p{N}\s]/gu) ?? []).length;
+        assert.ok(silent(next.parts) < silent(parts), line);
         assert.ok(!problems(next).some((spot) => spot.code === 'sign' && wordsAround(next.parts, spot.part!)[0] === wordsAround(parts, part!)[0]), line);
       }
     }
@@ -221,7 +229,7 @@ test(`${RUNS} random worksheets: one press leaves nothing of what it puts right,
     for (const { was, now } of sure) assert.ok(was !== now && now, was);
     assert.deepEqual(writeDocx(bytes, fixes.map(({ path, fix }) => ({ path, fix: fix! })), DOMParser).left, []);
   });
-  assert.ok(['boxes', 'minus', 'math', 'heading'].every((kind) => seen.get(kind)! > 20), JSON.stringify([...seen]));
+  assert.ok(['boxes', 'minus', 'ratio', 'analogy', 'division', 'math', 'heading'].every((kind) => seen.get(kind)! > 20), JSON.stringify([...seen]));
 });
 
 // Reads the page strictly: anything that looks like a tag has to be one the page is allowed to write.
@@ -351,7 +359,7 @@ test(`${RUNS} random equations: every one passes the page's gate unchanged and h
 
 test(`${RUNS} random worksheets: a copy of the Word file with the fixes in it reads as the fixed worksheet, and nothing else in it changes`, () => {
   /** What a worksheet says. Ids and what only the student page has are not in the file. */
-  const said = ({ lost: _, ...rest }: Worksheet) => JSON.parse(JSON.stringify(rest, (key, value) => (['id', 'n', 'checked', 'answer', 'part', 'sub', 'asks'].includes(key) ? undefined : Array.isArray(value) ? value.filter((part) => !part?.added) : value || undefined)));
+  const said = ({ lost: _, ...rest }: Worksheet) => JSON.parse(JSON.stringify(rest, (key, value) => (['id', 'n', 'checked', 'answer', 'part', 'sub', 'asks', 'about'].includes(key) ? undefined : Array.isArray(value) ? value.filter((part) => !part?.added) : value || undefined)));
   each(({ bytes, trace, worksheet, below, pick }) => {
     const after = (steps: ReturnType<typeof anyFix>[]) => steps.reduce((now, { path, fix }) => applyFix(now, path, fix), worksheet);
     let steps: ReturnType<typeof anyFix>[] = [];

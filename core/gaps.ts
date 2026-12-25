@@ -71,7 +71,7 @@ function wideGaps(text: string): Gap[] {
     const inSum = /(?:[\p{L}\d)\uFFFC]\s*[=+−–×÷·*-]|[\d)\uFFFC]\s*x)$/u.test(said) && (/^[=+−–×÷·*<>-]/.test(after) || (said.endsWith('=') && goesOn)) && !(isDots && /\+.*\+/.test(said)); // not "1 + 2 + … = 10"
     const inRow = !isDots && said.endsWith(',') && after[0] === ','; // "3, 6,     , 12", but not "1, 2, …, 10"
     const isFirst = /^(?:\(?\d{1,3}[.)])?$/.test(said) && !isTab && /^(?:[+−–×÷·*-]|x(?=\s))\s?\d[^=]*=/.test(after); // "4) ..... + 5 = 12"
-    const isGap = inSentence || atStart || inSum || inRow || isFirst;
+    const isGap = !(isDots && /\d\.\d+$/.test(said)) && (inSentence || atStart || inSum || inRow || isFirst); // "Is 0.333... (a third) more?"
     if (isTab && !isGap) from = at; // the next column
     // About as wide on paper as before.
     const blank = ` ${'_'.repeat(Math.max(4, isDots ? 0 : (gap.length * (isTab ? 8 : 1)) >> 1))}${/^[.,;?!°%]|^$/.test(after) ? '' : ' '}`;

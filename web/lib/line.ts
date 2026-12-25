@@ -63,6 +63,7 @@ const SPOT: Record<Exclude<ProblemCode, "blank">, string> = {
   sign: "Sign that is not said",
   gap: "Place to write?",
   minus: "Minus that is not said",
+  ratio: "Ratio that is not said",
   link: "Link to another address",
   "answer-key": "Part for the teacher?",
   "outside-page": "Not heard",

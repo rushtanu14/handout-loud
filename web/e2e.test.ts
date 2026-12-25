@@ -447,7 +447,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
       await goBack(page, "Rivers.docx").click();
       await left(page, 3).waitFor(); // the color, the picture, and no place to answer
 
-      const lines = readDocx(file, DOMParser).blocks.map((block) => JSON.stringify(block, (key, value) => (key === "src" ? undefined : value)).length);
+      const lines = readDocx(file, DOMParser).blocks.map((block) => JSON.stringify(block, (key, value) => (["src", "asks"].includes(key) ? undefined : value)).length); // that version did not know "asks"
       await first({ id: `${Date.UTC(2026, 11, 1, 12)} 0.5`, lines: lines.join(" "), steps });
       await page.getByText("Last open Dec 1, 2026").waitFor(); // it did not count what is left
       await goBack(page, "Rivers.docx").click();
@@ -825,8 +825,8 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
       await finish(page);
       await hasFocus(end("Ready, except for 2 things"));
       assert.deepEqual(await page.locator("#hand-out + ul > li").allTextContents(), [
-        'Line 11, "4. Open the valve.": The student has no box to answer in.',
-        'Line 12, "graphic": The student has no box to answer in.',
+        "Line 11, no box to answer in",
+        "Line 12, no box to answer in",
       ]);
       const asItIs = page.getByText("Left as it is: Line 12."); // that counts as done, and is still named
       await asItIs.waitFor();
@@ -865,7 +865,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
       await left(page, 1).waitFor();
       await finish(page);
       await page.getByRole("heading", { name: "Ready, except for 1 thing" }).waitFor();
-      assert.match((await page.locator("#hand-out + ul > li").textContent())!, /^Not on the student page\. The student hears nothing for this, because it could not be read: "drop-down choices: mitosis, meiosis"\.$/);
+      assert.equal(await page.locator("#hand-out + ul > li").textContent(), 'Not on the student page, "drop-down choices: mitosis, meiosis" in your Word file');
       await button(page, "Not on the student page").click();
       await button(page, "Leave it as it is").click();
       await left(page, 0).waitFor();

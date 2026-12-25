@@ -17,6 +17,13 @@ const GAP = ' '.repeat(10);
 const sheet = (...lines: string[]) => makeDocx(lines.map((line) => (line.startsWith('<') ? line : p(run(line)))).join(''));
 const read = (bytes: Uint8Array<ArrayBuffer>) => readDocx(bytes, DOMParser);
 /** The questions of a worksheet: which line, and the words with the gaps. */
+test('a name stays a name when the math beside it becomes an equation', () => {
+  const sheet = readDocx(makeDocx(p(run('Use v_th for 2 × (4 + 3) = 14. ____'))), DOMParser);
+  const math = groupsOf(sheet, boxesOf(sheet.blocks)).sure.flatMap(({ spots }) => spots.flatMap(({ path, fix }) => (fix?.kind === 'equation' ? [{ path, fix }] : [])));
+  assert.equal(math.length, 1);
+  assert.deepEqual([asked(sheet), asked(applyFix(sheet, math[0].path, math[0].fix))], [[], []]);
+});
+
 const asked = (w: Worksheet) => review(w).blocks.flatMap(({ problems }, i) => problems.flatMap(({ code, found }) => (code === 'gap' ? [[i, found]] : [])));
 const names = ({ blocks }: Worksheet) => [...boxesOf(blocks).values()].flat().map(({ name }) => name);
 

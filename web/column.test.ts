@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Page } from "playwright-core";
-import { button, close, hasFocus, inSight, openFile, openNext, openSample, sheet, skip, start, strip, visit } from "./testing.ts";
+import { button, close, hasFocus, inSight, openFile, openNext, openSample, PICTURE, sheet, skip, start, strip, visit } from "./testing.ts";
 
 /** The number on top and the strips on the page say the same. */
 async function stands(page: Page, count: number) {
@@ -98,7 +98,17 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
       }
     }));
 
-  for (const viewport of [{ width: 900, height: 600 }, { width: 1180, height: 745 }]) {
+  for (const width of [1024, 1176]) {
+    test(`from 1024 px the column stands beside the whole sheet, at ${width} px`, () =>
+      visit({ viewport: { width, height: 768 }, reducedMotion: "reduce" }, async (page) => {
+        await openSample(page);
+        await stands(page, 14);
+        const [sheet, column] = await page.evaluate(() => [".sheet", ".column:not([hidden])"].map((part) => document.querySelector(part)!.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+        assert.ok(sheet.left > 0 && sheet.right < column.left, JSON.stringify([sheet, column]));
+      }));
+  }
+
+  for (const viewport of [{ width: 900, height: 600 }, { width: 1020, height: 745 }]) {
     test(`where the column lies over the sheet, a strip slides out beside its form, at ${viewport.width} px`, () =>
       visit({ viewport, reducedMotion: "reduce" }, async (page) => {
         await openSample(page);
@@ -142,6 +152,20 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
         "The question next to it3. Use the red line in the graph on the right to find the speed of the cart.",
         "Say what the picture shows, not the answer. Labels, units and values help.",
       ]);
+    }));
+
+  test("what is wrong moves the buttons of a form, and the second half of a double click decides nothing", () =>
+    visit({}, async (page) => {
+      await openFile(page, "Rivers.docx", sheet("Rivers", PICTURE));
+      await strip(page, /Picture with no description/).click();
+      await button(page, "Use this description").click();
+      const wrong = page.getByRole("alert").filter({ hasText: "Type what the picture shows first." });
+      await wrong.waitFor();
+      const { x, y } = (await button(page, "It is only decoration").boundingBox())!;
+      await page.mouse.click(x + 9, y + 9); // at once, as if it had come up under the pointer
+      assert.equal(await wrong.count(), 1);
+      await button(page, "It is only decoration").click(); // a moment later it counts
+      await wrong.waitFor({ state: "detached" });
     }));
 
   test("a long pile shows its first rows and the others on request, and every row leads to its own line", () =>

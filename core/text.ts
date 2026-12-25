@@ -1,6 +1,6 @@
 // Finds answer blanks and typed math in the words of a block. Used when a file is read and again when a teacher rewords it.
-import { LABEL, type Lost, lostDashes, lostSigns, SAID } from './signs.ts';
-import type { Block, Part, Picture } from './types.ts';
+import { EQUATION, LABEL, type Lost, lostColons, lostDashes, lostSigns, SAID } from './signs.ts';
+import type { About, Block, Part, Picture } from './types.ts';
 
 /** A problem with the file or the typed equation, not a bug. Its message is written for the teacher. */
 export class NotReadable extends Error {}
@@ -193,12 +193,18 @@ function pieces(text: string, math: string, places: number[]): [start: number, e
   return out;
 }
 
+/** Signs that belong to the number or the letter beside them: "$5", "50%", "½", "a′" and the "3!" of "(3! + 2) × 4", which ends no sentence. */
+const BESIDE = /[¼-¾⅐-⅞%¢′]|[$£€](?=\s?[\d.])|(?<=\p{L})['’](?=\s?[)\]=+×÷*/−–-])|(?<=[\p{L}\d)])!(?=\s?[-−–—+=×÷*/)\]])/gu;
+
 /** All math typed as plain text in a line, from left to right. */
 export function typedMath(parts: Part[]): TypedMath[] {
   const text = flatText(parts);
-  const places = [...Array.from(text.matchAll(/(?:sqrt|√)\s?\(/g), (m) => m.index), ...lostSigns(text).flatMap(({ from, words }) => (words.length ? [] : [from])), ...smallMath(parts)];
+  const signs = lostSigns(text);
+  const places = [...Array.from(text.matchAll(/(?:sqrt|√)\s?\(/g), (m) => m.index), ...signs.flatMap(({ from, words }) => (words.length ? [] : [from])), ...smallMath(parts)];
   if (!places.length) return [];
-  const math = parts.map((p) => (p.type !== 'text' ? '\uFFFC' : p.script ? p.text.replace(/\p{L}|[-−–—+]$/gu, (all) => '0'.repeat(all.length)) : p.text)).join(''); // a raised letter makes no word with the letter before it, and the sign of an ion takes nothing after it
+  const line = parts.map((p) => (p.type !== 'text' ? '\uFFFC' : p.script ? p.text.replace(/\p{L}|[-−–—+]$/gu, (all) => '0'.repeat(all.length)) : p.text)).join(''); // a raised letter makes no word with the letter before it, and the sign of an ion takes nothing after it
+  const factorials = new Set(signs.flatMap(({ from, words: [says] }) => (says === 'factorial' ? [from] : [])));
+  const math = line.replace(BESIDE, '0').replace(/!/g, (sign, k) => (factorials.has(k) ? '0' : sign));
   return pieces(text, math, places).map(([start, end]) => {
     const [endPart, endOffset] = placeOf(parts, end - 1);
     return { text: text.slice(start, end), start, end, from: placeOf(parts, start), to: [endPart, endOffset + 1] };
@@ -206,7 +212,7 @@ export function typedMath(parts: Part[]): TypedMath[] {
 }
 
 /** What counts as a number beside a dash, as a blank does: a lone "?", a shape or a small picture, the signs in "½", "x⁴", "90%", "25¢", "f'(2)" and "5! -", the point in "3 in. - 2 in.", and words such as "tens" in "8 tens - 5 tens" and "squared" in "x squared - 9 = 0". */
-const NUMBERS = /[■-◿★☆⬤♡\p{Extended_Pictographic}\uFE0F¼-¾⅐-⅞⁰-ₜ%∞'’′″∠∆˚$£€¢_]|(?<![^\s=+×÷*/(−–—\-])\?(?![^\s=+×÷*/)−–—\-])|!(?=\s?[-−–—+=×÷*/])|(?<=\d\s?(?:in|ft|yd|mi|lbs?|oz|pts?|qts?|gal|hrs?|min|sec|[ckm]?m|k?g|m?L))\.(?=\s?[-−–—+=×÷\d])|(?<=\d\s?)\p{Ll}{3,}|\b(?:squared|cubed|times|plus|factorial|prime)\b/gu;
+const NUMBERS = /[■-◿★☆⬤♡\p{Extended_Pictographic}\uFE0F¼-¾⅐-⅞⁰-ₜ%∞'’′″∠∆˚º℃℉$£€¢_]|(?<![^\s=+×÷*/(−–—\-])\?(?![^\s=+×÷*/)−–—\-])|!(?=\s?[-−–—+=×÷*/])|(?<=\d\s?(?:in|ft|yd|mi|lbs?|oz|pts?|qts?|gal|hrs?|min|sec|[ckm]?m|k?g|m?L))\.(?=\s?[-−–—+=×÷\d])|(?<=\d\s?)\p{Ll}{3,}|\b(?:squared|cubed|times|plus|factorial|prime)\b/gu;
 const SPREAD = /(?<=\S)[ \u00A0\t]+(?=[-−–—+×÷*·=](?:\s|$))|(?<=(?:^|\s)[-−–—+×÷*·])[ \u00A0\t]+(?=\S)/g;
 /** The dashes of a line that a voice passes over. */
 function dashesIn(parts: Part[]): Lost[] {
@@ -246,11 +252,21 @@ export function wordsAround(parts: Part[], at: number): [from: number, to: numbe
   return [from, to];
 }
 
+/** The colons that are lost. Math that is typed counts as the equation it becomes, so the same ones are lost before and after. */
+function colonsIn(parts: Part[], about?: About): Lost[] {
+  if (!parts.some((p) => p.type === 'text' && p.text.includes(':'))) return [];
+  const line = parts.map((p) => (p.type === 'text' ? p.text : p.type === 'blank' ? '\uFFFC' : EQUATION)).join('');
+  let [text, at] = ['', 0];
+  for (const { start, end } of typedMath(parts)) (text += line.slice(at, start) + EQUATION.repeat(end - start)), (at = end);
+  return lostColons(text + line.slice(at), about);
+}
+
 /** The signs of a line that are lost on somebody who listens. Brackets with raised letters or a link between them are left out, because no words can take their place. */
-export function lostIn(parts: Part[]): Lost[] {
+export function lostIn(parts: Part[], about?: About): Lost[] {
   const text = flatText(parts);
-  const signs = lostSigns(text).filter(({ from, to, words }) => !words.length || placeOf(parts, to - 1)[0] < wordsAround(parts, placeOf(parts, from)[0])[1]);
-  if (!/[-–—]/.test(text)) return signs;
+  const words = lostSigns(text, about);
+  const signs = [...words, ...colonsIn(parts, about).filter(({ from }) => !words.some((one) => from >= one.from && from < one.to))].filter(({ from, to, words }) => !words.length || placeOf(parts, to - 1)[0] < wordsAround(parts, placeOf(parts, from)[0])[1]);
+  if (!/[-–—]/.test(text)) return signs.sort((a, b) => a.from - b.from);
   // In math with raised letters the dash still goes to the voice, which may pause there. The equation brings the minus.
   const covered = new Uint8Array(text.length);
   for (const { from, to } of signs) covered.fill(1, from, to);

@@ -1,6 +1,7 @@
 // Which lines are open questions with no space to answer, so the student page can add a box.
 // These are rules of thumb: the teacher can change every one with the 'answer-space' fix.
-import { flatText, ONLY_TICKS, TICKS } from './text.ts';
+import { CLOCK, DIVIDE, RATIO } from './signs.ts';
+import { flatText, ONLY_TICKS, textBlocks, TICKS } from './text.ts';
 import type { Block, Letters, Part, Picture, Problem, TableBlock, TextBlock } from './types.ts';
 
 const ORDERS =
@@ -291,7 +292,7 @@ function isRoomyCell(table: TableBlock, row: number, column: number): boolean {
   return !rows.some((cells, r) => cells.some((_, c) => (r === row || (r > row && c === column)) && isEmptyCell(table, r, c)));
 }
 
-const isAsking = ([first]: Block[]) => !!first && first.kind !== 'table' && (numbered(first) || (asks(words(first)) && !/^answers?\b/i.test(words(first))));
+const isAsking = ([first]: Block[]) => !!first && first.kind !== 'table' && (numbered(first) || (asks(words(first)) && !/^(?:answers?\b|name:)/i.test(words(first))));
 const isToFill = (table: TableBlock, r: number, c: number) => isEmptyCell(table, r, c) || (table.rows[r][c].some(hasBlank) && !isAsking(table.rows[r][c]));
 /** "____ | 1. osmosis | ____ | 2. mitosis": the place for each question, or "T   F", stands before it. */
 export function placesFirst(table: TableBlock, r: number): boolean {
@@ -480,7 +481,7 @@ function whatAre(lines: TextBlock[], options: string[], question: TextBlock, nex
   if (question.letters) return sure(question.letters);
   if (options.some((o) => CHOICE_WORD.test(o)) || ONLY_PAIR.test(options.join(' ')) || WORD_BANK.test(text) || between.some((b) => numbered(b))) return sure('choices');
   if (TRUE_FALSE.test(text) || lines.every((b) => hasBlank(b) || isSum(b) || TICKS.test(words(b)) || hasPair(bare(b)))) return sure('parts');
-  if (hasBlank(question)) return sure('choices');
+  if (hasBlank(question) || /::|∷/.test(text)) return sure('choices'); // "puppy : dog :: kitten :"
 
   const asked = withoutPoints(text);
   const sentences = asked.split(/(?<=[.?!])\s+/);
@@ -1081,6 +1082,28 @@ export function markAsked(blocks: Block[], inTable = false): void {
     const b = blocks[i];
     if (b.kind === 'table') listsOf(b).forEach((lines) => markAsked(lines, true));
     else (joinedFrom.get(b) ?? b).asks = true;
+  }
+}
+
+const meantBy = (text: string) => (CLOCK.test(text) ? 'clocks' : RATIO.test(text) ? 'ratios' : DIVIDE.test(text) ? 'division' : undefined);
+/** Marks what the words above a line say that its signs mean, once, when the file is read: "Simplify each ratio.", "Write the time.", "Divide.", or a title such as "Ratios". The nearest words win. */
+export function markAbout(blocks: Block[]): void {
+  let [title, order] = ['', ''];
+  // "6)72" over "8)56" and "9)81" are no numbers of questions, as "1)45" over "2)60" may be.
+  const divided = new Set<number>();
+  for (let i = 0, run: number[] = []; i <= blocks.length; i++) {
+    const b: Block | undefined = blocks[i];
+    const n = b && b.kind !== 'table' && /^\s*(\d{1,3})\)[$£€]?\d/.exec(words(b))?.[1];
+    if (n) run.push(+n);
+    else if (run.some((one, k) => k && one !== run[k - 1] + 1)) for (let k = 1; k <= run.length; k++) divided.add(i - k);
+    if (!n) run = [];
+  }
+  for (const [i, b] of blocks.entries()) {
+    const text = b.kind === 'table' ? '' : words(b);
+    if (b.kind === 'heading' || sectionTitle(b)) title = text;
+    const about = divided.has(i) ? 'division' : (meantBy(order) ?? meantBy(title));
+    if (about) for (const { block } of textBlocks([b])) if (/[:)⟌]/.test(flatText(block.parts))) block.about = about;
+    if (/\p{L}{2}/u.test(text)) order = text;
   }
 }
 

@@ -18,7 +18,7 @@ export const SYMBOL: Record<string, [name: string, level: number]> = {
   '=': ['equals', 1], '+': ['plus', 1], '−': ['minus', 1], '×': ['times', 1], '⋅': ['times', 1], '÷': ['divide by', 1], '*': ['star', 1], '/': ['slash', 1], '%': ['percent', 1], '#': ['number', 1], '&': ['and', 1], '@': ['at', 1], '°': ['degrees', 1], '<': ['less', 1], '>': ['greater', 1], '□': ['white square', 1], '•': ['bullet', 1], '✓': ['check', 1],
   '±': ['plus or minus', 1], '≈': ['almost equal to', 1], '≅': ['approximately equal to', 1], '∼': ['similar to', 1], '∞': ['infinity', 1], '△': ['triangle', 1], '∠': ['angle', 1], '⊥': ['perpendicular to', 1], '∥': ['parallel to', 1], '∪': ['union', 1], '∩': ['intersection', 1], '∈': ['element of', 1], '⊂': ['subset of', 1], '⊆': ['subset of or equal to', 1], '∅': ['empty set', 1], '¬': ['not', 1], '∧': ['and', 1], '∨': ['or', 1], '′': ['prime', 1], '″': ['double prime', 1],
   '←': ['left arrow', 1], '→': ['right arrow', 1], '↑': ['up arrow', 1], '↓': ['down arrow', 1], '¼': ['one quarter', 1], '½': ['one half', 0], '¾': ['three quarters', 1], '⅓': ['one third', 1], '⅔': ['two thirds', 1], '⅛': ['one eighth', 1],
-  '≤': ['less-than or equal to', 0], '≥': ['greater-than or equal to', 0], '≠': ['not equal to', 0], '√': ['square root', 0],
+  '≤': ['less-than or equal to', 0], '≥': ['greater-than or equal to', 0], '≠': ['not equal to', 0], '√': ['square root', 0], '∶': ['ratio', 0], '∝': ['proportional to', 0],
   '_': ['line', 2], '^': ['caret', 2], '-': ['dash', 2], '(': ['left paren', 2], ')': ['right paren', 2], '|': ['bar', 2], '[': ['left bracket', 2], ']': ['right bracket', 2], '{': ['left brace', 2], '}': ['right brace', 2], '~': ['tilda', 2], '·': ['middle dot', 2], '\\': ['backslash', 2], '●': ['black circle', 2], '○': ['white circle', 2],
 };
 const HAS_SHAPE = new RegExp(`[${SHAPES}]`);
@@ -26,8 +26,8 @@ const SMALL = /[⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉₊₋]/u; // raised and lowered
 // Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
 const PASSED_ON = new Set(['-', '(', ')']);
 /** Signs that the voice passes over, as eSpeak does, which comes with NVDA. */
-const QUIET = new RegExp(`^[-–—()!'’"”∆✕${MEANT}${SHAPES}]+$`);
-const SIGNS = new RegExp(String.raw`(${SAID.source})|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|.`, 'gsu'); // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
+const QUIET = new RegExp(`^(?:[-–—()!'’"”:…⟌∆✕${MEANT}${SHAPES}]+|\\.{3})$`);
+const SIGNS = new RegExp(String.raw`(${SAID.source})|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|\.{3}|.`, 'gsu'); // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
 
 /** What is said for one letter or sign, or for a row of the same one. Nothing when the voice leaves it out. */
 function saySign(match: string, repeated: string | undefined, level: number): string | undefined {
@@ -61,6 +61,8 @@ export function sayMath(mathml: string): string {
   if (!heard.has(mathml)) heard.set(mathml, wordsFor(mathml));
   return heard.get(mathml)!;
 }
+/** After "40°", "3!" or "a′" the engine takes the next sign for one that belongs to a number: "40 degrees positive 25". Not when the two are one thing. */
+const POSTFIX = /(<(m[ni]|mtext|mrow|msup|msub)>(?:(?!<\/?\2>).)*<\/\2>|<mo>\(<\/mo>(?:(?!<mo>[()]<\/mo>).)*<mo>\)<\/mo>)(<m([oi])>[°!′″‴]<\/m\4>)(?=<mo>[-+−±]<\/mo>)/g;
 function wordsFor(mathml: string): string {
   // The engine reads "n choose k" as a column matrix and * as "asterisk"; MathCAT, which NVDA uses, says "choose" and "times".
   const speakable = mathml.replaceAll(CHOOSE[0], '<mrow>').replaceAll(CHOOSE[1], '<mo>choose</mo>').replaceAll(CHOOSE[2], '</mrow>').replace(/<mo>[*∗]<\/mo>(?!<\/msup>)/g, '<mo>×</mo>')
@@ -70,7 +72,7 @@ function wordsFor(mathml: string): string {
     .replace(/<mtext>(blank(?: \d+)?)<\/mtext>(?=<mo>[-+−±]<\/mo>)/g, '<mi>$1</mi>')
     .replace(/(?<!<m(?:sup|sub|subsup|frac)>)<mi>([fgh])<\/mi>(?=<mo>[\/÷]<\/mo>|<m[in]>|<ms)/gi, '<mtext>$1</mtext>') // else g/cm³ is "g of slash cm cubed", and mgh "m g of h"
     .replace(/<\/mn>(?=<mrow><mo>\(<\/mo>(?:<mo>−<\/mo>)?<mn>[^<]*<\/mn><mo>\)<\/mo><\/mrow><mo>[+−×÷⋅]<\/mo>(?:<\/\w+>)*$)/, '</mn><mo>×</mo>'); // else "2(4) + ____" is "2 4 plus"
-  return SRE.toSpeech(speakable);
+  return SRE.toSpeech(speakable.replace(POSTFIX, '<mrow>$1$3</mrow>')).replaceAll('percent sign', 'percent');
 }
 
 const LINE_BREAK = '\uE000'; // a private character no worksheet uses
@@ -110,7 +112,7 @@ export const sayBox = ({ name, rows }: Box, level = DEFAULT) => join(tidy([{ tex
 export function hear(block: Block, { level = DEFAULT, boxes }: Hearing = {}): Sound[] {
   if (block.kind === 'table') return hearTable(block, { level, boxes });
   const boxesAt = (key: object, at?: { part: number }): Sound[] => (boxes?.get(key) ?? []).map((box) => ({ text: ` ${sayBox(box, level)} `, ...at, box }));
-  const lost = new Set(lostIn(block.parts).flatMap(({ from, to }) => Array.from({ length: to - from }, (_, k) => from + k)));
+  const lost = new Set(lostIn(block.parts, block.about).flatMap(({ from, to }) => Array.from({ length: to - from }, (_, k) => from + k)));
   const partOf = (i: Part, part: number): Sound[] => {
     const whole = (text: string): Sound => ({ text, part, ...(!text.trim() && { silent: true }) });
     if (i.type === 'math') return [whole(` ${sayMath(boxes ? numberBlanks(i.mathml) : i.mathml).replace(/ (?=(?:Case|Line) \d+: )/g, LINE_BREAK)} `), ...boxesAt(i, { part })];
@@ -211,6 +213,9 @@ const PEN = new RegExp(`(?:^\\P{L}*|[.,:;!?)–—-]\\s+|\\b(?:and|[Tt]hen|[Nn]o
   '[Cc]onnect (?:the|each|all) (?:\\p{L}+ )?(?:dots?|points?|pairs?)\\b',
   '[Ff]ill in (?:the|one|each|all) (?:\\p{L}+ )?(?:bubbles?|circles?|ovals?)\\b',
   '(?:[Pp]ut|[Pp]lace|[Mm]ake) (?:an?|the|your) (?:circle|line|box|[Xx]|check(?: ?mark)?|tick|star|cross) (?:around|under|through|over|on|next|beside|by|in)\\b',
+  '[Cc]ut (?:out|along|and (?:paste|glue))\\b|[Gg]lue(?=\\s+(?:the|them|it|each|your)\\b)',
+  '(?:[Mm]ark|[Ss]how|[Pp]lace|[Pp]ut|[Ll]ocate)(?=\\s+(?:\\S+\\s+){1,5}on (?:the|a|your) (?:number line|map|graph|grid|diagram|clock)\\b)',
+  '(?:[Cc]opy|[Ww]rite|[Pp]ractice)(?=[^.?!]{1,60}\\b(?:handwriting|(?<!pre)cursive)\\b)',
   '(?<=\\bby )(?:circling|underlining|highlighting|crossing out|shading|colou?ring|drawing)\\b',
 ].join('|')})`, 'u');
 
@@ -223,6 +228,8 @@ const LOOKS: [look: Look, direction: RegExp][] = [
   ['struck', /\bcrossed[- ]out\b|\bstruck[- ](?:out|through)\b/i],
 ];
 type Look = 'line' | 'bold' | 'italic' | 'struck';
+/** Puzzles that nobody can solve by ear: "Do the crossword.", but not "When was the first crossword printed?" */
+const BY_EYE = /(?<=\b(?:the|this|your|each)\s{1,4}(?:\p{L}+\s{1,4})?)(?:word ?search(?:es)?|crosswords?|mazes?|jigsaw|dot[- ]to[- ]dot)(?=\s*(?:puzzles?\s*)?(?:[^\p{L}\s]|$|(?:and|below|to|with|using|on|about)\b))|\bhidden words\b|\bcolou?r[- ]by[- ]numbers?\b|\bspot the differences?\b|\bfollow the (?:arrows|path)\b/iu;
 
 /** What a program writes when nobody described a picture: a file name or path, a web address, the words of a search for it, "Picture 3". */
 const NOT_MEANT = /\.(?:png|jpe?g|gif|bmp|webp|emf|wmf|svg|tiff?)$|^(?:https?:\/\/|www\.)\S+$|^image result for\b|^related image$|^see the source image$|^(?:image|picture|img|photo|screenshot|graphic|chart|diagram)[\s_-]*\d*$/i;
@@ -315,6 +322,8 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
   }
   const pointed = LOOKS.map(([look, direction]) => (looks?.has(look) ? direction.exec(text) : null)).find((m) => m);
   if (pointed) flag('needs-look', `The student hears "${pointed[0]}", but not which words those are.`, { part: partAt(pointed.index), found: pointed[0] });
+  const eye = block.kind !== 'heading' && BY_EYE.exec(text);
+  if (eye && !pointed) flag('needs-look', `"${eye[0]}" only works by eye, so the student cannot do it by ear.`, { part: partAt(eye.index), found: eye[0] });
   const pen = PEN.exec(/\p{Ll}/u.test(text) ? text : text.toLowerCase()); // a line in capitals has no small words to go by
   if (pen && !blanks.length && !out.some(({ code, found = '' }) => code === 'needs-colour' && /^colou?r/i.test(found))) {
     const at = pen.index + pen[0].length - pen[1].length;
@@ -345,7 +354,7 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
 function lostWords(block: TextBlock, counts?: boolean, sums?: boolean): Problem[] {
   const { parts } = block;
   const typed = typedMath(parts);
-  const lost = lostIn(parts).filter(({ from, to, alone }) => (counts || !alone) && !typed.some(({ start, end }) => from >= start && to <= end))
+  const lost = lostIn(parts, block.about).filter(({ from, to, alone }) => (counts || !alone) && !typed.some(({ start, end }) => from >= start && to <= end))
     .map((one) => (sums && one.words.includes('minus') ? { ...one, words: ['minus'], minus: true as const } : one));
   if (!typed.length && !lost.length) return [];
   const text = flatText(parts);
@@ -364,7 +373,8 @@ function lostWords(block: TextBlock, counts?: boolean, sums?: boolean): Problem[
   };
   const place = (at: number) => { const [part, from] = placeOf(parts, at); return { part, from }; };
   const dashes = Array.from(text.matchAll(/[-−–—]/g), ({ index }) => index); // a mended one still counts, so the next one keeps its id
-  const words = Map.groupBy(lost.filter(({ minus }) => !minus), ({ from }) => wordsAround(parts, placeOf(parts, from)[0])[0]);
+  const colons = Array.from(text.matchAll(/[:∶]/g), ({ index }) => index);
+  const words = Map.groupBy(lost.filter(({ minus, ratio }) => !minus && !ratio), ({ from }) => wordsAround(parts, placeOf(parts, from)[0])[0]);
   return [
     ...typed.map(({ text: found, start, end, from: [part, from], to: [last] }): Problem => {
       const small = parts.slice(part, last + 1).flatMap((p) => (p.type === 'text' && p.script) || []);
@@ -372,13 +382,14 @@ function lostWords(block: TextBlock, counts?: boolean, sums?: boolean): Problem[
       return { code: 'typed-math', why: `The student hears "${clip(sayWords(heard.slice(start, end)))}", because this math is typed as plain text and ${reason}.`, part, from, found };
     }),
     ...lost.filter(({ minus }) => minus).map(({ from }): Problem => ({ code: 'minus', why: why(from, ['-']), ...place(from), found: text[from], id: dashes.indexOf(from) })),
+    ...lost.filter(({ ratio }) => ratio).map(({ from }): Problem => ({ code: 'ratio', why: why(from, [':']), ...place(from), found: text[from], id: colons.indexOf(from) })),
     ...Array.from(words.values(), (here): Problem => {
       const [{ from, to }] = here;
       const [start, end] = wordsAround(parts, place(from).part).map((k) => startOf(parts, k));
-      const signs = here.flatMap((one) => [...text.slice(one.from, one.to)].filter((sign, k) => sign.trim() && !heard[one.from + k].trim())).map((sign) => sign.replace(/[–—]/, '-'));
+      const signs = here.flatMap((one) => (text.startsWith('...', one.from) ? ['...'] : [...text.slice(one.from, one.to)]).filter((sign, k) => sign.trim() && !heard[one.from + k].trim())).map((sign) => sign.replace(/[–—]/, '-'));
       const meanings = here.map(({ words }) => words).reduce((most, words) => (words.length > most.length ? words : most));
       return {
-        code: 'sign', why: why(from, [...new Set(signs)]), ...place(from), found: text.slice(from, to),
+        code: 'sign', why: why(from, [...new Set(signs)]), ...place(from), found: text.slice(from, to), ...(here.every(({ sure }) => sure && sure === here[0].sure) && { sure: here[0].sure }),
         ready: meanings.map((means, k) => {
           const all = inWords(line, here.map((one) => ({ ...one, words: [one.words.includes(means) ? means : one.words[k] ?? one.words[0]] })));
           return { means, line: all.slice(start, all.length - (text.length - end)) };
@@ -441,7 +452,7 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
   const parts = Array.from(textBlocks(worksheet.blocks), ({ block }) => block.parts).flat();
   const hues = [...new Set(parts.flatMap((i) => (i.type === 'text' ? [i.colour, i.mark] : [])))].filter((hue) => hue !== undefined);
   const looks = new Set((['line', 'bold', 'italic', 'struck'] as const).filter((look) => parts.some((i) => i.type === 'text' && i[look] && i.text.trim())));
-  const usedNames = namesIn(Array.from(textBlocks(worksheet.blocks), ({ block }) => flatText(block.parts)));
+  const usedNames = namesIn(Array.from(textBlocks(worksheet.blocks), ({ block }) => flatText(block.parts.map((p): Part => (p.type === 'math' ? { type: 'text', text: '=' } : p))))); // a line with an equation has math, whoever typed it
   // With no title, the first line that looks like a heading is most likely the title. "Part B" goes on the level of "Part A".
   let above = worksheet.blocks.some((b) => b.kind === 'heading' && b.level <= 1) ? 1 : 0;
   const levels = new Map(worksheet.blocks.flatMap((b) => (b.kind === 'heading' && partOf(b) ? [[partOf(b), b.level]] : [])));
@@ -465,7 +476,7 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
     return { block, path: [i], problems: key.length ? [...found.filter(({ code }) => code !== 'fake-heading'), ...key] : [...found, ...lettersProblem(worksheet.blocks, i)] };
   });
   const file: Problem[] = [
-    ...worksheet.lost.map((t) => ({ code: 'not-read' as const, why: `The student hears nothing for this, because it could not be read: "${clip(t)}".`, found: t })),
+    ...worksheet.lost.map((t) => ({ code: 'not-read' as const, why: `${/^link (?:to|on)\b/.test(t) ? 'The words are there, but this link is not' : 'The student hears nothing for this, because it could not be read'}: "${clip(t)}".`, found: t })),
     // One that nobody has described yet has a spot of its own, and its form says the same.
     ...parts.flatMap((i) => (i.type === 'image' && !canShow(i) && !i.decorative && !i.checked && i.alt && ownWords(i.alt) === i.alt && !looksLikeEquation(i) ? [{ code: 'not-read' as const, why: `The picture${i.name && ` "${clip(i.name, 6)}"`} is not on the student page, because it is not saved in the file as a PNG or JPEG.`, found: i.name }] : [])),
     ...worksheet.elsewhere.map(([where, t]) => ({ code: 'outside-page' as const, why: `The student does not hear this, because it is in the file's ${where}: "${clip(t)}".`, found: t })),

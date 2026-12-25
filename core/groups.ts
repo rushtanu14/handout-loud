@@ -10,7 +10,7 @@ import type { Block, Fix, Path, Problem, TableBlock, TextBlock, Worksheet } from
 
 /** Spots of one kind that are put right together. */
 export interface Group {
-  kind: 'boxes' | 'minus' | 'math' | 'heading';
+  kind: 'boxes' | 'minus' | 'ratio' | 'analogy' | 'division' | 'math' | 'heading';
   /** One for every answer box, which the student page has by itself, so it needs no fix. The other fixes work in the order they are in. */
   spots: { path: Path; problem?: Problem; fix?: Fix }[];
   /** What is heard on the line of the first one, before and after. For the boxes that is the first question, not the line for the name. */
@@ -103,7 +103,10 @@ export function groupsOf(worksheet: Worksheet, boxes: Boxes, left: (line: number
       const heading: Fix | false = code === 'fake-heading' && isHeading(blocks, i, level) && { kind: 'heading', level };
       const counted = path === line && (code === 'minus' || /^(?:\d{1,2}|[a-h])\s*[-–—]/i.test(problem.found ?? '')) && isNumber(worksheet.blocks, i, problem); // "1 - 7(2) =" over "2 - 5(3) ="
       const minus: Fix | false = code === 'minus' && !counted && { kind: 'minus', part: problem.part!, from: problem.from! };
-      return { path, problem, fix: heading || minus || (counted ? undefined : equation(blockAt(worksheet, path), problem)) };
+      const ratio: Fix | false = code === 'ratio' && { kind: 'ratio', part: problem.part!, from: problem.from! };
+      const alone = !problems.some((other) => /^(?:typed-math|ratio)$/.test(other.code) && `${other.at ?? line}` === `${path}`); // the other fixes on its line would move or lose its words
+      const inWords: Fix | false = !!problem.sure && alone && { kind: 'reword', part: problem.part!, text: problem.ready![0].line };
+      return { path, problem, fix: heading || minus || ratio || inWords || (counted ? undefined : equation(blockAt(worksheet, path), problem)) };
     }));
   function group(kind: Group['kind'], spots: Group['spots'], examples = spots): Group[] {
     if (!spots.length) return [];
@@ -114,11 +117,11 @@ export function groupsOf(worksheet: Worksheet, boxes: Boxes, left: (line: number
   const all = Array.from(boxesIn(worksheet.blocks, boxes));
   const name = all.find(({ box }) => box.who)?.path.join();
   const ofKind = (kind: Fix['kind']) => spots.filter(({ fix }) => fix?.kind === kind);
-  // An equation moves what comes after it on its line, so there the last one goes first.
-  const math = [...Map.groupBy(ofKind('equation'), ({ path }) => path.join()).values()].flatMap((line) => line.reverse());
+  // An equation or other words move what comes after them on their line, so there the last one goes first.
+  const backwards = (kind: Fix['kind']) => [...Map.groupBy(ofKind(kind), ({ path }) => path.join()).values()].flatMap((line) => line.reverse());
   return {
     // A minus moves nothing on its line, so it goes before the equations.
-    sure: [...group('boxes', all.map(({ path }) => ({ path })), all.filter(({ path }) => path.join() !== name)), ...group('minus', ofKind('minus')), ...group('math', math), ...group('heading', ofKind('heading'))],
+    sure: [...group('boxes', all.map(({ path }) => ({ path })), all.filter(({ path }) => path.join() !== name)), ...group('minus', ofKind('minus')), ...group('ratio', ofKind('ratio')), ...(['analogy', 'division'] as const).flatMap((kind) => group(kind, backwards('reword').filter(({ problem }) => problem?.sure === kind))), ...group('math', backwards('equation')), ...group('heading', ofKind('heading'))],
     yours: spots.filter(({ fix }) => !fix).map(({ path, problem }) => ({ path, problem })),
   };
 }

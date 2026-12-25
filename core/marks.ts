@@ -10,6 +10,8 @@ interface Line {
   /** What stands there, with "_" for every box. */
   words: string;
   boxes: Box[];
+  /** For the row of a table: in which cell each box is. */
+  cells?: string[];
   /** How many lines of the worksheet come before it. */
   above: number;
   /** Nothing but a place to write: "5. ____" */
@@ -131,7 +133,8 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
       const head = heads[r] === undefined || heads[r] === r ? [] : [{ words: rowWords(t.rows[heads[r]]), boxes: [], above: page.length }];
       // "1. What is iron? ____" in a cell is a question itself. In "Iron | ____" the row says what goes into the box.
       const asking = row.filter((cell) => boxesOfCell(cell).length && cell.some((b) => b.kind !== 'table' && label(b) && !isRoom(b)));
-      const line = lineOf(rowWords(row), row.filter((cell) => !asking.includes(cell)).flatMap(boxesOfCell), { room: row.flat().every(isRoom) });
+      const here = row.map((cell) => (asking.includes(cell) ? [] : boxesOfCell(cell)));
+      const line = lineOf(rowWords(row), here.flat(), { room: row.flat().every(isRoom), cells: here.flatMap((boxes, c) => boxes.map((_, k) => `${c}.${k}`)) });
       questions.push({ ...question, lines: [...withoutBoxes(question.lines), ...head, line] });
       for (const cell of asking) {
         since = [...outside[2], ...head];
@@ -159,7 +162,7 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
       return boxes.map((box, k) => {
         const named = /^(?:Question|Answer to) \(?(\d+)/.exec(box.name)?.[1];
         const elsewhere = !!room && !!named && Number(named) !== number; // "5. ____" on a list of answers
-        return { box, asks: first, words: `${words}\n${k}`, above: line.above, elsewhere, form };
+        return { box, asks: first, words: `${words}\n${line.cells?.[k] ?? k}`, above: line.above, elsewhere, form };
       });
     });
   });

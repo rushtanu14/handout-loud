@@ -8,6 +8,7 @@ import type { Written } from "@/components/equation-field";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useReady } from "@/lib/motion";
 
 const EquationField = lazy(() => import("@/components/equation-field").then((part) => ({ default: part.EquationField })));
 
@@ -66,7 +67,10 @@ export function FixForm(props: FormProps) {
   if (problem.code === "equation-picture") return <Equation {...props} typed={[]} other={<Button onClick={() => setDescribing(true)}>It is not an equation</Button>} />;
   if (problem.code === "typed-math") return <Equation {...props} typed={(block as TextBlock).parts} />;
   if (problem.code === "equation-unsure") return <Equation {...props} typed={[]} />;
-  if (problem.code === "minus") return <Form {...props} action="Make it a minus sign" onSubmit={() => props.onFix({ kind: "minus", part: problem.part!, from: problem.from! })}>{() => null}</Form>;
+  if (problem.code === "minus" || problem.code === "ratio") {
+    const kind = problem.code;
+    return <Form {...props} action={`Make it a ${kind} sign`} onSubmit={() => props.onFix({ kind, part: problem.part!, from: problem.from! })}>{() => null}</Form>;
+  }
   return (
     <Form {...props} asks={advice}>
       {() => (
@@ -96,12 +100,14 @@ function Form({ problem, children, action, other, asks = "", onSubmit, onLeave }
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const [wrong, setWrong] = useState<string>();
+  const ready = useReady(wrong);
   useEffect(() => {
     const first = form.current!.querySelector<HTMLElement>("textarea, [type=submit], [data-leave]");
     if (first && !form.current!.querySelector("[data-equation]")) first.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
-    if (wrong) form.current!.querySelector("[role=alert]")!.scrollIntoView({ block: "nearest" });
+    // It pushes the buttons down, so they come into view as well. In a low window it comes last, and counts.
+    if (wrong) for (const part of [form.current!.lastElementChild!, form.current!.querySelector("[role=alert]")!]) part.scrollIntoView({ block: "nearest" });
   }, [wrong]);
   return (
     <form
@@ -126,7 +132,8 @@ function Form({ problem, children, action, other, asks = "", onSubmit, onLeave }
           {wrong}
         </p>
       )}
-      <div className="flex flex-wrap gap-x-5 gap-y-3">
+      {/* What is wrong moves them, so another one can come up under the pointer. */}
+      <div className={`flex flex-wrap gap-x-5 gap-y-3 ${wrong && !ready ? "pointer-events-none" : ""}`}>
         {action && (
           <Button type="submit" variant="primary" className="max-w-full whitespace-normal" aria-describedby={`${id} ${asks}`}>
             {action}

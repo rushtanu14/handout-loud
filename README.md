@@ -29,9 +29,10 @@ Open <http://localhost:8788> and press "Try the sample".
 
 1. **Open your Word file.** Your own page appears, with domes on every spot it finds. Press a line, then the play
    button, to hear it.
-2. **Let it do what is certain.** One press puts in the answer boxes, turns typed math into equations where the raised letters
-   are really in the file, writes a real minus where a hyphen can be nothing else, and makes headings of lines that can be
-   nothing else. In the sample that is 10 of 14 spots. Each kind can be played before and after, and left out.
+2. **Let it do what is certain.** One press puts in the answer boxes, turns typed math into equations where the raised
+   letters are really in the file, writes a real minus where a hyphen can be nothing else, does the same for ratios,
+   analogies, and long division, and makes headings of lines that can be nothing else. In the sample that is 10 of 14 spots.
+   Each kind can be played before and after, and left out.
 3. **Do what only you can.** A graph needs a description, and "the red line" needs other words. It asks and you type. It never
    makes up what a picture shows.
 4. **Turn the light off.** The screen goes black, the voice reads one question, and you answer it by ear. If you cannot, look
@@ -46,15 +47,17 @@ question are the same.
 
 ## What it finds
 
-- Blanks that nobody hears, and signs that are left out, such as the minus in "8 - 3 =", ~ and [ ], or a row of dots to count.
+- Blanks that nobody hears, and signs that are left out, such as the minus in "8 - 3 =" and in "(new – old) ÷ old", the
+  brackets in "2 × (length + width)", the colons in "puppy : dog :: kitten : ____", the bracket of long division typed as
+  "6)72", the dots of "0.333...", ~ and [ ], or a row of dots to count.
 - Gaps that may be a place to write or nothing, such as "c_t" or a wide space in a sentence. The teacher is asked.
 - Pictures with no description, and pictures that are really equations.
 - Math typed as text, such as x² where the 2 is only a small letter.
 - Lines that ask something and have no place to answer, a sheet that has none at all, and parts of the file that could not be
   read.
 - Bold lines that look like headings and are none, and tables whose first row is a title.
-- Directions that need sight or a pen: "the red line", "the graph on the right", "the underlined word", "circle the verb". It
-  finds many of them, not all.
+- Directions that need sight or a pen: "the red line", "the graph on the right", "the underlined word", "circle the verb", a
+  crossword. It finds many of them, not all.
 - A link that says one address and opens another, and a line such as "Answer key", because all below it goes to the student.
 
 ### What one press can fix
@@ -63,6 +66,10 @@ One press is only for what is certain, because a blind student cannot see that t
 
 - **Answer boxes** for each blank, each empty table cell and each open question that is found.
 - **Minus signs** typed as a dash, as in "8 - 3 =". In "12 – 5 apples" the dash may mean something else, so the teacher is asked.
+- **Ratios and analogies.** "12:16" under "Write each ratio" gets the real ratio sign, which looks the same and is said, and
+  "puppy : dog :: kitten : ____" becomes "puppy is to dog as kitten is to ____". "8:15" and "John 3:16" stay as they are, and
+  the teacher is asked about "mix the paint 2:1".
+- **Long division** typed as "6)72" becomes "72 ÷ 6", unless the 6 may be the number of a question.
 - **Equations** where the raised letters are in the file, as in "x² - 5x + 6 = 0" or "9.8 m/s²", and sums with brackets, as in
   "2 × (4 + 3) =". Math with a typed ^, with a / that is not part of a unit, or with a root stays with the teacher, because
   "3^x+1" can be read in two ways.

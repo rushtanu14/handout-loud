@@ -45,6 +45,7 @@ export function toMathml(latex: string): string {
       .replaceAll("&#x20d7;", "→") // the arrow of a vector
       .replace(/′′<\/mi><mo>&#8290;<\/mo><mi>′/g, "‴")
       .replaceAll("′′", "″")
+      .replace(/(?:<mo>&#8290;<\/mo>)?<mi>([°′″‴])<\/mi>/g, "<mo>$1</mo>") // 40° is no 40 times °
       .replace(/<mo>([a-z]{2,})<\/mo>/g, "<mi>$1</mi>") // sin, log and lim are names, not signs
       .replace(/(?:<mo>&#(?:8290|x2061);<\/mo>)?<mi>\/<\/mi>(?:<mo>&#8290;<\/mo>)?/g, "<mo>/</mo>") // but / is one, and "g/cm" is no function of cm
       .replace(/(<mi>[fg]<\/mi>)<mo>&#x2061;<\/mo>(?!(?:<mrow>)?<mo>\()/g, "$1") // "function of" is glued to every f and g, and breaks the fraction g/15. Only f(x) is one
