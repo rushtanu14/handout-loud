@@ -87,7 +87,7 @@ describe("the student page, from the built site", { skip, timeout: 110_000 }, ()
     const press = (name: string | RegExp) => teacher.getByRole("button", { name }).first().click();
     const handOut = async (name: string) => {
       await press(/^Finish/);
-      const [file] = await Promise.all([teacher.waitForEvent("download"), press("Get the student page")]);
+      const [file] = await Promise.all([teacher.waitForEvent("download"), press("Save the page for the student")]);
       await file.saveAs(join(folder, name));
       await student.goto(pathToFileURL(join(folder, name)).href);
     };
@@ -101,7 +101,7 @@ describe("the student page, from the built site", { skip, timeout: 110_000 }, ()
     await box(student, /^Answer to 1/).fill("3");
     await box(student, /^Answer to 2/).fill("It has a bigger motor.");
 
-    await press("Back to the worksheet");
+    await press("Back to the sheet");
     await press("red line, Needs color to follow");
     await teacher.getByLabel("Say it without color").fill("1. Use the steep line to find the speed. ");
     await teacher.keyboard.press("Enter");

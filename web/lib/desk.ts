@@ -259,8 +259,8 @@ export async function forget(id?: string) {
 }
 
 /**
- * Answers typed into "See it as the student" are kept by that page, under names that start like this and end with the id of the
- * worksheet. They go when it goes. A student page that was left open can write them again, so they are looked for each time the list is read.
+ * An earlier version opened the student page under this same address, and what was typed there is still kept, under names that
+ * start like this and end with the id of the worksheet. It goes when the worksheet goes.
  */
 function sweep(kept: Work[]) {
   const ids = [...kept, ...(desk.open ? [desk.open] : [])].map(({ id }) => ` ${id}`);

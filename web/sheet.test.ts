@@ -243,6 +243,7 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       await hasFocus(button(page, "Put in all 8 boxes")); // the question is open again
       await left(page, 14).waitFor();
       await finish(page);
+      await page.getByText(/^The other \d+$/).click(); // a long list opens on request
       await button(page, "Line 13").click();
       await hasFocus(page.locator("math-field"));
       const strip = page.getByRole("button", { name: "graphic, Maybe a picture of an equation, line 13" });
