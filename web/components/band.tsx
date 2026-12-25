@@ -62,13 +62,16 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
   return (
     <section ref={band} aria-label="Listen" className="z-10 bg-band text-band-foreground tall:fixed tall:inset-x-0 tall:bottom-0">
       {/* On a wide screen a long line runs off the side of the window, and turns when the voice gets there. The room after its end lets every word start the row. */}
-      <div className="page flex items-center gap-4 pt-4 sheet:gap-5.5 sheet:pt-5.5 sheet:pr-0">
+      <div className="page flex items-center gap-4 pt-3 sheet:gap-5.5 sheet:pt-3.5 sheet:pr-0">
         <button type="button" aria-label={playing ? "Pause" : `Play from line ${current.line + 1}`} onClick={toggle} className="grid size-12 shrink-0 place-items-center rounded-full bg-band-foreground text-ink transition-[scale] duration-150 ease-out active:scale-[0.95] sheet:size-16">
           {playing ? <PauseIcon weight="fill" className="size-6" /> : <PlayIcon weight="fill" className="size-6" />}
         </button>
-        <p ref={words} aria-hidden className="relative h-[2lh] min-w-0 flex-1 content-center-safe overflow-hidden text-[1.625rem] leading-[1.4] font-medium sheet:h-[1lh] sheet:text-[2.625rem] sheet:leading-[4rem] data-on:[mask-image:linear-gradient(#000_60%,transparent_115%)] sheet:whitespace-nowrap sheet:after:inline-block sheet:after:w-full sheet:data-on:[mask-image:linear-gradient(to_left,transparent,#000_7rem)]">
-          <Heard pieces={current.pieces} at={at} />
-        </p>
+        <div aria-hidden className="min-w-0 flex-1">
+          <p className="leading-tight text-band-muted">What a blind student hears</p>
+          <p ref={words} className="relative h-[2lh] content-center-safe overflow-hidden text-[1.625rem] leading-[1.4] font-medium sheet:h-[1lh] sheet:text-[2.625rem] sheet:leading-[3.5rem] data-on:[mask-image:linear-gradient(#000_60%,transparent_115%)] sheet:whitespace-nowrap sheet:after:inline-block sheet:after:w-full sheet:data-on:[mask-image:linear-gradient(to_left,transparent,#000_7rem)]">
+            <Heard pieces={current.pieces} at={at} />
+          </p>
+        </div>
       </div>
       <div className="page pb-3">
         <Track stops={stops} i={i} moveTo={moveTo} />
