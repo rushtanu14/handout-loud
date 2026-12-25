@@ -16,15 +16,20 @@ student can complete.
 
 ## What it does
 
-- Everything happens on one screen, in the browser. No account and no upload. There is a sample worksheet to try.
+- Everything happens in the browser. No account and no upload. There is a sample worksheet to try.
 - The browser keeps up to 20 worksheets with their fixes. The start page lists them, and each can be forgotten.
-- The page as it looks on one side, the words that are heard on the other, with a play button for each line, one for all
-  of it, and a switch between before and after. Only voices that are on the device.
+- The teacher's own page is the screen. Yellow domes lie where a student would miss something, and a dark band below says
+  in large type what is heard. A press on a line reads it, only ever with a voice that is on the device.
 - Checks that give a reason and a fix in place: silent blanks, signs such as ~ and [ ] that are left out, pictures with no
   description, math typed as text, pictures that are really equations, bold text posing as a heading, directions that rely
   on color, position, how words look or a pen, a title where the names of the columns should be, lines a), b), c) that may
   be choices or parts.
-- One press for what is certain: the answer boxes, typed math whose raised letters are in the file, and headings.
+- Two piles. What is certain takes one press, and each kind can be heard before and after: the answer boxes, typed math whose
+  raised letters are in the file, and headings. The rest asks the teacher, one spot at a time, in a form that hangs from the
+  strip it is about.
+- The light goes off: the same worksheet as a black screen and a voice. The teacher answers a question by ear, and finds the
+  answer in ink on the page when the light comes back.
+- The finished page is there to try before it is saved.
 - Word's own equations are read from the file. Anything unsure is shown, never hidden. The teacher types every
   replacement. The app suggests an equation for typed math, and never makes up a description.
 - One file for the student: real headings, math a screen reader can say, a named box for every answer, and a button that
@@ -59,13 +64,16 @@ Handout Loud uses the same mark for the same reason. Wherever the worksheet goes
 domes. When the spot is fixed, the strip becomes words or a named answer box. That strip is the one thing to remember, so
 everything around it stays plain.
 
+The first version had the page on one side and the words on the other. Teachers would have had to look back and forth between
+two columns, so it was built again as one sheet of paper that you listen to.
+
 - **Colors:** concrete gray behind, paper for how it looks, ink for text, and one tactile yellow that always means
   "something is here" or "press this". Yellow is never text on a light surface. Nothing is said by color alone. The values are in
   `web/index.css`, for light and dark.
 - **Type:** Atkinson Hyperlegible Next, drawn by the Braille Institute for readers with low vision. The spoken words are
   the largest thing on the page.
-- **Movement:** the mark that follows the voice, and domes turning into an answer box. Both stop when the computer asks
-  for less motion.
+- **Movement:** the mark that follows the voice, domes that sink back into the paper when a spot is fixed, and the light that
+  goes off and on. All of it stops when the computer asks for less motion.
 - **Words:** plain and short, for a busy teacher. No guilt and no inspiration. Blind people are readers and students here,
   never a cause.
 
@@ -96,7 +104,13 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   to-omml.ts    MathML -> Word math, for the equations the teacher typed
   sample.ts     builds the sample worksheet as a real .docx
   compare.ts    counts how many equations match what MathCAT says and texmath reads
-web/      React, Tailwind, shadcn/ui on Base UI, Motion, Phosphor icons
+web/      React, Tailwind, Base UI, Motion, Phosphor icons
+  pages/workspace.tsx   one worksheet, put together from the parts below
+  lib/bench.ts          everything that page knows and can do. All its parts show this one state
+  components/sheet.tsx  the drawn page with its domes, column.tsx the two piles, line-work.tsx and fix.tsx the forms, band.tsx
+                        what is heard, lines.tsx the same worksheet as a list for small screens
+  components/dark.tsx   the light off, light.tsx what the teacher did there, finish.tsx the page to hand out
+  components/lamp/      the start page
 server/   a small Hono server: the built page, strict headers, /health. It stores nothing. The rules in policy.ts are also
           written into the page when it is built.
 video/    the demo film, made from the real app

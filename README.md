@@ -1,16 +1,21 @@
 # Handout Loud
 
-Hear your Word worksheet before a student does.
+**Hear your Word worksheet before a student does.**
 
-A teacher drops in a Word file. Handout Loud shows the page as it looks and reads it out in words that come close to what a screen reader says. Yellow domes, like the ones at the edge of a train platform, lie on the silent places it can find. The teacher fixes each spot where it is and gets one web page that every student can complete: real headings, math a screen reader can say, and a named box for each answer place it finds. The student hands the answers in as text, in Classroom or an email. There is also a copy of the Word file with the same fixes in it, for whoever works with the file itself.
+"Speed: ____ m/s". On paper, the blank is right there. A screen reader says "Speed: m slash s", so a blind student never
+learns that something was asked, and the teacher who made the page never finds out.
 
-All of it happens in the browser. There is no account and no upload, and the server stores nothing.
+Handout Loud opens the Word file you already have and shows your own page. Yellow domes, like the ones at the edge of a train
+platform, lie wherever a blind student would miss something. You fix each spot where it is, and hand out one page that every
+student can complete.
 
-![The first screen: a Word worksheet on a dark table under a lamp, with yellow domed slabs on every spot a blind student would miss, and below it what a screen reader says.](public/social.jpg)
+![A Word worksheet on a dark table under a lamp. Yellow domes lie on a blank, a graph and a formula, and below it stands what a screen reader says.](public/social.jpg)
 
-## Run it
+All of it happens in your browser. There is no account and no upload.
 
-You need Node 24 or newer.
+## Try it
+
+You need [Node 24](https://nodejs.org).
 
 ```sh
 npm ci
@@ -18,80 +23,66 @@ npm run build
 npm start
 ```
 
-Open http://localhost:8788 and press "Try the sample".
+Open <http://localhost:8788> and press "Try the sample".
 
-| Setting | What it does |
-| --- | --- |
-| `PORT` | Uses another port. |
-| `PUBLIC_URL` | The full address of your site, such as `https://handouts.example.org`. Sites that show link previews need it to find the picture. |
+## One worksheet with it
 
-While you change the code, use `npm run dev`. It refreshes the page when you save.
+1. **Open your Word file.** Your own page appears, with domes on every spot it finds. Press a line to hear it.
+2. **Let it do what is certain.** One press puts in the answer boxes, turns typed math into equations where the raised letters
+   are really in the file, and makes headings of lines that can be nothing else. In the sample that is 10 of 14 spots. Each
+   kind can be played before and after, and left out.
+3. **Do what only you can.** A graph needs a description, and "the red line" needs other words. It asks and you type. It never
+   makes up what a picture shows.
+4. **Turn the light off.** The screen goes black, the voice reads one question, and you answer it by ear. If you cannot, look
+   at that question again. This tests the page. It is not what being blind is like.
+5. **Hand it out.** The student's page is there to try before you save it. It is one file with real headings, math a screen
+   reader can say, and a box with a name for each answer. It works offline and with the keyboard alone, and it gives the
+   answers as text for Classroom or an email. There is also a copy of your Word file with the same fixes in it.
 
-## Test it
+The browser keeps up to 20 worksheets with their fixes until you forget them. If you hand out a corrected worksheet, an answer
+the student has already typed comes back only where the words of its question are the same.
 
-| Command | What it checks |
-| --- | --- |
-| `npm test` | The engine, the server's headers, the voice, the words on the page, the line that the start page plays, and which fixes come back with a file. It skips one test until NVDA has read the pages in [proof](proof). |
-| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, saves a Word file with the fixes in it and opens that again, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. It also fills in the student page inside a sealed frame, and hands it out again after a correction to see every answer at its own question. It takes a few minutes. Without Chrome it says so and checks nothing. |
-| `npm run typecheck` | The types. |
+## What it finds
 
-## Put it online
-
-**For free, as plain files.** The page needs no server of its own. Run `npm run build` and put `dist` on any static host,
-with `/worksheet` answered by `app.html`, `/about` by `about.html`, and the headers from [vercel.json](vercel.json). That file does both on Vercel. The
-headers are what stops a page from sending a worksheet anywhere. The built page carries the same rules, so they also hold on a
-host that sends no headers. A test keeps all three the same.
-
-**With the small server.** Any host that runs Node 24 will do: run the three commands above. Or use the container:
-
-```sh
-docker build -t handout-loud .
-docker run -p 8788:8788 handout-loud
-```
-
-The server sends the built page with strict headers and answers `/health`. It keeps nothing, so there is no database and nothing to back up. Put it behind HTTPS, which most hosts do for you.
-
-## How the preview works
-
-1. The browser opens the Word file and reads its text, lists, tables, pictures and equations. Word's own equations are turned into MathML. What Word hides, and words typed in white, stay off the student page, because they may be the answers. The teacher sees a list of those, and of every part that could not be read.
-2. Each line becomes words close to the ones NVDA passes to the voice at its default settings. What stands in the file and is not said, such as a blank or the sign ~, is marked. Equations are put into words by speech-rule-engine.
-3. The browser reads the words with a voice that is stored on the device. Online voices are never used, because they would send the worksheet to someone else's server.
-4. Each fix changes the worksheet in memory, and the finished page is written from that. Your own Word file is never changed.
-5. The copy of the Word file gets the same fixes right where the old words stand, so everything else in it stays as it was. Before it is saved it is read again, and it has to say what the fixed worksheet says. A line where that cannot be done safely, such as words that Word fills in by itself, is left as it was and named on the page.
-6. The page on the screen is this copy, drawn again by docx-preview after every fix. Before that, a number is written in front of every piece of text, and it is taken out again once the page is drawn. That tells where each line and each blank came to stand, so the domes lie on the right words. In a window under 900 pixels wide, or when a file cannot be drawn, the same lines and spots come as a list.
-
-The browser keeps every worksheet you open, with its fixes, until you forget it. The start page lists them, the last one first. There is room for 20. When it is full, the start page says which one the next file will push out. A file takes the place of an earlier one with the same name only when most lines are the same and nothing you did to that one gets lost. Otherwise both stay. "Forget" removes a worksheet and its fixes.
-
-The student hands the answers in as text to paste into Classroom or an email. That also works in a preview that blocks downloads and storage. The student page keeps what is typed in the student's browser and forgets nothing by itself, so on a shared computer it asks the student to press "Clear my answers". When the teacher hands out a corrected worksheet, an answer comes back only where the words of its question are the same. The others stand at the end of the page. Pictures go out without the details a camera stores, such as the place where a photo was taken.
-
-### The answer boxes
-
-The student page gets a box for each blank, each empty table cell and each open question that is found, also for lines such as "T   F   4. The war began in 1861." Titles and directions such as "II. True or false? Circle T or F." get none.
-
-- **Names.** No two boxes have the same name, and the preview says the same ones as the page. A name starts with what a teacher would say out loud: "Question 1, blank 1 of 2, after x equals", "Answer to 4. Why did the war begin?" or "Distance (m) where Time (s) is 1, table 1, row 3".
-- **Choices or parts.** Lines a), b) and c) or (1), (2) and (3) under a question, or in the cells next to it and under it, share one box if they are choices, and get a box each if they are parts. Where the words do not show which, the teacher is asked. One answer can go for all the questions like it.
-- **Tables.** Word names the columns of a table by its first row. The student page says the same names where that row must hold them, and leaves a word bank or two columns to match alone.
-- **Ready.** "The student page is ready" only appears when nothing is left. Until then the end of the page lists what the student would miss: spots that are not fixed, parts of the file that are not on the page, and questions and pictures without a box.
+- Blanks that nobody hears, and signs that are left out, such as ~ and [ ].
+- Pictures with no description, and pictures that are really equations.
+- Math typed as text, such as x² where the 2 is only a small letter.
+- Bold lines that look like headings and are none, and tables whose first row is a title.
+- Directions that need sight or a pen: "the red line", "the graph on the right", "the underlined word", "circle the verb". It
+  finds many of them, not all.
 
 ### What one press can fix
 
-One press is only for what is certain. A blind student cannot see that the paper said something else.
+One press is only for what is certain, because a blind student cannot see that the paper said something else.
 
 - **Answer boxes** for each blank, each empty table cell and each open question that is found.
-- **Equations** where the raised letters of typed math are really in the file, as in "x² - 5x + 6 = 0". Math with a typed ^ or /, or with a root, stays with the teacher, because "3^x+1" can be read in two ways.
-- **Headings** for a short bold line that can be nothing else, such as "Part B". Never for a name line, an answer line, a question, an order such as "Read the text", a list of bold words, or a line that ends in a colon.
+- **Equations** where the raised letters are in the file, as in "x² - 5x + 6 = 0" or "9.8 m/s²". Math with a typed ^, with a /
+  that is not part of a unit, or with a root stays with the teacher, because "3^x+1" can be read in two ways.
+- **Headings** for a short bold line that can be nothing else, such as "Part B". Never for a name line, a question, an order
+  such as "Read the text", or a list of bold words.
 
-Everything else needs the teacher: pictures, colors, places on the page, jobs for a pen, joined cells, and lines that may be choices or parts. So do signs that a screen reader leaves out, such as ~ and [ ]. The line is offered with the sign in words, and where a sign has two meanings the teacher picks one.
+### The answer boxes
 
-### How close is it?
+- **Names.** No two boxes have the same name, and the voice says the same names as the page: "Question 1, blank 1 of 2, after x
+  equals", "Answer to 4. Why did the war begin?" or "Distance (m) where Time (s) is 1, table 1, row 3".
+- **Choices or parts.** Lines a), b) and c) under a question share one box if they are choices, and get a box each if they are
+  parts. Where the words do not show which, as in "What is the verb?" over three lines, the teacher is asked. A box that was set
+  by hand stays.
+- **None** for titles and for directions over a list of questions, such as "II. True or false? Circle T or F."
+- **Ready.** "The student page is ready" only appears when nothing is left that it knows of. Until then the end of the page
+  lists what the student would miss. Now and then that is a line that needs nothing. One press says so, and "Undo" takes it back.
+
+## How close is it to a screen reader?
 
 Close, and not the same. No real screen reader has been run against it, and nobody blind has tried it yet.
 
-- The rules for text follow NVDA's published defaults.
-- For equations, the words were compared with the test phrases of MathCAT, which NVDA uses for math. 68 of 101 matched exactly. On average, 91% of the words were the same.
-- Out of 59 equations from the tests of texmath, 55 were read from Word's format correctly. The other 4 were flagged as unsure, not guessed.
+- The rules for text follow the published defaults of NVDA, a free screen reader for Windows.
+- For equations, the words were compared with the test phrases of MathCAT, which NVDA uses for math. 68 of 101 matched exactly.
+  On average, 91% of the words were the same.
+- Out of 59 equations from the tests of texmath, 55 were read from Word's format correctly. The other 4 were flagged as unsure,
+  not guessed.
 
-Both numbers are from December 2026. The test files belong to those projects and are not in here. To count again, get them and run the script:
+Both numbers are from December 2026. To count again:
 
 ```sh
 git clone https://github.com/NSoiffer/MathCAT ../MathCAT
@@ -99,63 +90,125 @@ git clone https://github.com/jgm/texmath ../texmath
 node core/compare.ts ../MathCAT ../texmath
 ```
 
-**Asking NVDA itself.** That needs Windows, and GitHub lends a Windows machine to public projects. The folder [proof](proof) has everything for it, but it has never run, so there is no result yet. Once the project is public:
+**Asking NVDA itself.** That needs Windows, and GitHub lends a Windows machine to public projects. The folder [proof](proof) has
+everything for it, but it has never run, so there is no result yet. Once the project is public:
 
 1. On its GitHub page, open **Actions**, choose **NVDA reads along** and press **Run workflow**.
-2. NVDA reads two pages in Chrome: one with school lines, signs and equations, and the finished sample. The run then offers a file, `nvda.json`. Put it into `proof`.
+2. NVDA reads two pages in Chrome: one with school lines, signs and equations, and the finished sample. The run then offers a
+   file, `nvda.json`. Put it into `proof`.
 3. `node proof/compare.ts` prints how many lines are the same, word for word, and shows the others side by side.
 
-Whoever repairs a line after that should give both numbers, the one of the first run and the new one. Tables and lines with faults are left out, because a browser reads those in its own way and the preview is about Word.
+Whoever repairs a line after that should give both numbers, the one of the first run and the new one.
 
-Other screen readers, settings and voices will say some things differently. Before a page matters, listen to it with the screen reader the student uses.
+Before a page matters, listen to it with the screen reader the student uses.
 
 ## What it does not do
 
 - It does not read PDFs, scans, photos, chemistry, charts, SmartArt or languages other than English.
-- It does not describe pictures for you. It asks, and you type. Where math is typed with ^, / or a root it suggests an equation, and you check it.
-- It finds the questions by rules of thumb and misses some. Once the boxes are in, press a line or a picture and you can give it an answer box yourself. Inside a table you cannot, so add an empty cell in Word.
-- It flags many directions that only work by eye, such as "the red line", "the graph on the right" or "the underlined word", and ones that need a pen, such as "circle the verb". It misses others.
-- It does not change your own Word file. The copy it saves has no answer boxes: those are only on the student page. Test copies were read back with python-docx, macOS's own reader and docx-preview, and checked against the published rules of the format. None has been opened in Word itself yet, so look yours over there before you pass it on.
-- It is tested in Chrome on a Mac. In Safari's engine, 27 worksheets were drawn and fixed to the last spot, there was one walk from the sample to a saved student page, and eight student pages were filled in. It has not been tested in Firefox, on a real phone, or with files from Google Docs.
+- It does not describe pictures for you. For typed math it suggests an equation, and you check it.
+- It finds the questions by rules of thumb and misses some. Press a line and you can give it a box yourself. Inside a table you
+  cannot, so add an empty cell in Word.
+- It does not change your own Word file. The copy it saves has no answer boxes: those are only on the student page. Test copies
+  were read back with python-docx, macOS's own reader and docx-preview, and checked against the published rules of the format.
+  None has been opened in Word itself yet, so look yours over there before you pass it on.
+- It is tested in Chrome on a Mac, and the main ways also in Safari's engine and on a simulated iPhone. It has not been tested in
+  Firefox, on a real phone, or with files from Google Docs.
+
+## How it works
+
+1. The browser opens the Word file and reads its text, lists, tables, pictures and equations. What Word hides, and words typed in
+   white, stay off the student page, because they may be the answers. The teacher sees a list of those, and of every part that
+   could not be read.
+2. Each line becomes words close to the ones NVDA passes to the voice at its default settings. Where the file has something and
+   the voice has nothing, there is a spot. speech-rule-engine puts equations into words.
+3. A voice that is stored on the device reads them. Online voices are never used, because they would send the worksheet to
+   someone else's server.
+4. Each fix changes the worksheet in memory, and the student's page is written from that.
+5. The copy of the Word file gets the same fix right where the old words stand. Before it is saved it is read again, and has to
+   say what the fixed worksheet says. A line where that cannot be done safely is left as it was and named.
+6. The page on the screen is that copy, drawn by docx-preview after every fix, so the domes lie on the right words. In a narrow
+   window, or when a file cannot be drawn, the same lines and spots come as a list.
+
+## Put it online
+
+**For free, as plain files.** Run `npm run build` and put `dist` on any static host, with `/worksheet` answered by `app.html`,
+`/about` by `about.html`, and the headers from [vercel.json](vercel.json). That file does both on Vercel. The headers are what stops a
+page from sending a worksheet anywhere. The built page carries the same rules, so they also hold on a host that sends no headers. A
+test keeps all three the same.
+
+**With the small server.** Any host that runs Node 24 will do. Or use the container:
+
+```sh
+docker build -t handout-loud .
+docker run -p 8788:8788 handout-loud
+```
+
+The server sends the built page with strict headers and answers `/health`. It keeps nothing, so there is no database and nothing
+to back up. Put it behind HTTPS, which most hosts do for you. The container has not been built on the machine this was written on.
+
+| Setting | What it does |
+| --- | --- |
+| `PORT` | Uses another port. |
+| `PUBLIC_URL` | The full address of your site, such as `https://handouts.example.org`. Sites that show link previews need it to find the picture. |
+
+## Checks
+
+| Command | What it checks |
+| --- | --- |
+| `npm test` | The engine, the server's headers, the voice, the words on the page, and which fixes come back with a file. It skips one test until NVDA has read the pages in [proof](proof). |
+| `npm run e2e` | Drives the Chrome that is already on your computer: from the sample to a finished student page with the keyboard alone, the light off, a saved Word file that is opened again, a corrected worksheet handed out twice, axe in light and dark, and nothing off the side from 320 to 1280 pixels. It fails if anything is asked of another site. It takes a few minutes. |
+| `npm run typecheck` | The types. |
+
+While you change the code, use `npm run dev`.
 
 ## The film
 
-The demo film shows the real app, filmed one frame at a time in Chrome, so it looks the same on a slow computer.
-You need Google Chrome. It writes `video/film.mp4` and the subtitles, `video/film.srt`.
+The demo film shows the real app, filmed one frame at a time in Chrome, so it looks the same on a slow computer. You need Google
+Chrome. It writes `video/film.mp4` and the subtitles, `video/film.srt`.
 
 ```sh
 npm run build
 npm run film
 ```
 
-`npm run film fix student` films only those two scenes again and keeps the rest. To add your own voice, record yourself reading
-`film.srt`, save it as `video/voice.m4a` and film again. `VITE_DIVISION="..."` prints a line at the start, and
-`VITE_ADDRESS="..."` prints your web address at the end.
+`npm run film press hand` films only those two scenes again and keeps the rest. To add your own voice, record yourself, save it as
+`video/voice.m4a` and film again. `VITE_DIVISION="..."` prints a line at the start, and `VITE_ADDRESS="..."` prints your web address
+at the end.
 
 ## Where things are
 
 | Folder | What is in it |
 | --- | --- |
-| `core` | The engine: reads the file, puts it into words, finds the spots, applies the fixes, writes the student page and the copy of the Word file. |
+| `core` | The engine: reads the file, puts it into words, finds the spots, applies the fixes, writes the student page and the copy of the Word file. [PLAN.md](PLAN.md) names every file. |
 | `web` | The page. |
 | `server` | A small server for the built page. |
 | `video` | The demo film. |
-| `scripts` | `node scripts/lamp.ts` takes the pictures of the start page: the app draws its own sample, and that page is laid on a table in two lights. Run it again when the drawn page changes. It needs Chrome and a Mac. |
+| `scripts` | `node scripts/lamp.ts` takes the pictures of the start page: the app draws its own sample, and that page is laid on a table. Run it again when the drawn page changes. It needs Chrome and a Mac. |
 | `proof` | Two pages for the real NVDA to read, and the count of the lines that are the same. It has not run yet. |
 | `public/sample.docx` | The sample worksheet, made by `node core/sample.ts`. |
 
-## Credits
+## Other tools
 
 These each do part of this, and may suit you better:
 
-- [Word's own accessibility checker](https://support.microsoft.com/en-us/office/rules-for-the-accessibility-checker-651e08f2-0fc3-4e10-aaca-74b4a67101c1) first of all. It is already in Word and finds pictures with no description and tables with no header row. Its list of rules does not mention silent blanks or math typed as text.
-- [SunoPaper](https://debi910.github.io/sunopaper/check.html) for exam papers
-- [A11yra](https://github.com/hxrshx247-creator/A11yra) for handouts that are only read: it checks six things, previews the reading order, and gives back the repaired Word file and a reading page
-- [ReadableSTEM](https://readablestem.com) for PDFs and scans full of equations
-- [Slide X-ray](https://github.com/NL-Hackerton/slide-xray) for PowerPoint
-- [Earshot](https://earshot-ruddy.vercel.app/) for PDF worksheets
+- [Word's own accessibility checker](https://support.microsoft.com/en-us/office/rules-for-the-accessibility-checker-651e08f2-0fc3-4e10-aaca-74b4a67101c1)
+  first of all. It is already in Word and finds pictures with no description and tables with no header row. Its list of rules does
+  not mention silent blanks or math typed as text.
+- [SunoPaper](https://debi910.github.io/sunopaper/check.html) for exam papers.
+- [A11yra](https://github.com/hxrshx247-creator/A11yra) for handouts that are only read. It gives back the repaired Word file and a
+  reading page.
+- [ReadableSTEM](https://readablestem.com) for PDFs and scans full of equations.
+- [Slide X-ray](https://github.com/NL-Hackerton/slide-xray) for PowerPoint.
+- [Earshot](https://earshot-ruddy.vercel.app/) for PDF worksheets.
 
-Built with [speech-rule-engine](https://github.com/zorkow/speech-rule-engine) and [docx-preview](https://github.com/VolodymyrBaydalka/docxjs) (Apache 2.0), and [MathLive](https://github.com/arnog/mathlive), [fflate](https://github.com/101arrowz/fflate), React, Base UI, Motion, Phosphor Icons, Tailwind CSS, Hono and Vite (MIT). The typeface is Atkinson Hyperlegible Next by the Braille Institute (SIL Open Font License). One test file, a page of equations from Word 16, comes from the tests of docx-preview. The film is encoded with [Mediabunny](https://mediabunny.dev), its music is made in code, and its reading voice is [eSpeak NG](https://github.com/espeak-ng/espeak-ng), the open source voice that comes with NVDA.
+## Credits
+
+Built with [speech-rule-engine](https://github.com/zorkow/speech-rule-engine) and
+[docx-preview](https://github.com/VolodymyrBaydalka/docxjs) (Apache 2.0), and [MathLive](https://github.com/arnog/mathlive),
+[fflate](https://github.com/101arrowz/fflate), React, Base UI, Motion, Phosphor Icons, Tailwind CSS, Hono and Vite (MIT). The typeface is
+Atkinson Hyperlegible Next by the Braille Institute (SIL Open Font License). One test file, a page of equations from Word 16, comes from
+the tests of docx-preview. The film is encoded with [Mediabunny](https://mediabunny.dev), its music is made in code, and its reading voice
+is [eSpeak NG](https://github.com/espeak-ng/espeak-ng), the open source voice that comes with NVDA.
 
 **AI use.** The code, the texts, the film and its music were made with Claude Code. The app itself uses no language model.
 

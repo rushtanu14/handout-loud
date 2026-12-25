@@ -9,6 +9,7 @@ import { boxesOf } from './boxes.ts';
 import { hear, MOST, problems, review, say, sayMath, startSpeech } from './listen.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
+import { withoutSpace } from './questions.ts';
 import { MAX_FILE, NotReadable, readDocx, repack } from './read-docx.ts';
 import { image, M, makeDocx, p, run } from './sample.ts';
 import { flatText } from './text.ts';
@@ -25,6 +26,11 @@ const SUP = '<w:vertAlign w:val="superscript"/>';
 const UNDERLINE = '<w:u w:val="single"/>';
 const cell = (inner: string, pr = '') => `<w:tc>${pr && `<w:tcPr>${pr}</w:tcPr>`}${inner}</w:tc>`;
 const tbl = (...rows: string[][]) => `<w:tbl>${rows.map((c) => `<w:tr>${c.join('')}</w:tr>`).join('')}</w:tbl>`;
+/** How long this process has worked, in milliseconds. It stands still while a busy computer lets others go first. */
+const worked = () => {
+  const { user, system } = process.cpuUsage();
+  return (user + system) / 1000;
+};
 before(() => startSpeech());
 
 test('sample: every block comes back, in order, with the right kind and answer space', () => {
@@ -589,27 +595,32 @@ test('words that only work by eye keep their look on the page, and the lines tha
 test('files made to be slow or huge are read quickly or refused', () => {
   let nested = p(run('deep'));
   for (let i = 0; i < 18; i++) nested = tbl([cell(nested), cell(p(run('b')))], [cell(p(run('1'))), cell(p(run('2')))]);
-  const start = performance.now();
+  const start = worked();
   const { blocks } = review(read(nested + p(run(`a) ${' '.repeat(60_000)}x`))));
   assert.ok(onPage(blocks.map((b) => b.block))[0].length < 20_000);
-  assert.ok(performance.now() - start < 4000, `${performance.now() - start} ms`);
+  assert.ok(worked() - start < 4000, `${worked() - start} ms`);
   assert.throws(() => read(p(run('a'.repeat(21 * 1024 * 1024)))), /too large/);
   assert.throws(() => read(p(run('ok')), [], { 'word/settings.xml': ' '.repeat(21 * 1024 * 1024) }), /too large/); // another reader would open it
 
   // Long runs of one sign, in each place where text is tidied.
   const run80 = (sign: string) => sign.repeat(80_000);
-  const long = performance.now();
-  for (const body of [p(image(1, 'P', 1, 1, `a${run80(' ')}b`) + run('Look')), p(run(`a${run80(',')}b ____`)), p(run(`Answer${run80('!')} x y ____`)), p(run(`one two ${run80(',')}three four five six seven eight nine ten eleven?`)), p(run(`x^2${run80('!')}y`)), p(run(`all of the${run80(' ')}x`)), p(run(`a ${run80('- ')}>`)), p(run(`:${run80(' ')}:`)), p(run(`${run80('T F ')}x ____`)), p(run(`${run80('Answer questions ')}:`)), p(run(`1. Find${run80(' ')}x.`)) + p(run(`a) ${run80('(')}1`)) + p(run(`b) ${run80('a) ')}2`))]) {
+  const long = worked();
+  for (const body of [p(image(1, 'P', 1, 1, `a${run80(' ')}b`) + run('Look')), p(run(`a${run80(',')}b ____`)), p(run(`Answer${run80('!')} x y ____`)), p(run(`one two ${run80(',')}three four five six seven eight nine ten eleven?`)), p(run(`x^2${run80('!')}y`)), p(run(`all of the${run80(' ')}x`)), p(run(`a ${run80('- ')}>`)), p(run(`:${run80(' ')}:`)), p(run(`${run80('T F ')}x ____`)), p(run(`${run80('Answer questions ')}:`)), p(run(`1. Find${run80(' ')}x.`)) + p(run(`a) ${run80('(')}1`)) + p(run(`b) ${run80('a) ')}2`)), p(run('1. Look.')) + p(run(`a${run80(' ')}b ____`)), p(run(`What? ${'[1] '.repeat(20_000)}`))]) {
     const w = read(body);
     review(w);
     toPage(w, 'Test.docx');
+    withoutSpace(w.blocks);
   }
-  assert.ok(performance.now() - long < 4000, `${performance.now() - long} ms`);
+  assert.ok(worked() - long < 4000, `${worked() - long} ms`);
 
   // Thousands of lines of one kind under each other: each may look at its neighbors, not at all of them.
-  const many = performance.now();
-  for (const lines of [p(image(1, 'P', 1, 1)).repeat(3000), p(run('II. iron')).repeat(1000), p(run('1) iron')).repeat(1000), (p(run('a) iron')) + p(image(1, 'P', 1, 1))).repeat(500)]) toPage(read(p(run('1. Look.')) + lines), 'Test.docx');
-  assert.ok(performance.now() - many < 15_000, `${performance.now() - many} ms`);
+  const many = worked();
+  for (const lines of [p(image(1, 'P', 1, 1)).repeat(3000), p(run('II. iron')).repeat(1000), p(run('1) iron')).repeat(1000), (p(run('a) iron')) + p(image(1, 'P', 1, 1))).repeat(500), p(run('Hypothesis:')).repeat(1000)]) {
+    const w = read(p(run('1. Look.')) + lines);
+    toPage(w, 'Test.docx');
+    withoutSpace(w.blocks);
+  }
+  assert.ok(worked() - many < 15_000, `${worked() - many} ms`);
 });
 
 test('a part that lies about its size is cut to that size before another reader sees it', () => {
@@ -673,9 +684,9 @@ test('typed equations: only the allowed MathML gets through', () => {
   const doc = read(p(run('x')));
   (doc.blocks[0] as TextBlock).parts = [{ type: 'math', mathml: '<mi><img src=x></mi>', problems: [] }];
   assert.throws(() => toPage(doc, 'Test.docx'), NotReadable); // the page checks again, whoever made the worksheet
-  const slow = performance.now();
+  const slow = worked();
   assert.throws(() => safeMathml(`<mi ${'a="b" '.repeat(50_000)}`));
-  assert.ok(performance.now() - slow < 2000);
+  assert.ok(worked() - slow < 2000);
 });
 
 test('question numbers survive interruptions, letters nest, deleted text stays out, headings keep their number', () => {
@@ -719,10 +730,10 @@ test('30 pages are heard and checked within a tenth of a second, so the page can
   const packet = read(body.repeat(30));
   assert.equal(packet.blocks.length, 30 * read().blocks.length);
   const time = () => {
-    const start = performance.now();
+    const start = worked();
     review(packet);
     packet.blocks.forEach((block) => hear(block));
-    return performance.now() - start;
+    return worked() - start;
   };
   time(); // the first time puts every equation into words
   assert.ok(Math.min(...Array.from({ length: 5 }, time)) < 100);

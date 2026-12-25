@@ -1,11 +1,11 @@
 // What one press can put right, and what only the teacher can. One press is for what is certain: a blind student cannot see that the
 // paper said something else.
 import type { Box, Boxes } from './boxes.ts';
-import { applyFix, blockAt } from './fix.ts';
+import { applyFix, blockAt, ends } from './fix.ts';
 import { review, say, sayCell, tableLines } from './listen.ts';
 import { asks, DO, FORM_WORDS, isPair, label } from './questions.ts';
 import { raisedMath } from './raised.ts';
-import { flatText, textBlocks, typedMath } from './text.ts';
+import { clip, flatText, textBlocks, typedMath } from './text.ts';
 import type { Block, Fix, Path, Problem, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 /** Spots of one kind that are put right together. */
@@ -16,6 +16,13 @@ export interface Group {
   /** What is heard on the line of the first one, before and after. For the boxes that is the first question, not the line for the name. */
   was: string;
   now: string;
+}
+
+/** The same two lines, both from shortly before the first word that differs, so a long one shows what changes in it. */
+export function fromChange({ was, now }: Group) {
+  const [a, b] = [was, now].map((line) => line.split(' '));
+  const from = Math.max(0, ends(a, b, (x, y) => x === y)[0] - 2);
+  return { cut: from ? '... ' : '', lines: [a, b].map((words) => clip(words.slice(from).join(' '), 12)) };
 }
 
 /** Every answer box from the top of the worksheet to its end, with the way to its line, or to the empty cell it fills. */

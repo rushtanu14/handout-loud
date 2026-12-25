@@ -24,7 +24,7 @@ export const TICKS = new RegExp(`(?:^\\s*|[.?!:]\\s+)(?:${SQUARE})\\s*\\p{L}.*(?
 export const ONLY_TICKS = new RegExp(`^\\s*(?:${SQUARE})`, 'u');
 
 /** "1." or "b)" with nothing after it. */
-export const LONE_LABEL = /^\(?(?:\p{L}|\d{1,3}|[ivx]{1,4})[.):]$/iu;
+export const LONE_LABEL = /^\(?(?:\p{L}|\d{1,3}|[ivx]{1,4})[.):]\)?$/iu;
 
 /** What stands before "□ Yes □ No". */
 export const withoutTicks = (text: string) => (TICKS.test(text) ? text.slice(0, text.search(new RegExp(SQUARE, 'u'))) : text);

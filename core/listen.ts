@@ -62,7 +62,8 @@ function wordsFor(mathml: string): string {
     // MathCAT says "rise over run" and "blank plus 7". The engine says that only when words are text and a blank before a sign is not.
     .replace(/(?<=<mfrac>)<mi>(\p{L}{3,})<\/mi>/gu, '<mtext>$1</mtext>')
     .replace(/<mi>(\p{L}{3,})<\/mi>(?=<\/mfrac>)/gu, '<mtext>$1</mtext>')
-    .replace(/<mtext>(blank(?: \d+)?)<\/mtext>(?=<mo>[-+−±]<\/mo>)/g, '<mi>$1</mi>');
+    .replace(/<mtext>(blank(?: \d+)?)<\/mtext>(?=<mo>[-+−±]<\/mo>)/g, '<mi>$1</mi>')
+    .replace(/<mi>([fgh])<\/mi>(?=<mo>\/<\/mo>)/g, '<mtext>$1</mtext>'); // else g/cm³ is "g of slash cm cubed"
   return SRE.toSpeech(speakable);
 }
 

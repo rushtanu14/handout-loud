@@ -35,6 +35,8 @@ export function Sheet({ bench, typed, form, onFail }: SheetProps) {
   const { open, sheet, stops, spots, current, opened, press, openSpot } = bench;
   const host = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<Shown>();
+  /** The key of the strip that Tab has reached. */
+  const [focused, setFocused] = useState<string>();
 
   // An ordinary effect waits until the light is on, and the light would go on over an empty page.
   useLayoutEffect(() => {
@@ -84,10 +86,18 @@ export function Sheet({ bench, typed, form, onFail }: SheetProps) {
     press(event);
   }
 
-  const outside = shown ? [...shown.strips.keys()].filter(({ path }) => !path.length) : [];
+  const strips = [...(shown?.strips ?? [])];
+  const outside = strips.flatMap(([spot]) => (spot.path.length ? [] : [spot]));
   const formOf = (spot: Spot) => (spot.key === opened?.key ? form : undefined);
+  const inSight = strips.find(([{ key }]) => key === (opened?.key ?? focused))?.[1].rects[0];
   return (
-    <div className={cn("relative isolate [overflow-anchor:none]", !shown && "bg-paper shadow-paper")} style={{ width: WIDE, height: shown?.high ?? "60vh" }} onClick={pressed}>
+    <div
+      className={cn("sheet relative isolate [overflow-anchor:none]", !shown && "bg-paper shadow-paper", !byKeyboard() && "moves")}
+      style={{ width: WIDE, height: shown?.high ?? "60vh", "--right": `${inSight ? inSight.left + inSight.width : 0}px` } as CSSProperties}
+      onClick={pressed}
+      onFocus={({ target }) => setFocused(target.matches(":focus-visible") ? target.dataset.spot : undefined)}
+      onBlur={() => setFocused(undefined)}
+    >
       <div ref={host} aria-hidden inert />
       {outside.map((spot) => (
         <Domes key={spot.key} spot={spot} strip={shown!.strips.get(spot)!} open={spot === opened} form={formOf(spot)} motion={shown!.motion} />

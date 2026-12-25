@@ -22,9 +22,9 @@ export type Bench = ReturnType<typeof useBench>;
 export const placeOf = (id: string) => document.querySelector<HTMLElement>(`[data-stop="${id}"]`);
 const openStrip = (within: ParentNode = document) => within.querySelector<HTMLElement>("[data-spot][aria-expanded=true]");
 
-/** Changes the page around a line, and keeps the line where it is in the window. */
-export function inPlace(id: string, change: () => void) {
-  const top = () => placeOf(id)?.getBoundingClientRect().top;
+/** Changes the page around a line, and keeps the line where it is in the window. A press for a whole pile was at no line. */
+export function inPlace(id: string | undefined, change: () => void) {
+  const top = () => (id ? placeOf(id)?.getBoundingClientRect().top : undefined);
   const before = top();
   flushSync(change);
   if (before !== undefined) scrollBy({ top: (top() ?? before) - before, behavior: "instant" });
@@ -52,6 +52,7 @@ export function bringUp(line: HTMLElement | null, smooth = false) {
 /** Brings up what is open: its form where that hangs beside the strip, and everywhere else the line of the strip. */
 export function bringUpOpen() {
   const strip = openStrip();
+  document.querySelector(".column:has(form)")?.scrollTo(0, 9999); // a form that is taller than the column shows its end, where its field is
   bringUp(document.querySelector<HTMLElement>(".hung > *") ?? (strip && (strip.closest<HTMLElement>("[data-stop]") ?? strip)), true);
 }
 
@@ -84,8 +85,8 @@ export function useBench(open: Open) {
     return { stops, spots, sure, yours: spots.filter(({ key, problem }) => problem && !certain.has(key)), outside, notes };
   }, [sheet, steps]);
 
-  /** The line that is read, or that would be read next. */
-  const [at, setAt] = useState("1");
+  /** The line that is read, or that would be read next. It is the first one until somebody goes somewhere. */
+  const [at, setAt] = useState("");
   const [playing, setPlaying] = useState(false);
   const [openKey, setOpenKey] = useState<string>();
   /** What the last press did, for as long as nothing else is done, and the line where it was pressed. A press for a whole pile was at no line. */
@@ -143,15 +144,15 @@ export function useBench(open: Open) {
     strip?.focus({ preventScroll: true });
     strip?.scrollIntoView({ block: "nearest" });
   }
-  /** Opens the next spot for the teacher: from this line on, then from the top, and at last what one press could have done. */
-  const openNext = () => openSpot(yours.find(({ path }) => path[0] >= current.line) ?? yours[0] ?? spots[0]);
+  /** Opens the next spot for the teacher: from this line on, then from the top, and at last what one press could have done. What is in no line comes first. */
+  const openNext = () => openSpot((at && yours.find(({ path }) => path[0] >= current.line)) || yours[0] || spots[0]);
 
   /** A press on a spot opens or closes it, and a press anywhere else on a line goes to that line. */
   function press({ target }: MouseEvent) {
     const [spotKey, id] = ["spot", "stop"].map((what) => (target as Element).closest<HTMLElement>(`[data-${what}]`)?.dataset[what]);
     const spot = spots.find(({ key }) => key === spotKey);
     if (spot) return spot === opened ? close() : openSpot(spot);
-    if (id) moveTo(stops.findIndex((stop) => stop.id === id));
+    if (id) inPlace(id, () => moveTo(stops.findIndex((stop) => stop.id === id)));
   }
 
   /** What to say once the words have changed. */
@@ -174,11 +175,14 @@ export function useBench(open: Open) {
     const says = more.length > 1 ? `${many} done.` : all ? boxNews : !fix ? "Left as it is." : line === undefined || line === path[0] ? `Fixed. ${gain(fix, path, problem)}` : `Line ${path[0] + 1} is fixed too.`;
     stop();
     said.current = says;
-    inPlace(current.id, () => {
+    inPlace(line === undefined ? undefined : current.id, () => {
       setSteps([...steps, ...more]);
       setOpenKey(undefined);
       setDone({ line, steps: more, says });
     });
+    // The report comes into view. It is under the new number at the top of the column, and in the list at its line.
+    document.querySelector(line === undefined ? "#standing" : ".column #standing")?.scrollIntoView({ block: "nearest" });
+    if (line !== undefined) bringUp(placeOf(current.id), true);
   }
   /** Takes steps back, and opens the form of what was done with one of them at a line. A step that a later one on the same line stands on has to stay. */
   function undo(line: number | undefined, ...these: Step[]) {
@@ -187,12 +191,12 @@ export function useBench(open: Open) {
     const place = all && [...stops.slice(stops.indexOf(current)), ...stops].flatMap(({ pieces }) => pieces).find(({ box }) => box)?.spot;
     stop();
     said.current = "Undone.";
-    inPlace(current.id, () => {
+    inPlace(line === undefined ? undefined : current.id, () => {
       setSteps(steps.filter((step) => !back.includes(step)));
       setDone(undefined);
       setOpenKey(more || line === undefined ? undefined : place ? place.key : problem && keyOf(path[0] ?? -1, problem));
     });
-    if (line === undefined) document.getElementById("standing")!.focus({ preventScroll: true }); // the button that had the focus is gone
+    if (line === undefined) document.getElementById("standing")!.focus(); // the button that had the focus is gone
   }
   /** One answer can go for all the lines that look the same: a worksheet may have twenty questions with a), b), c) under them. */
   const alike = ({ fix, problem }: Step): Step[] =>

@@ -12,7 +12,7 @@ import { Lines } from "@/components/lines";
 import { Sheet } from "@/components/sheet";
 import { PageLink, SiteHeader } from "@/components/site";
 import { Button } from "@/components/ui/button";
-import { bringUp, placeOf, useBench } from "@/lib/bench";
+import { useBench } from "@/lib/bench";
 import { drawn, type Open, restore, SAMPLE, useDesk } from "@/lib/desk";
 import { stop } from "@/lib/voice";
 import { inTheDark, type Typed, wordsFor } from "@/lib/walk";
@@ -60,8 +60,8 @@ function Work(open: Open) {
   const { sheet, blocks, boxes, questions, stops, spots, outside, opened, done, playing, current, news, openSpot, moveTo, undo } = bench;
   /** The drawn page needs room for its words and for the band. web/index.css asks the same question under the name `sheet`. */
   const wide = useMedia("(min-width: 900px) and (min-height: 30rem)");
-  /** From here on a column fits beside it. */
-  const wider = useMedia("(min-width: 1200px)");
+  /** From here on the column has room beside it, and web/index.css asks for the same width. */
+  const beside = useMedia("(min-width: 1200px)");
   const [failed, setFailed] = useState(false);
   const [finishing, setFinishing] = useState(false);
   /** The line where the light went off. */
@@ -111,7 +111,6 @@ function Work(open: Open) {
           setFinishing(false);
           moveTo(stops.findIndex(({ line }) => line === words.path[0]));
           undo(words.path[0], words);
-          bringUp(placeOf(`${words.path[0] + 1}`)); // its form is open there, and undo leaves the window where it was
         })
       }
     />
@@ -121,7 +120,9 @@ function Work(open: Open) {
   const offer = ready && (
     <Button onClick={() => setDark(ready.from)}>Do {ready.name} with the light off</Button>
   );
-  const work = line !== undefined && <LineWork bench={bench} line={line} onFinish={finish} />;
+  const form = opened && <OpenSpot key={opened.key} bench={bench} spot={opened} />;
+  /** What takes the place of the column. Where there is room, the form hangs from its strip on the sheet instead. */
+  const instead = light || (!beside && form);
 
   return (
     <div id="worksheet">
@@ -162,24 +163,19 @@ function Work(open: Open) {
             onDark={setDark}
           />
         ) : onDrawing ? (
-          // The column stands beside the sheet where there is room, and the form of a spot takes its place there. On a narrower screen it stands above, and the work on a line lies over the side of the sheet.
-          <div className="grid grid-cols-[760px] gap-x-9 gap-y-6 min-[1200px]:grid-cols-[760px_minmax(0,1fr)]">
-            <div className="column">
-              {wider && light}
-              {/* Hidden and not taken away, so the ticks stay as they are. */}
-              <div className={wider && (opened || lit) ? "hidden" : ""}>
-                <Column bench={bench} offer={wider && offer} onFinish={finish}>
-                  {wider && !opened && work}
-                </Column>
-              </div>
-            </div>
-            {!wider && (
-              <div className="over-sheet space-y-4 empty:hidden">
-                {light || work}
-                {offer}
+          <div className="bench">
+            {instead && (
+              <div key={opened?.key} className="column">
+                {instead}
               </div>
             )}
-            <Sheet bench={bench} typed={typed} form={wider && opened && <OpenSpot key={opened.key} bench={bench} spot={opened} />} onFail={() => setFailed(true)} />
+            {/* Hidden and not taken away, so the ticks stay as they are. */}
+            <div className="column" hidden={!!opened || lit}>
+              <Column bench={bench} offer={offer} onFinish={finish}>
+                {!opened && line !== undefined && <LineWork bench={bench} line={line} onFinish={finish} />}
+              </Column>
+            </div>
+            <Sheet bench={bench} typed={typed} form={beside && form} onFail={() => setFailed(true)} />
           </div>
         ) : (
           <div className="grid max-w-[760px] gap-6">

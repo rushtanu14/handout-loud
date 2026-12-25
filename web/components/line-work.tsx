@@ -22,18 +22,18 @@ interface Props {
 }
 
 export function LineWork({ bench, line, onFinish }: Props) {
-  const { open, sheet, given, noSpace, opened, done } = bench;
+  const { open, sheet, given, noSpace, opened, done, current, playing } = bench;
   if (opened && (opened.path[0] ?? -1) === line) return <OpenSpot key={opened.key} bench={bench} spot={opened} />;
-  const before = open.steps.findLast(({ path, problem }) => path[0] === line && problem);
   const block = sheet.blocks[line];
+  if (done?.line === line) return <Report bench={bench} {...done} onFinish={onFinish} />;
+  // The rest comes with a press on the line, as in the column. Only where a box may be missing, its menu is always there.
+  const here = !playing && line === current.line;
+  const before = here && open.steps.findLast(({ path, problem }) => path[0] === line && problem);
+  const askable = noSpace.includes(line) ? block.kind !== "table" : here && given && mayAsk(block);
   return (
     <>
-      {done?.line === line ? (
-        <Report bench={bench} {...done} onFinish={onFinish} />
-      ) : (
-        before && <Report bench={bench} line={line} steps={[before]} says={`Line ${line + 1} is ${before.fix ? "fixed" : "left as it is"}.`} />
-      )}
-      {(given || noSpace.includes(line)) && mayAsk(block) && <AnswerBox bench={bench} line={line} block={block} />}
+      {before && <Report bench={bench} line={line} steps={[before]} says={`Line ${line + 1} is ${before.fix ? "fixed" : "left as it is"}.`} />}
+      {askable && <AnswerBox bench={bench} line={line} block={block as TextBlock} />}
     </>
   );
 }
@@ -99,11 +99,11 @@ export function OpenSpot({ bench, spot }: { bench: Bench; spot: Spot }) {
   const { open, sheet, count, questions, add, close } = bench;
   const { key, path, problem, box, said, part } = spot;
   const line = path[0] ?? -1;
-  useEffect(bringUpOpen, []);
+  useEffect(() => queueMicrotask(bringUpOpen), []); // once the rest of the page is in its place
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 text-lg" onKeyDown={(event) => event.key === "Escape" && !event.defaultPrevented && close()}>
+    <div className="@container grid w-full grid-cols-[minmax(0,1fr)] gap-2 text-lg" onKeyDown={(event) => event.key === "Escape" && !event.defaultPrevented && close()}>
       <div className="flex items-start justify-between gap-3">
-        <h3 className="py-1 text-xl font-bold">{kindOf(spot)}</h3>
+        <h2 className="py-1 text-xl font-bold">{kindOf(spot)}</h2>
         <button type="button" aria-label="Close" onClick={close} className="-mt-1 -mr-2.5 grid size-11 shrink-0 place-items-center hover:bg-muted">
           <XIcon weight="bold" className="size-5" />
         </button>

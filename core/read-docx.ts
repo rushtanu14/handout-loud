@@ -1,7 +1,7 @@
 // .docx bytes -> a list of blocks. No network, no server. Pass xmldom's DOMParser in Node; browsers use their own.
 import { strFromU8, unzipSync, type Unzipped, zipSync } from 'fflate';
 import { attr, flat, HIDDEN, kid, kids, ommlToMathml, on, tag } from './omml.ts';
-import { asks, asksFor, markQuestions } from './questions.ts';
+import { asks, asksFor, label, markQuestions } from './questions.ts';
 import { cutBlanks, flatText, LONE_LABEL, type Look, NotReadable, sameLook, textBlocks, type TextPart } from './text.ts';
 import type { Block, Hue, ListInfo, Part, Picture, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -438,6 +438,14 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       const room = rest.some((cell) => !cell.length);
       for (const [x, [b]] of row.entries()) if (unwritten.has(b) && (rest.flat().some(asksFor) || (room && counts(content[names]?.[x])))) (b as TextBlock).parts.length = 0;
     }
+    // So is a typed one, unless it is for what stands next to it or under it.
+    const lone = ([b, more]: Block[]) => !!b && !more && b.kind === 'paragraph' && LONE_LABEL.test(flatText(b.parts).trim());
+    const sort = ([b]: Block[] = []) => (b && b.kind !== 'table' && label(b) ? /^\d/.test(label(b)) : undefined);
+    const rooms = content.flatMap((row, y) => (row.some((cell) => !cell.length || cell.some(asksFor)) ? [] : row.filter((cell, x) => {
+      const [next, under, over] = [row[x + 1], content[y + 1]?.[x], content[y - 1]?.[x]];
+      return lone(cell) && (!next || sort(next) === sort(cell)) && (!under || [under, over].some((other) => sort(other) === sort(cell)));
+    })));
+    for (const [b] of rooms) (b as TextBlock).parts.push({ type: 'blank', raw: FULL_LINE, n: 0 });
     return { kind: 'table', header: plain !== 0, ...(names > 0 && { names }), merged, rows: content, ...(merged && { spans }) };
   }
   function blocksOf(container: Element): Block[] {

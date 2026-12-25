@@ -2,6 +2,7 @@ import base from "speech-rule-engine/lib/mathmaps/base.json" with { type: "json"
 import en from "speech-rule-engine/lib/mathmaps/en.json" with { type: "json" };
 import { applyFix, sameBlocks } from "../../core/fix.ts";
 import { startSpeech } from "../../core/listen.ts";
+import { withoutSpace } from "../../core/questions.ts";
 import { readDocx } from "../../core/read-docx.ts";
 import type { Path, Worksheet } from "../../core/types.ts";
 import type { Kept, Step, Work } from "./desk.ts";
@@ -17,8 +18,21 @@ const rules: Record<string, object> = { base, en };
  */
 export const ready = startSpeech({ custom: async (locale: string) => rules[locale] });
 
-/** The worksheet with everything the teacher did to it. */
-export const withSteps = (worksheet: Worksheet, steps: Step[]) => steps.reduce((now, { path, fix }) => (fix ? applyFix(now, path, fix) : now), worksheet);
+/**
+ * The worksheet with everything the teacher did to it. The answer to "Choices or parts?" gives all lines of a question their
+ * boxes anew, so the boxes that were set line by line go in after it, whichever was done first.
+ */
+export function withSteps(worksheet: Worksheet, steps: Step[]) {
+  const last = ({ fix }: Step) => Number(fix?.kind === "answer-space");
+  return steps.toSorted((a, b) => last(a) - last(b)).reduce((now, { path, fix }) => (fix ? applyFix(now, path, fix) : now), worksheet);
+}
+
+/** The steps in which the teacher said that a line needs no box, where the line would be listed without them. */
+export function withNoBox(worksheet: Worksheet, steps: Step[]) {
+  const none = steps.filter(({ fix }) => fix?.kind === "answer-space" && !fix.lines);
+  const listed = none.length ? withoutSpace(withSteps(worksheet, steps.filter((step) => !none.includes(step))).blocks) : [];
+  return none.filter(({ path }) => listed.includes(path[0]));
+}
 
 /** What a fix stands on. Whatever else a later version of this page finds out about a line, the fixes still fit. */
 const STANDS_ON = "kind parts type text raw alt mathml rows".split(" ");
