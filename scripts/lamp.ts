@@ -119,7 +119,8 @@ for (const [name, { size, widths, camera }] of Object.entries(VIEWS)) {
       if ((width * size[1]) / size[0] % 2) throw new Error(`Chrome shows nothing for a picture with an odd number of rows. Choose another width than ${width}.`);
       const avif = join(out, `${name}-${light}-${width}.avif`);
       // The more points, the less each of them shows. Any lower, and the wood loses its grain and the white paper gets stains.
-      const quality = width > 3000 ? "63" : width > 2000 ? "70" : name === "wide" ? "81" : "66";
+      const largest = light === "paper" ? "55" : "63"; // the printed page is seen first, so it has to come sooner
+      const quality = width > 3000 ? largest : width > 2000 ? "70" : name === "wide" ? "81" : "66";
       execFileSync("sips", ["-s", "format", "avif", "-s", "formatOptions", quality, "--resampleWidth", String(width), png, "--out", avif], { stdio: "ignore" });
       console.log(`${avif}: ${Math.round(statSync(avif).size / 1024)} KB`);
     }
