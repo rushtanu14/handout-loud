@@ -267,6 +267,7 @@ li { margin: .5rem 0; }
 .equation { overflow-x: auto; overflow-y: hidden; padding: .25rem 0; }
 span.equation { display: inline-block; max-width: 100%; vertical-align: middle; }
 .equation label { display: inline-block; margin-top: .75rem; }
+.equation input { min-width: 11rem; }
 .frame { border: 1px solid var(--edge); padding: .3rem .8rem; margin: 1rem 0; }
 img { max-width: 100%; height: auto; background: #fff; forced-color-adjust: none; }
 td img { max-width: calc(100vw - 5rem); }
@@ -296,4 +297,4 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
 export const SCRIPT_HASH = 'DAtWgJ9KBWH8gRDYYsjPkM2eE2UpqnBWlOXGHmqbf9c=';
-export const STYLE_HASH = 'C5qdtxpORpKABk+TRZjntoRhzaMpwCGn3XJ5mn0dQ2w=';
+export const STYLE_HASH = 'NCncKYptcsuJi6k2mlFDTfG26uMBFIJ4rpT2zGMqoyE=';

@@ -576,7 +576,7 @@ test('axe finds nothing in light, dark, forced colours and at 400% zoom, and not
   const axe = readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
   const context = await browser.newContext({ bypassCSP: true }); // only so axe can be put in; the page itself refuses other scripts
   const page = await context.newPage();
-  for (const [name, html] of [['sample', toPage(fixedSample(), 'Sample.docx')], ['cells', toPage(read(BODY), 'Cells.docx')], ['long', toPage(read(LONG), 'Long.docx')]]) {
+  for (const [name, html] of [['sample', toPage(fixedSample(), 'Sample.docx')], ['cells', toPage(read(BODY + p(M.math(M.r('5+'), M.r('___'), M.r('=12')))), 'Cells.docx')], ['long', toPage(read(LONG), 'Long.docx')]]) {
     await page.goto(save(`${name}-axe.html`, html));
     await page.addScriptTag({ content: axe });
     for (const look of [{ colorScheme: 'light' }, { colorScheme: 'dark' }, { forcedColors: 'active' }] as const) {
@@ -586,6 +586,7 @@ test('axe finds nothing in light, dark, forced colours and at 400% zoom, and not
         await page.evaluate(() => new Promise((done) => setTimeout(done, 50))); // the page hears of its new size a moment later
         assert.deepEqual(await page.evaluate(async () => (await (window as any).axe.run()).violations.map((v: any) => `${v.id}: ${v.nodes[0].html}`)), [], `${name} ${JSON.stringify(look)} ${width}`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits ${width}`);
+        assert.deepEqual(await page.$$eval('[data-q]', (all) => (all as HTMLElement[]).filter((b) => Math.min(b.offsetWidth, b.offsetHeight) < 44).map((b) => b.dataset.q)), [], 'every box is large enough for a finger');
         // A black drawing on a see-through background needs its white paper in every theme.
         assert.deepEqual(await page.$$eval('img', (all) => all.filter((picture) => getComputedStyle(picture).backgroundColor !== 'rgb(255, 255, 255)').length), 0);
       }
