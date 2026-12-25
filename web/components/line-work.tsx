@@ -22,12 +22,14 @@ interface Props {
 }
 
 export function LineWork({ bench, line, onFinish }: Props) {
-  const { open, sheet, given, noSpace, opened, done } = bench;
+  const { open, sheet, given, noSpace, opened, done, current, playing } = bench;
   if (opened && (opened.path[0] ?? -1) === line) return <OpenSpot key={opened.key} bench={bench} spot={opened} />;
-  const before = open.steps.findLast(({ path, problem }) => path[0] === line && problem);
   const block = sheet.blocks[line];
   if (done?.line === line) return <Report bench={bench} {...done} onFinish={onFinish} />;
-  const askable = noSpace.includes(line) ? block.kind !== "table" : given && mayAsk(block);
+  // The rest comes with a press on the line, as in the column. Only where a box may be missing, its menu is always there.
+  const here = !playing && line === current.line;
+  const before = here && open.steps.findLast(({ path, problem }) => path[0] === line && problem);
+  const askable = noSpace.includes(line) ? block.kind !== "table" : here && given && mayAsk(block);
   return (
     <>
       {before && <Report bench={bench} line={line} steps={[before]} says={`Line ${line + 1} is ${before.fix ? "fixed" : "left as it is"}.`} />}
