@@ -213,6 +213,13 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       assert.equal(await left(), atRest);
       await page.keyboard.press("ArrowUp");
       assert.ok(await inSight(period));
+      // All of this line is under the column, and it is the current one from the start. Its bar on the track brings it out.
+      await openFile(page, "Fox.docx", Buffer.from(makeDocx(p(run("Name: ________"), '<w:jc w:val="right"/>') + p(run("Read this.")))));
+      const name = strip(page, "Blank, not heard");
+      await name.waitFor();
+      assert.equal(await inSight(name), false);
+      await page.getByRole("slider", { name: "Line" }).click({ position: { x: 9, y: 20 } });
+      assert.ok(await inSight(name));
     }));
 
   for (const viewport of [{ width: 1280, height: 800 }, { width: 960, height: 600 }, NARROW, { width: 320, height: 200 }]) {

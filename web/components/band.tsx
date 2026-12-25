@@ -96,10 +96,10 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
 
 /** One bar for each line, as long as the line takes, and yellow where something is missing. A press goes to that line. */
 function Track({ stops, i, moveTo }: { stops: Stop[]; i: number; moveTo: (i: number) => void }) {
-  const jump = ({ clientX, buttons, currentTarget }: PointerEvent) => {
+  const jump = ({ type, clientX, buttons, currentTarget }: PointerEvent) => {
     if (!buttons) return;
     const to = Array.from(currentTarget.children).findLastIndex((bar) => bar.getBoundingClientRect().left <= clientX);
-    if (to !== i) moveTo(to);
+    if (to !== i || type === "pointerdown") moveTo(to);
   };
   const { line, row, pieces } = stops[i];
   return (
