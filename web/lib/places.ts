@@ -91,12 +91,12 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
   /** How many strips stand beside a line already, so the next one gets a place of its own. */
   const beside = new Map<string, number>();
 
-  /** Beside the start of the words, over the edge of the paper. */
+  /** Beside the start of the words, over the edge of the paper. It stands at their foot, so the line of its form runs under them, also under a large title. */
   function margin(line: string, element: Element): Rect {
     const row = rowsOf(element)[0] ?? element.getBoundingClientRect();
     const n = beside.get(line) ?? 0;
     beside.set(line, n + 1);
-    return at(startOf(element, scale) - 12 - SHORT, row.top + (row.height - STRIP) / 2 + n * (STRIP + 3), SHORT, STRIP);
+    return at(startOf(element, scale) - 12 - SHORT, row.bottom - STRIP - 1 + n * (STRIP + 3), SHORT, STRIP);
   }
 
   /** `given`: the box for this answer is there now, so it is drawn as a box and not as domes. */
