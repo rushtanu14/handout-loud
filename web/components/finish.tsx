@@ -1,7 +1,6 @@
 // The end of the work: on one side the page the student will get, live, and on the other what is still missing in it and what the teacher can do with it now.
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { boxesOf } from "../../core/boxes.ts";
-import { say } from "../../core/listen.ts";
 import { toPage } from "../../core/page.ts";
 import { clip, textBlocks } from "../../core/text.ts";
 import type { Worksheet } from "../../core/types.ts";
@@ -122,13 +121,13 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
       {spots.map((spot) => (
         <li key={spot.key}>
           {spot.path.length ? link(spot, `Line ${spot.path[0] + 1}`) : link(spot, kindOf(spot))}
-          {spot.path.length ? `, "${clip(say(sheet.blocks[spot.path[0]]), 6)}": ` : ". "}
-          {spot.problem!.why}
-          {drafts.has(spot.key) && " What you typed there is not used yet."}
+          {spot.path.length ? `, ${kindOf(spot).toLowerCase()}` : spot.problem!.found && `, "${clip(spot.problem!.found, 6)}" ${whereOf(spot)}`}
+          {drafts.has(spot.key) && ". What you typed there is not used yet."}
         </li>
       ))}
     </ul>
   );
+  const noBox = <NoBox open={open} sheet={sheet} noSpace={left.flatMap(({ path, problem }) => (problem!.code === "no-box" ? path : []))} onChange={() => title.current!.focus()} />;
   const asIsLines = [...new Set(asIs.flatMap(({ path }) => path.slice(0, 1)))];
   const others = asIs.flatMap((spot) => (spot.path.length || !spot.problem!.found ? [] : [`"${clip(spot.problem!.found, 6)}" ${whereOf(spot)}`]));
   return (
@@ -142,7 +141,10 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
         {left.length > shown && (
           <details>
             <summary className="cursor-pointer py-2 font-semibold underline underline-offset-4">The other {left.length - shown}</summary>
-            {list(left.slice(shown))}
+            <div className="grid gap-4">
+              {list(left.slice(shown))}
+              {noBox}
+            </div>
           </details>
         )}
         {asIsLines.length + others.length > 0 && (
@@ -152,7 +154,7 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
             {others.join(", ")}.
           </p>
         )}
-        <NoBox open={open} sheet={sheet} noSpace={left.flatMap(({ path, problem }) => (problem!.code === "no-box" ? path : []))} onChange={() => title.current!.focus()} />
+        {left.length === shown && noBox}
         <p>{count} Handout Loud cannot find every spot, so try the page yourself first.</p>
         <Offer news={saved.page} about="One file that opens in any browser. The student types the answers and pastes them into Classroom or an email.">
           <Button variant="primary" onClick={savePage}>
