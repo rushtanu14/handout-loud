@@ -1,5 +1,5 @@
 // Every answer box on the student page, and the name it is heard by. The page writes the boxes and the preview says them, so the two cannot differ.
-import { ownWords, sayMath } from './listen.ts';
+import { keyLines, ownWords, sayMath } from './listen.ts';
 import { ANSWER, asks, BULLET, columnOf, even, FORM_LINE, goesOnWith, hasBlank, headsOf, HOUSEKEEPING, isApart, isEmptyCell, isFrame, isLine, isLines, isOption, isPair, isNumberOnly, isRoom, isSign, isSum, label, lettered, MATH_BLANK, namedBy, numberBlanks, OPEN, picturesLast, placesFirst, questionFor, questionsIn, startsNew, typedLabel, withoutMatches, withoutPair, withoutPoints } from './questions.ts';
 import { MOST_ROWS } from './student.ts';
 import { clip, flatText, ONLY_TICKS, textBlocks, withoutTicks } from './text.ts';
@@ -43,7 +43,7 @@ function asked(text: string): string {
 }
 const short = (text: string) => clip(text, 6).replace(/(?<![.:,;])[.:,;]$/, '');
 /** The last words before a blank, from the sentence it stands in. */
-const ending = (text: string) => withoutPair(withoutPoints(text.slice(-300)).trim().replace(/^.*[.?!]["”’)\]]*\s+(?=\S)/, '')).split(/\s+/).slice(-6).join(' ').replace(/^[,.;:)]+ |[:,.]$/g, '');
+const ending = (text: string) => withoutPair(withoutPoints(text.slice(-300)).trim().replace(/^.*(?<!\.\.)[.?!]["”’)\]]*\s+(?=\S)/, '')).split(/\s+/).slice(-6).join(' ').replace(/^[,.;:)]+ |[:,.]$/g, '');
 /** "Speed", but not "The speed is" or "Explain why". */
 const isLabel = (text: string) => /^\p{Lu}$/u.test(text) || (/\p{L}{2}/u.test(text) && text.split(/\s+/).length < 5 && !WHOLE.test(text) && !OPEN.test(text));
 
@@ -61,6 +61,7 @@ const isShown = ({ kind }: TextBlock) => kind === 'equation' || kind === 'pictur
 const speaks = (p: Part) => (p.type === 'text' ? SAYS.test(p.text) : p.type !== 'blank');
 
 export function boxesOf(blocks: Block[]): Boxes {
+  const answers = keyLines(blocks);
   const found: { key: object; name: Name; rows: number; who: boolean; place: string }[] = [];
   const nowhere = () => ({ number: '', main: '', letter: '', to: '' });
   /** What a teacher calls the question at hand: "3", or "3b" for one of its parts. Letters start again under every number. `to`: the last letter in the line. */
@@ -245,7 +246,7 @@ export function boxesOf(blocks: Block[]): Boxes {
   function visit(siblings: Block[]): void {
     const outer = closed;
     for (const [i, b] of siblings.entries()) {
-      closed = outer || b.answer === null;
+      closed = outer || b.answer === null || answers.has(b);
       if (b.kind === 'table') {
         const [only] = b.rows[0];
         if (!isFrame(b)) table(b);

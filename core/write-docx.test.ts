@@ -159,6 +159,16 @@ test('only the words that differ are written, and everything between the others 
   assert.equal(fixed(see('See ', '.'), [0, reword('See also Figure 1 on page 2 first.')]), see('See also ', ' first.'));
 });
 
+test('the right one of two columns goes under the left one, line by line, and nothing is lost', () => {
+  const TAB = '<w:r><w:tab/></w:r>';
+  const line = (left: string, right: string) => p(run(left) + TAB + run(right, BOLD));
+  const body = line('1. newton', 'A. unit of mass') + line('2. kilogram', 'B. unit of force') + p(run('3. Why?'));
+  assert.equal(fixed(body, [0, { kind: 'columns' }]), p(run('1. newton')) + p(run('2. kilogram').replace('</w:r>', `<w:br/>${/<w:t.*<\/w:t>/.exec(run('A. unit of mass'))![0]}<w:br/></w:r>`) + run('B. unit of force', BOLD)) + p(run('3. Why?')));
+  // Also when another fix of the second line came first, and in a frame around the whole exercise.
+  assert.match(fixed(body, [1, reword('2. gram\tB. unit of force')], [0, { kind: 'columns' }]), /2\. gram.*A\. unit of mass.*B\. unit of force/);
+  assert.match(fixed(`<w:tbl><w:tr><w:tc>${body}</w:tc></w:tr></w:tbl>${LOOK}`, [[0, 0, 0, 0], { kind: 'columns' }]), /2\. kilogram.*A\. unit of mass.*B\. unit of force/);
+});
+
 test('white words in a box or a shaded cell stay white, and no other words turn white', () => {
   const WHITE = '<w:color w:val="FFFFFF"/>';
   const line = (question: string, answer: string) => p(`${run('3. ', BOLD)}${run(question)}${run(answer, WHITE)}${run(' (2 marks)', '<w:i/>')}`);

@@ -58,6 +58,8 @@ export interface TextBlock {
   part?: true;
   /** It asked for something and had no place to answer when the file was read: "Draw an array." It still does as "Type how an array looks." */
   asks?: true;
+  /** The teacher left "Answers" as it is, so the student gets that part, and boxes in it. */
+  forAll?: true;
   /** What the words above it were about when the file was read. It tells what its "12:16", its "8 : 15" or its "4)128" is. */
   about?: About;
 }
@@ -89,7 +91,7 @@ export type ProblemCode =
   | 'no-box' | 'no-place' // only web/lib/missing.ts finds these two
   | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
   | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
-  | 'choices-or-parts' | 'sign' | 'gap' | 'minus' | 'ratio' | 'link' | 'answer-key'
+  | 'choices-or-parts' | 'sign' | 'gap' | 'spaced' | 'minus' | 'ratio' | 'link' | 'answer-key'
   | 'not-read' | 'outside-page';
 
 export interface Problem {
@@ -108,10 +110,10 @@ export interface Problem {
   from?: number;
   /** How many problems with the same words come before it on its line. Missing for the first one. */
   nth?: number;
-  /** 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. */
+  /** 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. 'spaced': the row of words with commas. */
   ready?: { means: string; line: string }[];
-  /** 'sign': nobody could have meant anything but the first of them, as with "puppy : dog :: kitten : ____" and "1. 4)128". */
-  sure?: 'analogy' | 'division';
+  /** 'sign': nobody could have meant anything but the first of them, as with "puppy : dog :: kitten : ____" and "1. 4)128". 'spaced': a row of words, or two columns that can be put under each other. */
+  sure?: 'analogy' | 'division' | 'list' | 'columns';
   /** 'gap': the same line with a blank for every gap, for the fix of that name. */
   blanks?: [part: number, text: string][];
   /** 'fake-heading': the level to suggest. */
@@ -154,6 +156,8 @@ export type Fix =
   | { kind: 'minus'; part: number; from: number }
   /** The colon that stands there becomes the real ratio sign, which looks the same and is said. */
   | { kind: 'ratio'; part: number; from: number }
+  /** This line and the ones after it are two columns. What stands on the right goes under the last one. */
+  | { kind: 'columns' }
   | { kind: 'letters'; are: Letters }
   /** null takes out every box of the block, also the ones of its blanks or empty cells. */
   | { kind: 'answer-space'; lines: 0 | 1 | 3 | null };

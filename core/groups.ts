@@ -1,7 +1,7 @@
 // What one press can put right, and what only the teacher can. One press is for what is certain: a blind student cannot see that the
 // paper said something else.
 import type { Box, Boxes } from './boxes.ts';
-import { applyFix, blockAt, ends } from './fix.ts';
+import { applyFix, blockAt, columnSteps, ends } from './fix.ts';
 import { review, say, sayCell, tableLines } from './listen.ts';
 import { asks, DO, FORM_LINE, FORM_WORDS, isPair, label, NEW } from './questions.ts';
 import { raisedMath } from './raised.ts';
@@ -10,7 +10,7 @@ import type { Block, Fix, Path, Problem, TableBlock, TextBlock, Worksheet } from
 
 /** Spots of one kind that are put right together. */
 export interface Group {
-  kind: 'boxes' | 'minus' | 'ratio' | 'analogy' | 'division' | 'math' | 'heading';
+  kind: 'boxes' | 'minus' | 'ratio' | 'analogy' | 'division' | 'math' | 'list' | 'columns' | 'heading';
   /** One for every answer box, which the student page has by itself, so it needs no fix. The other fixes work in the order they are in. */
   spots: { path: Path; problem?: Problem; fix?: Fix }[];
   /** What is heard on the line of the first one, before and after. For the boxes that is the first question, not the line for the name. */
@@ -48,7 +48,7 @@ function heardAt(worksheet: Worksheet, path: Path, boxes?: Boxes): string {
 
 /** What a bold line may be instead of a heading. */
 const NO_HEADING = [
-  /\t|[ \u00a0]{4}/, // two things side by side: "Mitosis     Meiosis"
+  /\t|(?<![:.)])[ \u00a0]{3}/, // two things side by side: "Mitosis     Meiosis"
   /^(?:mrs?|ms|miss|dr|by)\b/i, // a name: "Mrs. Johnson, Room 12"
   /^(?:fig(?:ure)?|table|chart|graph|map|diagram|picture|photo|source)\b\.?\s*(?:\d|\p{L}\b|:)/iu, // a caption: "Figure 1: The water cycle", but not "Map Skills"
   /\bdue\b|^(?:\W*\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|febr)uary|march|april|may|june|july|august|(?:sept|nov|dec)ember|october|\d+(?:st|nd|rd|th)?)\b)+\W*$/i, // a date: "Friday, May 3", but not "Friday Quiz"
@@ -105,8 +105,10 @@ export function groupsOf(worksheet: Worksheet, boxes: Boxes, left: (line: number
       const minus: Fix | false = code === 'minus' && !counted && { kind: 'minus', part: problem.part!, from: problem.from! };
       const ratio: Fix | false = code === 'ratio' && { kind: 'ratio', part: problem.part!, from: problem.from! };
       const alone = !problems.some((other) => /^(?:typed-math|ratio)$/.test(other.code) && `${other.at ?? line}` === `${path}`); // the other fixes on its line would move or lose its words
-      const inWords: Fix | false = !!problem.sure && alone && { kind: 'reword', part: problem.part!, text: problem.ready![0].line };
-      return { path, problem, fix: heading || minus || ratio || inWords || (counted ? undefined : equation(blockAt(worksheet, path), problem)) };
+      const run = problem.sure === 'columns' ? columnSteps(worksheet, path).map((step) => step.path) : [];
+      const columns: Fix | false = run.length > 0 && run.every(([line]) => !blocks[line].problems.some((other) => other !== problem && !/^(?:blank|text-box|fake-heading|needs-)/.test(other.code))) && { kind: 'columns' };
+      const inWords: Fix | false = !!problem.ready && !!problem.sure && alone && { kind: 'reword', part: problem.part!, text: problem.ready![0].line };
+      return { path, problem, fix: heading || minus || ratio || columns || inWords || (counted ? undefined : equation(blockAt(worksheet, path), problem)) };
     }));
   function group(kind: Group['kind'], spots: Group['spots'], examples = spots): Group[] {
     if (!spots.length) return [];
@@ -121,7 +123,7 @@ export function groupsOf(worksheet: Worksheet, boxes: Boxes, left: (line: number
   const backwards = (kind: Fix['kind']) => [...Map.groupBy(ofKind(kind), ({ path }) => path.join()).values()].flatMap((line) => line.reverse());
   return {
     // A minus moves nothing on its line, so it goes before the equations.
-    sure: [...group('boxes', all.map(({ path }) => ({ path })), all.filter(({ path }) => path.join() !== name)), ...group('minus', ofKind('minus')), ...group('ratio', ofKind('ratio')), ...(['analogy', 'division'] as const).flatMap((kind) => group(kind, backwards('reword').filter(({ problem }) => problem?.sure === kind))), ...group('math', backwards('equation')), ...group('heading', ofKind('heading'))],
+    sure: [...group('boxes', all.map(({ path }) => ({ path })), all.filter(({ path }) => path.join() !== name)), ...group('minus', ofKind('minus')), ...group('ratio', ofKind('ratio')), ...(['analogy', 'division', 'list'] as const).flatMap((kind) => group(kind, backwards('reword').filter(({ problem }) => problem?.sure === kind))), ...group('math', backwards('equation')), ...group('columns', ofKind('columns')), ...group('heading', ofKind('heading'))],
     yours: spots.filter(({ fix }) => !fix).map(({ path, problem }) => ({ path, problem })),
   };
 }

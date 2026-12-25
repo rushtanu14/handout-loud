@@ -1,6 +1,6 @@
 // The one list of what a blind student would still miss. The column, the finish and the start page all count this and nothing
 // else, so no worksheet is called ready in one place while something is missing in another.
-import type { review } from "../../core/listen.ts";
+import { keyLines, type review } from "../../core/listen.ts";
 import { hasPlaceToAnswer, withoutSpace } from "../../core/questions.ts";
 import type { Block, Problem, Worksheet } from "../../core/types.ts";
 import type { Step } from "./desk.ts";
@@ -21,7 +21,8 @@ export function missingIn(sheet: Worksheet, found: ReturnType<typeof review>, st
   const { notes = [], inNoLine = [] } = Object.groupBy(found.file, ({ why }) => (/^[^:]* in the file's (?:hidden|white) text:/.test(why) ? "notes" : "inNoLine"));
   const bare = isBare(sheet.blocks);
   if (bare) inNoLine.unshift({ code: "no-place", why: "If the student should write something, go to a line and give it a box." });
-  const noBox = new Set(bare ? [] : withoutSpace(sheet.blocks)); // a sheet with no box at all is one thing, not one for each line
+  const answers = keyLines(sheet.blocks);
+  const noBox = new Set(bare ? [] : withoutSpace(sheet.blocks).filter((i) => !answers.has(sheet.blocks[i]))); // a sheet with no box at all is one thing, not one for each line
   const all: Missing[] = [
     ...inNoLine.map((problem) => ({ line: -1, problem })),
     ...found.blocks.flatMap(({ block, problems }, line) => [

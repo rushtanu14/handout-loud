@@ -5,7 +5,8 @@ import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
 import { gapsIn, namesIn } from './gaps.ts';
 import { CHOOSE } from './omml.ts';
-import { ADVICE, ANSWER, asksFor, columnOf, FORM_WORDS, hasBlank, isFrame, isGrid, isLines, isRoom, label, listsOf, namedBy, namesColumns, numberBlanks, sectionTitle, startsNew, unclearLetters } from './questions.ts';
+import { columnsAt, inRow } from './spaced.ts';
+import { ADVICE, ANSWER, asksFor, columnOf, FORM_WORDS, HAS_PART, hasBlank, isFrame, isGrid, isLines, isRoom, label, listsOf, namedBy, namesColumns, numberBlanks, sectionTitle, startsNew, unclearLetters } from './questions.ts';
 import { besideShapes, COUNTS, inWords, MEANT, ROW, SAID, SHAPES } from './signs.ts';
 import { canShow, clip, clipAround, flatText, lostIn, placeOf, startOf, textBlocks, typedMath, wordsAround } from './text.ts';
 import type { Block, Part, Path, Picture, Problem, ProblemCode, Sound, TableBlock, TextBlock, Worksheet } from './types.ts';
@@ -179,10 +180,13 @@ const COLOUR = new RegExp([
   // "the words in red", but not "in red blood cells"
   `\\b(?:words?|text|letters?|numbers?|sentences?|phrases?|parts?|lines?|areas?|regions?|countr(?:y|ies)|states?|shapes?|box(?:es)?|cells?|ones?|those|bars?|points?|dots?|arrows?|questions?|sections?|labels?|values?|keywords?|verbs?|nouns?|adjectives?)\\s+in\\s+(?:${HUES})\\b(?=\\s*(?:[^\\p{L}\\s]|$|(?:and|or)\\s+(?!(?:${HUES})\\b)|(?:on|in|at|to|for|from|with|that|which|are|is|was|were|shows?|means?|below|above)\\b))`,
   `\\bcolou?r\\s+(?:in\\s+)?(?:the|each|every|all|it|them|your)\\b[^.,;:?!]{0,40}?\\s(?:${HUES})\\b`,
+  `\\b(?:how many|which(?:\\s+ones?)?)\\s+(?:of\\s+(?:them|these)\\s+)?(?:is|are)\\s+(?:${HUES})(?=\\?)`,
 ].join('|'), 'iu');
 const FIGURE = 'figure|graph|diagram|picture|image|table|chart|map|drawing|photo|grid|number line';
 const SHAPE = 'triangle|circle|square|rectangle|shape|polygon|angle|cube|cylinder|clock|circuit|model|list|column|word bank|passage|paragraph|poem|cartoon|key';
 const SIDE = 'left|right|top|bottom';
+/** Something to look at that is not there: "the picture above" in a file with nothing but words. */
+const NOT_THERE = new RegExp(`\\b(?:${FIGURE}|clock|table|number line|ruler)s?\\s+(?:(?:is|are|that|which|shown)\\s+){0,2}(?:above|below)\\b|\\bwhich\\s+(?:${FIGURE}|clock|shape|angle)\\s+shows?\\b`, 'i');
 const PLACE = new RegExp([
   `\\b(?:${FIGURE}|${SHAPE})s?\\s+(?:is\\s+)?(?:(?:on|to|at|in)\\s+(?:the|your)\\s+|at\\s+)(?:${SIDE})\\b`,
   // "the ramp shown to the right", but not "a force to the right"
@@ -190,7 +194,7 @@ const PLACE = new RegExp([
   '(?<=\\b(?:look\\s{1,4}at|use|read|refer\\s{1,4}to|study|examine)\\s{1,4}(?:the|this|these)\\s{1,4})(?:\\p{L}+\\s+){1,3}(?:on|to|at)\\s+(?:the\\s+)?(?:left|right)\\b(?!\\s+(?:side|hand)\\s+of)',
   `\\b(?:words?|terms?|items?|names?|definitions?|meanings?|numbers?|sentences?)\\s+(?:on|at)\\s+the\\s+(?:left|right)\\b`,
   `\\b(?:left|right)(?:[- ]hand)?\\s+(?:${FIGURE}|column)\\b`,
-  '\\bbox\\s+on\\s+(?:the|your)\\s+(?:left|right)\\b|\\b(?:top|bottom|upper|lower)[- ](?:left|right)\\b|\\bthe\\s+arrows?\\s+(?:points?|shows?)\\b',
+  '\\bbox(?:es)?\\s+on\\s+(?:the|your)\\s+(?:left|right)\\b|\\b(?:top|bottom|upper|lower)[- ](?:left|right)\\b|\\bthe\\s+arrows?\\s+(?:points?|shows?)\\b',
   // The student writes their name in a box that says so, wherever it is.
   `\\b(?:at|on|in)\\s+the\\s+(?:${SIDE}|corner|margin)(?:\\s+(?:left|right|corner|side))*\\s+of\\s+(?:the|this|your)\\s+(?:page|worksheet|sheet|paper)\\b(?<!\\bnames?\\b[^.?!]{0,80})`,
   `\\b(?:(?:${FIGURE}|box|text|page)\\s+)?overleaf\\b`,
@@ -204,11 +208,10 @@ const PEN = new RegExp(`(?:^\\P{L}*|[.,:;!?)–—-]\\s+|\\b(?:and|[Tt]hen|[Nn]o
   '(?:[Cc]ircle|[Uu]nderline|[Hh]ighlight|[Cc]ross out)(?=\\s+(?:the|an?|each|every|all|any|both|one|two|three|either|only|your|these|those|which|whether|it|them|[Tt]rue|[Yy]es|words?|answers?|numbers?|letters?)\\b|\\s+T\\b.{1,20}\\bF\\b)',
   '[Ss]hade(?=\\s+(?:the|an?|each|in|one|two|half|your|\\d))',
   '[Cc]olou?r(?=\\s+(?:in\\s+)?(?:the|each|every|all|one|two|three|half|your|it|them|\\d))',
-  '[Dd]raw(?!\\s+(?:\\p{L}+\\s+){0,2}(?:conclusions?|inferences?|comparisons?|parallels?)\\b)(?=\\s+(?:the|an?|each|your|in|it|them|two|three|four|lines?|arrows?|pictures?)\\b)',
-  '[Ss]ketch(?=\\s+(?:the|an?|each|your|it)\\b)',
+  '(?:[Dd]raw|[Ss]ketch)(?!\\s+(?:\\p{L}+\\s+){0,2}(?:conclusions?|inferences?|comparisons?|parallels?|(?:up|on)\\s+(?:an?|your))\\b)(?=\\s+(?:the|an?|each|your|in|it|them|this|one|two|three|four|five|\\d+|another|some(?:thing)?|what|how|where|yourself|lines?|arrows?|pictures?|and\\s+(?:label|colou?r|shade))\\b)',
   '[Pp]lot(?=\\s+(?:(?:the|each|these|all|your|it|them|points?)\\b|\\())',
   '[Gg]raph(?=\\s+(?:the|each|both|these|all|your|it|them|[a-z])\\b)',
-  '[Ll]abel(?=\\s+(?:the|each|all|your)\\s+(?:\\p{L}+\\s+){0,3}(?:diagram|parts?|map|picture|drawing|ax[ei]s|graph|figure|sides?|angles?|points?|states?|countr(?:y|ies)|rivers?|oceans?|continents?)\\b)',
+  '[Ll]abel(?=\\s+(?:(?:the|an?|this|these|each|all|your)\\s+(?:\\p{L}+\\s+){0,3}(?:diagram|parts?|map|picture|drawing|ax[ei]s|graph|figure|sides?|angles?|points?|states?|countr(?:y|ies)|rivers?|oceans?|continents?)|(?:parts?|points?|sides?|angles?)\\s+(?:\\p{Lu}|\\d)|\\p{Lu}(?=,|\\s+(?:and|to)\\b)|it|them)\\b)',
   '[Tt]race(?=\\s+(?:the|each|over|around)\\s+(?:\\p{L}+\\s+)?(?:shapes?|lines?|letters?|words?|numbers?|outline)\\b)',
   '[Cc]onnect (?:the|each|all) (?:\\p{L}+ )?(?:dots?|points?|pairs?)\\b',
   '[Ff]ill in (?:the|one|each|all) (?:\\p{L}+ )?(?:bubbles?|circles?|ovals?)\\b',
@@ -270,10 +273,14 @@ interface Around {
   counts?: boolean;
   /** The words above say to subtract or to work out, so a dash is a minus. */
   sums?: boolean;
+  /** There is a place for each name: "A ____". */
+  places?: boolean;
+  /** The file has no picture and no table to point at. */
+  onlyWords?: boolean;
 }
 
 /** What goes wrong in one block. */
-export function problems(block: Block, { level = 2, path = [], hues = [], looks, usedNames, counts, sums }: Around = {}): Problem[] {
+export function problems(block: Block, { level = 2, path = [], hues = [], looks, usedNames, counts, sums, places, onlyWords }: Around = {}): Problem[] {
   const out: Problem[] = [];
   const flag = (code: ProblemCode, why: string, more?: Partial<Problem>) => out.push({ code, why, ...(path.length > 1 && { at: path }), ...more });
   if (block.box) flag('text-box', 'A floating box starts here, so the student may hear it at the wrong moment, after the paragraph it is attached to.');
@@ -285,7 +292,7 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
     if (spans.slice(names).some((row) => row.some(([wide, high]) => wide > 1 || high !== 1))) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
     if (shaded) flag('needs-colour', `The student hears an empty table, and not that ${shaded} of its ${block.rows.flat().length} cells are shaded.`);
     const lists = listsOf(block);
-    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks, usedNames, counts, sums }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
+    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks, usedNames, counts, sums }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]), ...columnsProblem(cell, k, [...path, r, c, k]));
     return out;
   }
   const { parts } = block;
@@ -301,7 +308,8 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
   const line = text.replaceAll('\uFFFC', '').trim();
   const allBold = !!line && parts.every((i) => i.type === 'image' || (i.type === 'text' && (i.bold || !i.text.trim()))); // a logo may share the line with the title
   const inTable = path.length > 1; // a bold cell is a column name, not a heading
-  if (block.kind === 'paragraph' && !inTable && ((allBold && line.length <= 80 && !/[.,;?!]$/.test(line) && ![ANSWER, FORM_WORDS, ADVICE].some((other) => other.test(line))) || block.title))
+  const isPart = HAS_PART.test(line) && line.length <= 80 && !blanks.length && parts.some((i) => i.type === 'text' && i.bold && HAS_PART.test(i.text.trim())); // "Part 1: Vocabulary" in bold, then "(1 pt each)"
+  if (block.kind === 'paragraph' && !inTable && (isPart || (allBold && line.length <= 80 && !/[.,;?!]$/.test(line) && ![ANSWER, FORM_WORDS, ADVICE].some((other) => other.test(line))) || block.title))
     flag('fake-heading', 'The student hears this as ordinary text and cannot jump to it, because it only looks like a heading.', { suggest: block.title ? 1 : level });
   for (const [part, i] of parts.entries()) {
     if (i.type === 'image' && !i.decorative && !i.checked) {
@@ -320,11 +328,14 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
   for (const [code, m, reason] of [['needs-colour', COLOUR.exec(text) ?? used, 'does not help a student who cannot see the colors'], ['needs-position', PLACE.exec(text), 'does not help a student who cannot see the page']] as const) {
     if (m) flag(code, `The student hears "${m[0]}", which ${reason}.`, { part: partAt(m.index), found: m[0] });
   }
+  const gone = onlyWords && NOT_THERE.exec(text);
+  if (gone && !PLACE.test(text)) flag('needs-position', `The student hears "${gone[0]}", but this file has no picture, drawing, or table.`, { part: partAt(gone.index), found: gone[0] });
   const pointed = LOOKS.map(([look, direction]) => (looks?.has(look) ? direction.exec(text) : null)).find((m) => m);
   if (pointed) flag('needs-look', `The student hears "${pointed[0]}", but not which words those are.`, { part: partAt(pointed.index), found: pointed[0] });
   const eye = block.kind !== 'heading' && BY_EYE.exec(text);
   if (eye && !pointed) flag('needs-look', `"${eye[0]}" only works by eye, so the student cannot do it by ear.`, { part: partAt(eye.index), found: eye[0] });
-  const pen = PEN.exec(/\p{Ll}/u.test(text) ? text : text.toLowerCase()); // a line in capitals has no small words to go by
+  const typed = places ? text.replace(/\blabel\b/gi, '     ') : text;
+  const pen = PEN.exec(/\p{Ll}/u.test(typed) ? typed : typed.toLowerCase()); // a line in capitals has no small words to go by
   if (pen && !blanks.length && !out.some(({ code, found = '' }) => code === 'needs-colour' && /^colou?r/i.test(found))) {
     const at = pen.index + pen[0].length - pen[1].length;
     const found = text.slice(at, at + pen[1].length);
@@ -346,6 +357,8 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
   }
   for (const { code, why, ...more } of lostWords(block, counts, sums)) flag(code, why, more);
   const gap = gapsIn(block, usedNames, typedMath(parts));
+  const row = gap ? undefined : inRow(block);
+  if (row) flag('spaced', `The student hears "${clip(say(block))}" in one go, and not where one ends and the next one starts.`, { part: 0, found: row.found, ready: [{ means: '', line: row.line }], sure: 'list' });
   if (gap) flag('gap', `The student hears "${clip(sayWords(clipAround(text, gap.at).replaceAll('\uFFFC', ' ')))}", and not that there may be a gap.`, { part: gap.part, found: gap.found, blanks: gap.blanks });
   return out;
 }
@@ -412,19 +425,28 @@ function lettersProblem(blocks: Block[], i: number, at?: Path): Problem[] {
   return [{ code: 'choices-or-parts', why, letters, ...(at && { at }) }];
 }
 
+/** Two columns that are read straight across. */
+function columnsProblem(blocks: Block[], i: number, at?: Path): Problem[] {
+  const columns = columnsAt(blocks, i);
+  if (!columns) return [];
+  const why = `The student hears "${clip(say(blocks[i]))}" straight across, as if the two sides belong together.`;
+  return [{ code: 'spaced', why, part: 0, found: columns.found, ...(columns.lines && { sure: 'columns' }), ...(at && { at }) }];
+}
+
 const FOR_TEACHER = /\banswer keys?\b|\bteacher(?:['’]?s|s['’])? (?:notes?|copy|edition|version|guide|use)\b|\bfor (?:the )?teachers?\b|\bmark(?:ing)? scheme\b|\b(answers|solutions|key(?=\W*(?:$|\()))\b/gi;
 const SHEET = /^(?:worksheets?|quiz|test|exam|homework|practice|review|unit|lesson|chapter|part|section|page|version|for|to|the|and|teachers?|copy|use|only|do|not|hand|out|print|distribute|share|notes?|possible|sample|suggested|correct|\d+|\p{L})$/iu;
 /** A line that only names the part for the teacher: "Answer Key", "Fractions Quiz: Answers", but not "Key terms", "Check the answer key" or "Answers" over lines to write on. */
-function keyProblem(blocks: Block[], i: number): Problem[] {
+function keyFrom(blocks: Block[], i: number): Block[] | undefined {
   const block = blocks[i];
   const text = block.kind === 'table' ? '' : flatText(block.parts);
   const found = Array.from(text.matchAll(FOR_TEACHER));
-  if (!found.length || label(block as TextBlock)) return [];
+  if (!found.length || label(block as TextBlock)) return;
   const words = (text: string) => text.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
   const name = blocks.slice(0, 5).flatMap((b, k) => (b.kind === 'table' || k === i ? [] : words(flatText(b.parts)))); // the name of the worksheet stands in one of its first lines
-  if (!(sectionTitle(block) && /\banswer key\W*$/i.test(text)) && !words(text.replace(FOR_TEACHER, ' ')).every((word) => SHEET.test(word) || name.includes(word))) return [];
   const next = blocks.findIndex((b, k) => k > i + 1 && startsNew(b));
   const under = blocks.slice(i + 1, next < 0 ? undefined : next);
+  if (/^\W*answer key\W+(?:1|a)[.):]/i.test(text)) return under; // "ANSWER KEY 1) -3   2) 4" in one line
+  if (!(sectionTitle(block) && /\banswer key\W*$/i.test(text)) && !words(text.replace(FOR_TEACHER, ' ')).every((word) => SHEET.test(word) || name.includes(word))) return;
   const labelOf = (b?: Block) => (b && b.kind !== 'table' ? label(b) : '');
   const isKey = () => {
     if (found.some(([, unsure]) => !unsure)) return under.some((b) => (b.kind === 'table' ? !isLines(b) : b.kind === 'picture' || !isRoom(b)));
@@ -433,8 +455,17 @@ function keyProblem(blocks: Block[], i: number): Problem[] {
     if (!asked.length || !under.length || asksFor(under[0]) || under.some(hasBlank)) return false;
     return labelOf(under[0]) ? asked.some((b) => labelOf(b) === labelOf(under[0])) : /answers/i.test(text);
   };
-  return isKey() ? [{ code: 'answer-key', why: 'Everything under this line goes to the student too.' }] : [];
+  return isKey() ? under : undefined;
 }
+function keyProblem(blocks: Block[], i: number): Problem[] {
+  const under = keyFrom(blocks, i);
+  return under ? [{ code: 'answer-key', why: under.length ? 'Everything under this line goes to the student too.' : 'These answers go to the student too.' }] : [];
+}
+/** The answers themselves are no questions, so they get no boxes, unless the teacher said that the student should have this part. */
+export const keyLines = (blocks: Block[]): Set<Block> => new Set(blocks.flatMap((block, i) => {
+  const under = 'forAll' in block ? undefined : keyFrom(blocks, i);
+  return under ? [block, ...under] : [];
+}));
 
 /** "Part" for "Part B" and "Part B: Graphs". */
 const partOf = (block: Block) => (block.kind === 'table' ? undefined : /^\s*(\p{L}+) (?:\d+|[A-Z])\s*(?:[:.–-]|$)/u.exec(flatText(block.parts))?.[1]);
@@ -466,14 +497,19 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
   /** "1) 45 - 17" under "Subtract.": without any words in its line the dash can only be a minus there, as before a "=". */
   const sums = (i: number) => !/\p{L}{2}/u.test(texts[i]) && /[-–—]/.test(texts[i])
     && /^(?!.*\b(?:pages?|chapters?|problems|exercises|questions)\b).*\b(?:subtract|differences?|evaluate|simplify|calculate|compute)\b/is.test(texts.findLast((text, k) => k < i && /\p{L}{2}/u.test(text)) ?? '');
+  /** Whether the names of what to label have places: "A ____" in a box on the picture, or "1. ____" right under it. */
+  const isPlaces = (b?: Block) => !!b && hasBlank(b) && (b.kind === 'table' || !/\p{L}{2}|[=+×÷]/u.test(flatText(b.parts)));
+  const onlyWords = !worksheet.lost.length && !parts.some(({ type }) => type === 'image') && !worksheet.blocks.some(({ kind }) => kind === 'table');
+  const onPictures = worksheet.blocks.some((b) => b.box && isPlaces(b));
+  const places = (i: number) => /\blabel\b/i.test(texts[i]) && (onPictures || isPlaces(worksheet.blocks.find((b, k) => k > i && b.kind !== 'picture')));
   const blocks = worksheet.blocks.map((block, i) => {
     if (block.kind === 'heading') above = block.level;
     const level = Math.min(levels.get(partOf(block)) ?? (above ? Math.max(2, above) : 1), 6);
     // Floating boxes in a row are one question to the teacher, not one for each line in them.
-    const found = problems(block, { level, path: [i], hues, looks, usedNames, counts: counts(i), sums: sums(i) }).filter((one) => (one.code !== 'text-box' || !worksheet.blocks[i - 1]?.box) && !goesOn(worksheet.blocks, i, one));
+    const found = problems(block, { level, path: [i], hues, looks, usedNames, counts: counts(i), sums: sums(i), places: places(i), onlyWords }).filter((one) => (one.code !== 'text-box' || !worksheet.blocks[i - 1]?.box) && !goesOn(worksheet.blocks, i, one));
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
     const key = keyProblem(worksheet.blocks, i); // then nobody needs to know whether it is a heading or what its letters are
-    return { block, path: [i], problems: key.length ? [...found.filter(({ code }) => code !== 'fake-heading'), ...key] : [...found, ...lettersProblem(worksheet.blocks, i)] };
+    return { block, path: [i], problems: key.length ? [...found.filter(({ code }) => code !== 'fake-heading'), ...key] : [...found, ...lettersProblem(worksheet.blocks, i), ...columnsProblem(worksheet.blocks, i)] };
   });
   const file: Problem[] = [
     ...worksheet.lost.map((t) => ({ code: 'not-read' as const, why: `${/^link (?:to|on)\b/.test(t) ? 'The words are there, but this link is not' : 'The student hears nothing for this, because it could not be read'}: "${clip(t)}".`, found: t })),

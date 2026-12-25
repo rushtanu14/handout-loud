@@ -1,7 +1,7 @@
 // The teacher's fixes in a copy of the Word file. The file is never written anew: its own text is cut and joined, so everything
 // the fixes do not touch stays as it was, to the byte. A line that cannot be written safely is left alone and named.
 import { strToU8, type Unzipped, zipSync } from 'fflate';
-import { applyFix, blockAt, changes, ends } from './fix.ts';
+import { applyFix, blockAt, changes, columnSteps, ends } from './fix.ts';
 import { hueOf } from './ink.ts';
 import { say } from './listen.ts';
 import { attr, esc, flat, kid, kids, on, tag } from './omml.ts';
@@ -437,7 +437,9 @@ export function writeDocx(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; f
 
 function copyOf(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; fix: Fix | null }[], DOMParser: Parser): { bytes: Uint8Array<ArrayBuffer>; left: Path[] } {
   // Answer boxes are only on the student page, and "leave it as it is" changes nothing.
-  const fixes = steps.flatMap(({ path, fix }): { path: Path; fix: Exclude<Fix, { kind: 'letters' }> }[] =>
+  const before = (n: number) => steps.slice(0, n).reduce((now, { path, fix }) => (fix ? applyFix(now, path, fix) : now), open(bytes, DOMParser).worksheet);
+  const fixes = steps.flatMap(({ path, fix }, n): { path: Path; fix: Exclude<Fix, { kind: 'letters' | 'columns' }> }[] =>
+    fix?.kind === 'columns' ? columnSteps(before(n), path) :
     // The pieces of a line that get blanks go in one by one, from the last, because an equation may stand between them.
     fix?.kind === 'blanks' ? fix.blanks.map(([part, text]) => ({ path, fix: { kind: 'reword' as const, part, text } })).reverse()
     : fix && fix.kind !== 'answer-space' && fix.kind !== 'letters' ? [{ path, fix }] : []);

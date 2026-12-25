@@ -17,10 +17,10 @@ before(() => ready);
  * box, and what is heard in the lines that sounded wrong.
  */
 const SHEETS: [sheet: string, missing: string, boxes: string, heard?: string[]][] = [
-  ["Name: ____\n1. Why does a gas fill its container? ____\nANSWER KEY (Teacher Copy)\n1. A gas fills its container.", "3 answer-key", "1 2 4"],
-  ["1. What is iron? ____\nAnswer Key – Teacher Only\n1. A metal.", "2 answer-key", "1 3"],
-  ["1. What is iron? ____\nPossible Answers\n1. A metal.", "2 answer-key, 3 no-box", "1"],
-  ["1. What is iron? ____\nMark scheme\n1. A metal.", "2 answer-key, 3 no-box", "1"],
+  ["Name: ____\n1. Why does a gas fill its container? ____\nANSWER KEY (Teacher Copy)\n1. A gas fills its container.", "3 answer-key", "1 2"],
+  ["1. What is iron? ____\nAnswer Key – Teacher Only\n1. A metal.", "2 answer-key", "1"],
+  ["1. What is iron? ____\nPossible Answers\n1. A metal.", "2 answer-key", "1"],
+  ["1. What is iron? ____\nMark scheme\n1. A metal.", "2 answer-key", "1"],
   ["1. What is iron? ____\nKey terms\nTeacher: Ms. Raman", "", "1"],
   ["Write a letter to a cousin in California. Tell what you see.\nDear ____,\n\n\n\n\n\n\nYour cousin,\n____", "", "1 2 4"],
   ["Write a story about a dragon.\nTitle: ____", "", "1 2"],
@@ -104,6 +104,19 @@ const SHEETS: [sheet: string, missing: string, boxes: string, heard?: string[]][
   ["1. Is 0.333... (a third) more than 0.3? ____\n2. What is 1 + 2 + 3 + ... + 100? ____\n3. What comes next? 2, 4, 6, ... ____\n4. Wait... what? ____", "1 sign, 2 sign", "1 2 3 4"],
   ["1. puppy : dog :: kitten :\na) cat\nb) cow\nc) owl\n2. Show that 1 + 3 + 5 + ... + (2n - 1) = n^2. ____", "5 typed-math, 5 sign", "4 5", ["1. puppy is to dog as kitten is to"]],
   ["What time is it?\n1. ____ : ____\n2. 3 : ____\n3. 10 : 30 ____", "", "2 2 3 4"],
+  // Words that only the space between them keeps apart.
+  ["# Forces\nWord bank: humble   net force   radiant\nAcceleration\tnet force\tvelocity\n1. ____ is a push or a pull.", "", "4", ["Word bank: humble, net force, radiant", "Acceleration, net force, velocity"]],
+  ["Match each unit with what it measures.\n____ 1. newton\tA. unit of mass\n____ 2. kilogram\tB. unit of force\nC. unit of speed\n3. What is a newton?", "", "2 3 5", ["1. newton", "2. kilogram A. unit of mass B. unit of force", "C. unit of speed"]],
+  ["Match.\n1. evaporation     a) water turns to gas\n2. freezing     b) water turns to ice", "", "2 3", ["1. evaporation", "2. freezing a) water turns to gas b) water turns to ice"]],
+  ["1. What is iron?   a. metal   b. gas   c. wood\n2. What is ice?\na. a metal\tc. a gas\nb. a wood\td. a solid\n3. Type X next to each mammal.\n____   a. cat\n____   b. dog", "", "1 4 6 7", ["1. What is iron? a. metal b. gas c. wood", "a. a metal c. a gas", "a. cat"]],
+  ["Name          Date          Period\n1. She was very   very   tired. Why?\na) cat   b) dog   c) bird\nx = 5   y = 3   z = 2\nMitosis   Meiosis", "", "3", ["1. She was very very tired. Why?", "Mitosis Meiosis"]],
+  // The answers are no questions, and a rule for a whole part is none either.
+  ["1) x + 2 = 5 ____\n2) x + 1 = 5 ____\nANSWER KEY 1) 3   2) 4", "3 answer-key", "1 2"],
+  ["1. What is iron?\n2. What is oak?\nAnswers\n1. a metal\n2. a tree\nPart B\n3. What is ice?", "3 answer-key", "1 2 7"],
+  ["# Quiz\nDirections: Pick the best answer.\nPart 1: Cells\n1. What is a cell?", "", "4"],
+  // Names of what to label have places of their own.
+  ["1. Label the parts of the plant.\nA: ____ B: ____ C: ____\n2. Label the parts of the cell.\n1. ____\n2. ____\n3. Label parts A and B.", "6 needs-pen", "2 2 2 4 5 6"],
+  ["1. Look at the picture above. Who is it?\n2. Which clock shows 3:15?", "1 needs-position, 2 needs-position", "1 2"],
   ["Period 1: 8:00 - 8:50\nLunch : 11:30\nFinal score 4 : 1\nRead Matthew 5:3-10.\nRatio: a comparison\n1. Which period starts at 8:55? ____", "", "6"],
 ];
 

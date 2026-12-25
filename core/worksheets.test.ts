@@ -169,6 +169,11 @@ test('choices followed by an unrelated blank equation still get a box', () => {
   assert.deepEqual(answered(lines + p(run('Answer: ____'))), [0, 0, 0, 0]);
 });
 
+test('an endless decimal is no number of a question, and a puzzle after the last question is none of its blanks', () => {
+  assert.deepEqual(labels(read(words([['9. 0.333... = ____/____', '10. 0.75 = ____']]))), ['Question 9, blank 1 of 2, after 0.333... =', 'Question 9, blank 2 of 2', 'Question 10, after 0.75 =']);
+  assert.deepEqual(labels(read(['3. ____ falls from clouds.', 'Unscramble: TARWE ____'].map((line) => p(run(line))).join(''))), ['Question 3, before falls from clouds', 'Unscramble: TARWE']);
+});
+
 test('a finished table with joined cells is not answer space, one with a gap is', () => {
   const metals = (last: string) => table([[cell(p(run('Metal')), '<w:vMerge w:val="restart"/>'), cell(p(run('Test')))], [cell(p(''), '<w:vMerge/>'), cell(p(last && run(last)))]]);
   assert.deepEqual(answered(p(run('1. Which metal is it?')) + metals('Acid')), [1, 0]);
@@ -594,6 +599,10 @@ test('choices that only stand side by side in a table are choices all the same',
   const [x, y] = ['a) 2x = 10', 'b) 3x = 12'].map((l) => p(run(l)));
   for (const cells of [[cell(x), cell(y)], [cell(x + y)]]) assert.deepEqual(labels(read(table([[cell(p(run('1. Solve for x.'))), ...cells]]))), ['Answer to 1a) 2x = 10', 'Answer to 1b) 3x = 12']);
   assert.deepEqual(labels(read(table([[cell(x)], [cell(y)]]))), ['Answer to a) 2x = 10', 'Answer to b) 3x = 12']);
+  // Letters on one side only: the answer goes next to the word, with or without a place for it in the row.
+  const grow = [['humble', 'A. to grow weak'], ['radiant', 'B. a greeting']];
+  for (const rows of [grow, [['Word', 'Meaning'], ...grow], grow.map((row) => row.toReversed())]) assert.deepEqual(labels(read(p(run('7. Match each word with its meaning.')) + words(rows))), ['Answer to humble', 'Answer to radiant']);
+  assert.equal(labels(read(p(run('Match.')) + words(grow.map((row) => ['____', ...row])))).length, 2);
   // With no numbers there is no place for the answers, so the teacher hears about it.
   assert.deepEqual(withoutSpace(read(p(run('Match each word with its meaning.')) + words([['osmosis', 'how water moves'], ['cell', 'the smallest unit of life']])).blocks), [0]);
   assert.deepEqual(labels(read(p(run('What does the table show?')) + words([['1. osmosis', '2. cell']]))), ['Answer to What does the table show?', 'Answer to 1. osmosis', 'Answer to 2. cell']);

@@ -2,6 +2,7 @@
 // These are rules of thumb: the teacher can change every one with the 'answer-space' fix.
 import { CLOCK, DIVIDE, RATIO } from './signs.ts';
 import { flatText, ONLY_TICKS, textBlocks, TICKS } from './text.ts';
+import { columnsAt } from './spaced.ts';
 import type { Block, Letters, Part, Picture, Problem, TableBlock, TextBlock } from './types.ts';
 
 const ORDERS =
@@ -29,18 +30,18 @@ export const HOUSEKEEPING = /^(?:name\b\W*(?:date|class|period|$)|(?:write|type|
 // A line for the teacher or the student to fill in, which answers none of the questions above it.
 export const FORM_LINE = /^(?:(?:total|final|your|students?(?:['’]s)?)\s+)?(?:score|total|marks?|grade|points?|signed|signature|parents?|teacher|name(?!\s+\p{L})|date|class)\b/iu;
 /** Nothing but the words of such a line: "Name: ____  Date: ____" or "Total points". "Grade 5 Math Review" says more. */
-export const FORM_WORDS = /^(?:\W*\b(?:first|last|full|final|total|your|students?|parents?|teachers?|names?|dates?|class|period|hour|block|scores?|grades?|marks?|points?|signed|signatures?|and|out|of|\d+)\b(?:['’]s\b)?)+\W*$/i;
+export const FORM_WORDS = /^(?:\W*\b(?:first|last|full|final|total|your|students?|parents?|teachers?|names?|dates?|class|period|per|pd|hour|block|scores?|grades?|marks?|points?|signed|signatures?|and|out|of|\d+)\b(?:['’]s\b)?)+\W*$/i;
 /** What else stands beside the name: "Name: ____ Room: ____". These are not in the list above, because "Section 2" on its own is a heading. */
 const BESIDE_NAME = /\b(?:room|homeroom|section|subject|table|group|members?|partners?|id|due|school)\b/gi;
 /** "Name: ____  Date: ____" or "Total points", but not "Grade 5 Math Review" or "5 + 7 = ____" */
 const isForm = (b: TextBlock) => FORM_LINE.test(words(b)) && FORM_WORDS.test(words(b).replace(BESIDE_NAME, ''));
 /** Bold so that nobody skips it: "Directions: Read every question" or "Show all your work". */
-export const ADVICE = /^(?:directions?|instructions?|note|remember|reminder|hint|tip|important|warning)\s*[:–-]\s*\S|^(?:please )?show (?:all )?(?:your|all) (?:work|working|steps)\W*$/i;
+export const ADVICE = /^(?:directions?|instructions?|note|remember|reminder|hint|tip|important|warning|word (?:bank|box|list))\s*[:–-]\s*\S|^(?:please )?show (?:all )?(?:your|all) (?:work|working|steps)\W*$/i;
 /** "Part 2" or "Section B", but not "Part 1 of 3" */
 const PART = '(?:part|section|activity|exercise|task|station)\\s+(?:\\d+|[ivx]+|[a-z])(?!\\s+of\\b)';
-const HAS_PART = new RegExp(`^${PART}\\b`, 'i');
+export const HAS_PART = new RegExp(`^${PART}\\b`, 'i');
 /** Starts something new, also when it is not bold: "Part B", "Complete the table.", "Use the word bank to fill in the blanks." or "Exit ticket". */
-export const NEW = new RegExp(`^(?:directions?|instructions?|complete|fill|match|(?:use|read|look at|choose|write)\\b.*\\b(?:complete|fill|missing|word (?:bank|box)|blanks?)|${PART}|word (?:bank|box)|vocabulary|spelling|bonus|extra credit|challenge|exit (?:ticket|slip)|warm[- ]?up|do now|reflect(?:ion)?|closing)\\b`, 'i');
+export const NEW = new RegExp(`^(?:directions?|instructions?|complete|fill|match|(?:use|read|look at|choose|write)\\b.*\\b(?:complete|fill|missing|word (?:bank|box)|blanks?)|${PART}|word (?:bank|box)|vocabulary|spelling|bonus|extra credit|challenge|exit (?:ticket|slip)|warm[- ]?up|do now|reflect(?:ion)?|closing|unscramble|decode)\\b`, 'i');
 const TRUE_FALSE = /\btrue\b\W+(?:or\W+)?false\b|\bT\s*(?:\/|or)\s*F\b|\bT\b[^.?!]{1,30}\btrue\b[^.?!]{1,20}\bF\b|\byes\s*(?:\/|or)\s*no\b/i;
 
 // "T   F", "Yes / No" or "○ True ○ False" to circle, before or after the words it is about. A letter on its own only counts as a capital.
@@ -123,7 +124,7 @@ export const hasBlank = (b: Block): boolean => b.answer === null ? false :
   b.kind === 'table'
     ? b.rows.some((row, r) => row.some((cell, c) => isEmptyCell(b, r, c) || isRoomyCell(b, r, c) || cell.some(hasBlank)))
     : b.parts.some((p) => p.type === 'blank' || (p.type === 'math' && p.mathml.includes(MATH_BLANK)));
-const NUMBERS = /(?<![\p{L}\p{N}])\(?(?:\d{0,3}\p{L}|\d{1,3}|[ivx]{1,4})[.):]/giu;
+const NUMBERS = /(?<![\p{L}\p{N}])\(?(?:\d{0,3}\p{L}|\d{1,3}(?:\.\d{1,2})*|[ivx]{1,4})[.):](?![\d.])/giu; // "1." and "1.2)", but not "0.333..."
 /** Nothing but room to write in, maybe with a number, its points or "Answer: ____ cm" to it. */
 export const isRoom = (b: Block) => b.kind !== 'table' && !b.parts.some(({ type }) => type === 'math') && /^[^\p{L}\p{N}]*(?:(?:your )?answers?\b[^\p{L}\p{N}]*(?:[\p{L}\p{N}]\S*)?)?$/iu.test(words(b).replace(POINTS, '').replace(NUMBERS, ''));
 /** "Answer:" only says what goes next to it. */
@@ -893,6 +894,25 @@ export function withoutMatches(row: Block[][]): Block[][] {
   return matched ? row.filter((cell) => (cell === letters) === letters.some(hasBlank)) : row;
 }
 
+/**
+ * The words of a table that only sets out what to match: "humble | A. to grow weak", maybe with a place in the row. The letters run down
+ * one column and the words beside them have none, so the answer goes next to the words.
+ */
+function toMatch({ rows }: TableBlock): { word: TextBlock; place: boolean }[] {
+  const from = rows.findIndex((row) => row.some(([line]) => isLetter(line)));
+  const pairs = from < 0 || from > 1 ? [] : rows.slice(from); // over them may stand the names of the columns
+  const column = pairs[0]?.findIndex(([line]) => isLetter(line));
+  const found = pairs.flatMap((row, i) => {
+    const [letter, ...more] = row[column] ?? [];
+    const others = row.filter((_, c) => c !== column);
+    const [[word, next] = [], another] = others.filter((cell) => !cell.every(isPlace));
+    const fits = isLetter(letter) && !!bare(letter) && !more.length && label(letter).toLowerCase() === String.fromCharCode(97 + i) && !asksFor(letter)
+      && !!word && !next && !another && word.kind !== 'table' && !numbered(word) && !hasBlank(word) && ![ORDER, DO].some((order) => order.test(words(word)));
+    return fits ? [{ word: word as TextBlock, place: others.length > 1 }] : [];
+  });
+  return found.length > 1 && found.length === pairs.length ? found : [];
+}
+
 /** For the cells of a table that go on with a question in another cell, that cell: "1. Add." next to "a) 5 + 7 =", or above it. */
 export function questionsIn(table: TableBlock): Map<Block[], Block[]> {
   const found = new Map<Block[], Block[]>();
@@ -951,6 +971,7 @@ function hasPlaceBeside(row: Block[][], cell: Block[], grid: boolean): boolean {
 
 /** The rows of a table where every question needs a box of its own: not the names of the columns, and not a row with a place to write in it or under it. */
 function openRows(table: TableBlock, questions: Map<Block[], Block[]>): Block[][][] {
+  if (toMatch(table).length) return table.rows.map(() => []); // markQuestions gives them their boxes
   const asked = new Set(questions.values());
   const heads = headsOf(table);
   const grid = isGrid(table);
@@ -1070,10 +1091,13 @@ export function markQuestions(blocks: Block[]): void {
     const run = lettersAt(blocks, i);
     if (!run) listsOf(b).forEach((lines) => markQuestions(lines));
     b.rows.forEach((row, r) => row.forEach(([line], c) => { if (isRoomyCell(b, r, c)) (line as TextBlock).answer = 3; }));
+    for (const { word, place } of toMatch(b)) if (!place) word.answer = 1;
     // What the cells ask depends on the question above them, so they are judged like lines under it.
     if (run?.are === 'parts') mark(blocks.toSpliced(i, 1, ...run.lines), run.question, i + run.lines.length - 1);
   }
   mark(blocks);
+  // "d) ice" under two columns to match is one more thing to choose from.
+  for (const i of blocks.keys()) for (let k = columnsAt(blocks, i)?.count ?? Infinity; isLetter(blocks[i + k]) && label(blocks[i + k] as TextBlock).toLowerCase() === String.fromCharCode(97 + k); k++) blocks[i + k].answer = 0;
 }
 
 /** Marks what asks for something and has nowhere to answer it, once, when the file is read. So nothing the teacher does to another line, and no other words, can settle it: only a box does, or "No boxes here". */
@@ -1170,6 +1194,7 @@ export function withoutSpace(blocks: Block[], inTable = false): number[] {
     if (b.kind === 'picture') return !lettersAt(blocks, i) && !isNumberOnly(blocks, i - 1) && maybeAsks(blocks, i) ? [i] : [];
     if (isQuestionItem(blocks, i) && isAlone(b) && blocks.slice(i + 1, nextItem(blocks, i)).some((line) => asksFor(line) || (line as TextBlock).answer)) return []; // its words are on the next lines
     if (isStep(blocks, i, b)) return [];
+    if (b.kind === 'paragraph' && !numbered(b) && [CHOOSES, GENERAL].every((points) => points.test(words(b))) && !endsAsking(words(b)) && blocks[i + 1] && startsNew(blocks[i + 1])) return []; // "Circle the best answer." over "Part 1" is for all of it
     const asked = b.asks || isQuestionItem(blocks, i) || mayAsk(blocks, i, b, inTable) || isMatching(blocks, i) || (!inTable && hasOwnRoom(blocks, i)) || isOverFact(blocks, i) || asksAsHeading(blocks, i) || isOneOfSeveral(blocks, i)
       || (b.kind === 'equation' && wantsAnswer(blocks, i, '')); // typed math that became an equation after the boxes were given
     return !asked || hasBlank(b) || hasParts(blocks, i, b) || spaceBelow(blocks, i) === 'sure' ? [] : [i];

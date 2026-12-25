@@ -353,12 +353,15 @@ test('colour and position: some instructions are flagged, ordinary physics is no
     'Use the dashed line to find the y-intercept.', 'What is the angle marked with an arc?', 'Name the part labeled with an arrow.', 'Count the shaded boxes.', 'Look at the maroon triangle.',
   ];
   const fine = ['A red ball is thrown upward at 12 m/s.', 'A force of 5 N acts to the right.', 'Find the missing side of the right triangle.', 'What is on the right side of the equation?', 'Is the green car faster than the blue car?', 'The ball starts at the top of the ramp.', 'Show your work in the box below.',
-    'Iron is found in red blood cells.', 'Which parts in green plants make food?', 'What color is the sky?', 'A bag holds red ones and blue ones.', 'Push the box to the right.', 'Look at the picture above.',
+    'Iron is found in red blood cells.', 'Which parts in green plants make food?', 'What color is the sky?', 'A bag holds red ones and blue ones.', 'Push the box to the right.',
     'Write your name at the top of the page.', 'Sign on the dotted line.', 'A cart moves to the right at 3 m/s.', 'Is the answer right or wrong?', 'What does the graph show?'];
   for (const s of flagged) assert.equal(codes(p(run(s))).length, 1, s);
   for (const s of fine) assert.deepEqual(codes(p(run(s))), [], s);
   const [colour] = review(read(p(run('Now use the ', '<w:i/>') + run('red', '<w:b/>') + run(' line here.')))).blocks[0].problems;
   assert.deepEqual([colour.part, colour.found], [1, 'red line']);
+  // Whoever can see looks for the picture as well, and there is none.
+  const above = p(run('Look at the picture above.'));
+  assert.deepEqual([codes(above), codes(p(run('Which clock shows 3:15?'))), codes(p(image(1, 'Photo', 4, 3, 'A man at work')) + above), codes(tbl([cell(p(run('3:15')))]) + p(run('See the table above.')))], [['needs-position'], ['needs-position'], [], []]);
 });
 
 test('directions that need a pen are flagged, the same words in other uses are not', () => {
@@ -375,6 +378,8 @@ test('directions that need a pen are flagged, the same words in other uses are n
   for (const [line, found] of [['Find the hidden words in the puzzle.', 'hidden words'], ['Complete the crossword.', 'crossword'], ['Do the word search below.', 'word search'], ['Help the mouse find its way through the maze.', 'maze'], ['Color by number. 1 = red', 'Color by number'], ['Follow the arrows.', 'Follow the arrows']]) assert.deepEqual(eyes(line), [found]);
   for (const line of ['When was the first crossword printed?', 'A corn maze is a maze in a field.', 'Search for each word in the text.', 'Follow the steps.']) assert.deepEqual(eyes(line), [], line);
   const pens = (s: string) => review(read(p(run(s)))).blocks[0].problems.filter((q) => q.code === 'needs-pen').map((q) => q.found);
+  for (const [line, word] of [['Draw what the lighthouse looked like.', 'Draw'], ['Draw and label a plant cell.', 'Draw'], ['Sketch how the graph changes.', 'Sketch'], ['Draw some of the animals.', 'Draw'], ['Label parts A, B and C.', 'Label'], ['Label A, B and C.', 'Label']]) assert.deepEqual(pens(line), [word], line);
+  for (const line of ['Draw up a list of causes.', 'Draw on your knowledge of rivers.', 'Draw some conclusions.', 'Label the file with your name.', 'Label A is on the left.']) assert.deepEqual(pens(line), [], line);
   for (const [s, found] of flagged) assert.deepEqual(pens(s), [found], s);
   for (const s of fine) assert.deepEqual(pens(s), [], s);
   assert.deepEqual(codes(p(run('Color the even numbers red.'))), ['needs-colour']); // one spot, not two about the same words

@@ -183,6 +183,10 @@ test('a bold line becomes a heading without asking only where it can be nothing 
   for (const line of ['Name:', 'Name   Date', 'Total points:', 'Answer', 'Directions: Read each question', 'Show all your work']) assert.deepEqual(headings(title + bold(line) + text), [[], []], line); // no heading, so no spot
   // A name, a caption, a date, a rule and two things side by side may be more than a heading, and so may one of the choices under a question.
   for (const line of ['Mrs. Johnson, Room 12', 'by Gary Paulsen', 'Figure 1: The water cycle', 'Table A', 'Due Friday, May 3', 'October 5, 2026', 'Calculators are not allowed', 'No talking', 'Mitosis\tMeiosis']) assert.deepEqual(headings(title + bold(line) + text), [[], [1]], line);
+  // "Part 1: Vocabulary" in bold and then its points. With an order after it the teacher decides, and a word bank is no title.
+  assert.deepEqual(headings(title + p(run('Part 1: Vocabulary ', '<w:b/>') + run('(1 pt each)')) + text), [[[1, 2]], []]);
+  assert.deepEqual(headings(title + p(run('Part 4: Choices.', '<w:b/>') + run(' Type the best answer.')) + text), [[], [1]]);
+  assert.deepEqual(headings(title + bold('Word bank: iron, salt, gold') + text), [[], []]);
   for (const line of ['Friday Quiz', 'Map Skills', 'What Is Matter', 'The Sun and the Moon', 'Lesson 3-4']) assert.deepEqual(headings(title + bold(line) + text), [[[1, 2]], []], line);
   const [ask, shark, trout, next] = ['1. Which one is a mammal?', 'Shark', 'Trout', '2. What is a cell?'].map((line) => p(run(line)));
   for (const [body, line] of [[shark + bold('Whale') + trout, 3], [bold('Whale') + shark + trout, 2], [shark + trout + bold('Whale'), 4]] as const) assert.deepEqual(headings(title + ask + body + next), [[], [line]]);

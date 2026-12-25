@@ -1,6 +1,7 @@
 // One fix by the teacher -> a new worksheet. The old one is never changed, so undo means keeping it.
 import { safeMathml } from './mathml.ts';
 import { listsOf, withBlanks, withLetters } from './questions.ts';
+import { columnsAt } from './spaced.ts';
 import { cutBlanks, sameLook, textBlocks, type TextPart, typedMath, wordsAround } from './text.ts';
 import type { Block, Fix, Part, Path, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -26,7 +27,14 @@ function swap(blocks: Block[], [i, row, column, ...rest]: Path, change: (sibling
   return blocks.with(i, { ...table, rows: table.rows.map((cells) => cells.map((inside) => now.get(inside) ?? inside)) });
 }
 
+/** What the fix of that name does to each line of two columns. */
+export function columnSteps(worksheet: Worksheet, path: Path): { path: Path; fix: Extract<Fix, { kind: 'reword' }> }[] {
+  const cell = path.length > 1 ? (blockAt(worksheet, path.slice(0, -3)) as TableBlock).rows[path.at(-3)!][path.at(-2)!] : worksheet.blocks;
+  return (columnsAt(cell, path.at(-1)!)?.lines ?? []).map(([part, text], k) => ({ path: path.with(-1, path.at(-1)! + k), fix: { kind: 'reword', part, text } }));
+}
+
 export function applyFix(worksheet: Worksheet, path: Path, fix: Fix): Worksheet {
+  if (fix.kind === 'columns') return columnSteps(worksheet, path).reduce((now, step) => applyFix(now, step.path, step.fix), worksheet);
   const block = blockAt(worksheet, path);
   return { ...worksheet, blocks: swap(worksheet.blocks, path, (siblings, i) => {
     if (fix.kind === 'letters') return withLetters(siblings, i, fix.are);
@@ -35,7 +43,7 @@ export function applyFix(worksheet: Worksheet, path: Path, fix: Fix): Worksheet 
   }) };
 }
 
-function fixed(worksheet: Worksheet, block: Block, fix: Exclude<Fix, { kind: 'letters' }>): Block {
+function fixed(worksheet: Worksheet, block: Block, fix: Exclude<Fix, { kind: 'letters' | 'columns' }>): Block {
   if (fix.kind === 'header-row') {
     if (block.kind !== 'table') throw new TypeError('Only a table has a header row.');
     return { ...block, header: true, names: fix.row ?? block.names };

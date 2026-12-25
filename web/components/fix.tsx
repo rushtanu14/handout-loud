@@ -19,6 +19,7 @@ const ASK: Partial<Record<ProblemCode, string>> = {
   "needs-look": "Say it without relying on how the words look",
   "needs-pen": "Say what to type instead",
   sign: "Say the sign in words",
+  spaced: "Put a comma between them",
 };
 
 /** What to do in Word where this page has no form for it. */
@@ -30,6 +31,7 @@ const ADVICE: Partial<Record<ProblemCode, string>> = {
   "outside-page": "If the student needs it, move it to a line of the page itself",
   link: "If that is not right, change the link",
   "answer-key": "If the student should not have it, take it out",
+  spaced: "Put the right side under the left side",
 };
 
 const LEVELS = ["the title", "a main part", "inside a part", "", "", ""];
@@ -62,7 +64,8 @@ export function FixForm(props: FormProps) {
   if (problem.code === "table-no-header") return <Columns {...props} />;
   if (problem.code === "choices-or-parts") return <ChoicesOrParts {...props} />;
   if (problem.code === "gap") return <Gap {...props} />;
-  if (problem.code in ASK && block?.kind !== "table") return <Reword {...props} />;
+  if (problem.sure === "columns") return <Form {...props} action="Left side first, then the right" onSubmit={() => props.onFix({ kind: "columns" })}>{() => null}</Form>;
+  if (problem.code in ASK && block?.kind !== "table" && !(problem.code === "spaced" && !problem.ready)) return <Reword {...props} />;
   if (problem.code === "picture-no-description" || describing) return <Describe {...props} draft={draft?.describing ? draft : undefined} />;
   if (problem.code === "equation-picture") return <Equation {...props} typed={[]} other={<Button onClick={() => setDescribing(true)}>It is not an equation</Button>} />;
   if (problem.code === "typed-math") return <Equation {...props} typed={(block as TextBlock).parts} />;

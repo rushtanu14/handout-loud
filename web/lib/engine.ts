@@ -4,7 +4,7 @@ import { applyFix, sameBlocks } from "../../core/fix.ts";
 import { startSpeech } from "../../core/listen.ts";
 import { withoutSpace } from "../../core/questions.ts";
 import { readDocx } from "../../core/read-docx.ts";
-import type { Path, Worksheet } from "../../core/types.ts";
+import type { Block, Path, Worksheet } from "../../core/types.ts";
 import type { Kept, Step, Work } from "./desk.ts";
 
 export { cleanPictures } from "./pictures.ts";
@@ -24,7 +24,10 @@ export const ready = startSpeech({ custom: async (locale: string) => rules[local
  */
 export function withSteps(worksheet: Worksheet, steps: Step[]) {
   const last = ({ fix }: Step) => Number(fix?.kind === "answer-space");
-  return steps.toSorted((a, b) => last(a) - last(b)).reduce((now, { path, fix }) => (fix ? applyFix(now, path, fix) : now), worksheet);
+  return steps.toSorted((a, b) => last(a) - last(b)).reduce((now, { path, fix, problem }) => {
+    if (fix) return applyFix(now, path, fix);
+    return problem?.code === "answer-key" ? { ...now, blocks: now.blocks.with(path[0], { ...now.blocks[path[0]], forAll: true } as Block) } : now;
+  }, worksheet);
 }
 
 /** The steps in which the teacher said that a line needs no box, where the line would be listed without them. */

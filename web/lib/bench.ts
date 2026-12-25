@@ -193,6 +193,7 @@ export function useBench(open: Open, finishing: boolean) {
     if (fix.kind === "decorative") return "A screen reader skips this picture now.";
     if (fix.kind === "letters") return `The student gets ${fix.are === "choices" ? "one box" : "a box each"} for ${problem!.letters!.range}.`;
     if (fix.kind === "blanks") return "The student gets a box for each gap.";
+    if (fix.kind === "columns") return "The student hears the left side first, then the right.";
     return `The student now hears "${clip(say(blockAt(withSteps(sheet, [{ path, fix }]), path)), 25).replace(/([^.?!])$/, "$1.")}"`;
   }
   /** Does something to the worksheet, at a line or for a whole pile. What is done with one press is undone with one press. */
