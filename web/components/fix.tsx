@@ -334,7 +334,7 @@ function Equation({ block, problem, typed, other, draft, onDraft, onFix, onLeave
             <p id={id} className="mb-2 text-lg font-semibold">
               {problem.code === "equation-picture" ? "If it is an equation, type it here" : "Type it as an equation"}
             </p>
-            <Suspense fallback={<p className="min-h-58 text-lg sm:min-h-45">Getting the formula field.</p>}>
+            <Suspense fallback={<p className="min-h-58 text-lg @lg:min-h-45">Getting the formula field.</p>}>
               <EquationField ref={field} typed={typed} found={problem.found} draft={draft?.text} describedBy={`${id} ${wrong ?? ""}`} invalid={!!wrong} onWrite={(text) => onDraft({ text })} />
             </Suspense>
           </div>

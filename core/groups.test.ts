@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { boxesOf } from './boxes.ts';
-import { groupsOf } from './groups.ts';
+import { fromChange, groupsOf } from './groups.ts';
 import { startSpeech } from './listen.ts';
 import { toPage } from './page.ts';
 import { readDocx } from './read-docx.ts';
@@ -26,6 +26,20 @@ test('the sample: ten spots go with one press, four are for the teacher', () => 
     ['heading', 1, 'Part B: Reading a graph', 'heading level 2, Part B: Reading a graph'],
   ]);
   assert.deepEqual(yours.map(({ problem }) => problem.code), ['picture-no-description', 'needs-colour', 'needs-position', 'equation-picture']);
+});
+
+test('what is heard now and then is shown from where it changes', () => {
+  assert.deepEqual(groups().sure.map(fromChange), [
+    { cut: '', lines: ['x equals or x equals', 'x equals Question 1, blank 1 of 2, after x equals, edit...'] },
+    { cut: '... ', lines: ['to solve x2 - 5x plus 6 equals 0.', 'to solve x squared minus 5 x plus 6 equals 0.'] },
+    { cut: '', lines: ['Part B: Reading a graph', 'heading level 2, Part B: Reading a graph'] },
+  ]);
+});
+
+test('what the teacher left as it is goes into neither pile', () => {
+  const sheet = read();
+  const { sure, yours } = groupsOf(sheet, boxesOf(sheet.blocks), (line, { code }) => line === 8 || code === 'typed-math');
+  assert.deepEqual([sure.map(({ kind }) => kind), yours.map(({ path }) => path[0])], [['boxes', 'heading'], [9, 9, 12]]);
 });
 
 test('typed math becomes an equation without asking only where its small letters are in the file and nothing else could be meant', () => {

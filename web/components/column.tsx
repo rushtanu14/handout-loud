@@ -1,9 +1,7 @@
 // How the worksheet stands: how many spots are left, the pile that one press can do, and the pile that only the teacher can do.
 import { PlayIcon, StopIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useState } from "react";
-import { ends } from "../../core/fix.ts";
-import type { Group } from "../../core/groups.ts";
-import { clip } from "../../core/text.ts";
+import { fromChange, type Group } from "../../core/groups.ts";
 import { Heard } from "@/components/heard";
 import { Report } from "@/components/line-work";
 import { Button } from "@/components/ui/button";
@@ -90,7 +88,7 @@ export function Column({ bench, children, offer, onFinish }: Props) {
 function Pile({ title, action, children }: { title: string; action: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title} className="border-t-2 border-foreground pt-2.5">
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div className="flex min-h-11 items-center justify-between gap-x-3">
         <h3 className="font-bold">{title}</h3>
         {action}
       </div>
@@ -99,22 +97,16 @@ function Pile({ title, action, children }: { title: string; action: ReactNode; c
   );
 }
 
-/** Both from shortly before the first word that differs, so a long line shows what changes in it. */
-function fromChange(was: string, now: string): string[] {
-  const [a, b] = [was, now].map((text) => text.split(" "));
-  const from = Math.max(0, ends(a, b, (x, y) => x === y)[0] - 2);
-  return [a, b].map((words) => (from ? "... " : "") + clip(words.slice(from).join(" "), 12));
-}
-
 /** One kind of spot that can be done for the teacher: a tick, and what is heard now and then. A press on the words reads both. */
-function Row({ group: { kind, spots, was, now }, ticked, onTick }: { group: Group; ticked: boolean; onTick: (on: boolean) => void }) {
-  const texts = fromChange(was, now);
+function Row({ group, ticked, onTick }: { group: Group; ticked: boolean; onTick: (on: boolean) => void }) {
+  const { kind, spots } = group;
+  const { cut, lines } = fromChange(group);
   const at = [useReadingAt(`${kind} now`), useReadingAt(`${kind} then`)];
   const reading = Math.max(...at) >= 0;
   const Icon = reading ? StopIcon : PlayIcon;
   async function read() {
     if (reading) return stop();
-    if (await play(`${kind} now`, texts[0])) void play(`${kind} then`, texts[1]);
+    if (await play(`${kind} now`, lines[0])) void play(`${kind} then`, lines[1]);
   }
   return (
     <li>
@@ -127,10 +119,10 @@ function Row({ group: { kind, spots, was, now }, ticked, onTick }: { group: Grou
         {/* The end of a long line shows while it is read. */}
         <span className={reading ? "" : "*:truncate"}>
           <span className="block text-muted-foreground">
-            Now "<Heard pieces={[{ text: texts[0] }]} at={at[0]} />"
+            Now "{cut}<Heard pieces={[{ text: lines[0] }]} at={at[0]} />"
           </span>
           <span className="block">
-            Then "<Heard pieces={[{ text: texts[1] }]} at={at[1]} />"
+            Then "{cut}<Heard pieces={[{ text: lines[1] }]} at={at[1]} />"
           </span>
         </span>
       </button>

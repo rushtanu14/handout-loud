@@ -95,7 +95,15 @@ export async function visit(options: BrowserContextOptions, run: (page: Page) =>
 }
 
 export const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
+/** The strips of domes with this name. The rows of the column have the same names. */
+export const strip = (page: Page, name: string | RegExp) => button(page, name).and(page.locator("[data-spot]"));
 export const hasFocus = (target: Locator) => target.and(target.page().locator(":focus-within")).waitFor();
+/** Whether its first and its last line can be seen, with nothing over them. */
+export const inSight = (target: Locator) =>
+  target.evaluate((part) => {
+    const { left, right, top, bottom } = part.getBoundingClientRect();
+    return [top + 3, bottom - 3].every((y) => part.contains(document.elementFromPoint((left + right) / 2, y)));
+  });
 
 /** Presses Tab until the wanted control has the focus, the way someone without a mouse gets there. */
 export async function tabTo(target: Locator, key = "Tab") {
@@ -138,8 +146,8 @@ export async function openFile(page: Page, name: string, file: Buffer) {
 
 /** What the band says is left. */
 export const left = (page: Page, count: number) => page.getByText(new RegExp(`(^|\\s)${count === 1 ? "1 spot" : `${count || "No"} spots`} left\\.`));
-/** Opens the first spot from the line that is read. */
-export const openNext = (page: Page) => button(page, /^(Fix the first one|Next spot)$/).first().click();
+/** Opens the next spot for the teacher. */
+export const openNext = (page: Page) => button(page, "Next spot").click();
 /** Goes to the end. An open form has the column to itself, so it is closed first. */
 export async function finish(page: Page) {
   await page.keyboard.press("Escape");

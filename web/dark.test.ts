@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import { DOMParser } from "@xmldom/xmldom";
-import type { Locator, Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { review, startSpeech } from "../core/listen.ts";
 import { readDocx } from "../core/read-docx.ts";
 import { fixes } from "../video/teacher.ts";
 import type { Step } from "./lib/desk.ts";
-import { button, close, finish, hasFocus, openSample, passesAxe, skip, start, tabTo, visit } from "./testing.ts";
+import { button, close, finish, hasFocus, inSight, openSample, passesAxe, skip, start, strip, tabTo, visit } from "./testing.ts";
 
 const PHONE = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true };
 const DOOR = "This tests your page. It is not what being blind is like.";
@@ -42,12 +42,6 @@ async function offer(page: Page, question: number) {
   await page.locator(`[data-stop="${LINES[question - 1]}"]`).click();
   return button(page, `Do question ${question} with the light off`);
 }
-/** Whether its first and its last line can be seen, with nothing over them. */
-const inSight = (target: Locator) =>
-  target.evaluate((part) => {
-    const { left, right, top, bottom } = part.getBoundingClientRect();
-    return [top + 3, bottom - 3].every((y) => part.contains(document.elementFromPoint((left + right) / 2, y)));
-  });
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Lights off" });
 /** The words that stand on the black screen. */
 const words = (page: Page, text: string) => dialog(page).locator("p[aria-hidden]").getByText(text, { exact: true }).waitFor();
@@ -262,7 +256,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
     visit(PHONE, async (page) => {
       await open(page, 9);
       const words = page.getByLabel("What does the picture show?");
-      await button(page, "Picture with no description").tap();
+      await strip(page, "Picture with no description").tap();
       await words.fill("Two straight lines.");
       await button(page, "Use this description").tap();
       await finish(page);
