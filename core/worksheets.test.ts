@@ -1120,7 +1120,7 @@ test('squares, borders under empty lines, and room after a label are places to w
   assert.deepEqual(blanks(p(run('12 - □ = 7')) + p(run('8 + [   ] = 10'))), ['Blank 1 of 2, after 12 -', 'Blank 2 of 2, after 8 +']);
   assert.deepEqual(blanks(p(run('Yes ☐   No ☐'))), ['Yes', 'No']);
   assert.deepEqual(blanks(p(run('Name:\t\t\t\tClass:\t\t'))), ['Name', 'Class']);
-  assert.deepEqual(blanks(p(run('Name:              Class:')) + p(run('You need:\ta beaker')) + p(run('Pick a colour (red or blue).'))), ['Name']);
+  assert.deepEqual(blanks(p(run('Name:              Class:')) + p(run('You need:\ta beaker')) + p(run('Pick a colour (red or blue).'))), ['Name', 'Class']); // the last label has the rest of the line
   const ruled = p('', '<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="auto"/></w:pBdr>');
   assert.deepEqual(blanks(p(run('Explain how the heart moves blood')) + ruled + ruled + ruled), ['Answer to Explain how the heart moves blood']);
   assert.deepEqual(blanks(p(run('1. Name a river.')) + ruled), ['Answer to 1. Name a river.']);

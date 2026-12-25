@@ -1,7 +1,7 @@
 // .docx bytes -> a list of blocks. No network, no server. Pass xmldom's DOMParser in Node; browsers use their own.
 import { strFromU8, unzipSync, type Unzipped, zipSync } from 'fflate';
 import { attr, flat, HIDDEN, kid, kids, ommlToMathml, on, tag } from './omml.ts';
-import { asks, asksFor, label, markQuestions } from './questions.ts';
+import { asks, asksFor, label, lacksLast, markQuestions, sumGaps } from './questions.ts';
 import { cutBlanks, flatText, LONE_LABEL, type Look, NotReadable, sameLook, textBlocks, type TextPart } from './text.ts';
 import type { Block, Hue, ListInfo, Part, Picture, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -300,6 +300,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       }
       // "Name:        Class:        " with nothing but room after each label.
       for (const gap of text.matchAll(/(?<=[\p{L})]:)(?:[ \u00a0]*\t[ \t\u00a0]*|[ \u00a0]{5,})(?=$|[\p{L}' ]{1,20}:)/gu)) spots.push({ start: gap.index, end: gap.index + gap[0].length });
+      spots.push(...sumGaps(text));
       // A dotted tab in front of a page number belongs to a table of contents.
       const lines = spots.filter((s) => s.tab === undefined || !/^\s*\d+\s*$/.test(text.slice(s.end)));
       out.push(...cutBlanks(run, () => 0, lines.map((s) => [s.start, s.end])));
@@ -464,6 +465,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     // "1." "2." "3." under each other are lines to write on.
     const lone = out.map((b) => b.kind === 'paragraph' && LONE_LABEL.test(flatText(b.parts).trim()));
     for (const [i, b] of out.entries()) if (lone[i] && (lone[i - 1] || lone[i + 1])) (b as TextBlock).parts.push({ type: 'blank', raw: FULL_LINE, n: 0 });
+    for (const [i, b] of out.entries()) if (lacksLast(b, out[i + 1])) (b as TextBlock).parts.push({ type: 'blank', raw: '____', n: 0 });
     return out.filter((b, i) => {
       const above = out[i - 1];
       const words = above && above.kind !== 'table' ? flatText(above.parts).trim() : '';

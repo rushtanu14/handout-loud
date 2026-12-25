@@ -44,6 +44,8 @@ export interface TextBlock {
   title: boolean;
   /** It sat in a floating text box. */
   box?: true;
+  /** How many empty lines stand right under it on the paper: room to write with a pen. */
+  space?: number;
   /** Lines of answer space the student gets after this block. 0 or missing means none. */
   answer?: 0 | 1 | 3;
   /** What the teacher said the lines a), b), c) under this question are. */
