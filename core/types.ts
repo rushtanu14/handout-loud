@@ -22,7 +22,7 @@ export type Part =
   /** `id` is different for every picture and equation of a paragraph. It stays the same when a fix moves the parts of a line around. */
   | { type: 'math'; id?: number; mathml: string; problems: string[] }
   | {
-      type: 'image'; id?: number; alt: string; name: string; src: string | null; inches?: [wide: number, high: number]; ole?: string; decorative: boolean;
+      type: 'image'; id?: number; alt: string; name: string; src: string | null; inches?: [wide: number, high: number]; ole?: string; href?: string; decorative: boolean;
       /** The teacher described it, so it is not asked about again. */
       checked?: true;
       /** Shares of the picture that Word hides at each edge. It is not shown until they are cut off, because they may hold the answers. */

@@ -158,7 +158,7 @@ test('only the words that differ are written, and everything between the others 
 test('white words in a box or a shaded cell stay white, and no other words turn white', () => {
   const WHITE = '<w:color w:val="FFFFFF"/>';
   const line = (question: string, answer: string) => p(`${run('3. ', BOLD)}${run(question)}${run(answer, WHITE)}${run(' (2 marks)', '<w:i/>')}`);
-  const box = (inner: string) => p(`${run('Main')}<w:r><w:drawing><wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx></w:drawing></w:r>`);
+  const box = (inner: string) => p(`${run('Main')}<w:r><w:drawing><wps:wsp><wps:spPr><a:solidFill xmlns:a="a"><a:srgbClr val="1F3864"/></a:solidFill></wps:spPr><wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx></wps:wsp></w:drawing></w:r>`);
   const cell = (inner: string) => `<w:tbl><w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/></w:tcPr>${inner}</w:tc></w:tr></w:tbl>`;
   for (const [around, path] of [[box, [1]], [cell, [0, 0, 0, 0]]] as const) {
     const after = (question: string, answer: string) => fixed(around(line('Is the red line steep? ', 'It climbs 5 m every second.')), [[...path], reword(`3. ${question}${answer} (2 marks)`)]);

@@ -102,7 +102,7 @@ test('nothing is dropped quietly: whatever cannot be read is reported', () => {
     [['rId9', 'header', 'header1.xml'], ['rId10', 'chart', 'charts/chart1.xml']],
     { 'word/header1.xml': `<w:hdr ${W}><w:p><w:r><w:t>Per</w:t></w:r><w:r><w:t>iod 3</w:t></w:r></w:p></w:hdr>`, 'word/charts/chart1.xml': '<c xmlns="x"><t>Rain by month</t><v>12</v></c>' },
   );
-  assert.deepEqual(doc.lost, [' EQ \\f(1,2) ', 'symbol F070 in font Webdings', 'drop-down choices: mitosis, meiosis', 'chart: Rain by month 12']);
+  assert.deepEqual(doc.lost, ['an old kind of equation: \\f(1,2)', 'symbol F070 in font Webdings', 'drop-down choices: mitosis, meiosis', 'chart: Rain by month 12']);
   assert.deepEqual(doc.elsewhere, [['header', 'Period 3'], ['hidden text', 'Answer: 42']]);
   assert.deepEqual(words(doc), ['Pick']);
   assert.deepEqual(review(doc).file.map((f) => f.code), ['not-read', 'not-read', 'not-read', 'not-read', 'outside-page', 'outside-page']);
@@ -468,7 +468,7 @@ test('a picture keeps its size in Word, never shows what Word hides, and is repo
   assert.equal(filled('<a:stretch><a:fillRect t="10000"/></a:stretch>'), undefined);
   // Switched off with the eye in Word's Selection Pane.
   const off = read(p(`<w:r><w:drawing><wp:anchor><wp:docPr id="7" name="Text Box 7" hidden="1"/><wps:wsp><wps:txbx><w:txbxContent>${p(run('ANSWER: 42'))}</w:txbxContent></wps:txbx></wps:wsp></wp:anchor></w:drawing></w:r>`) + p(image(1, 'Answer key', 4, 3).replace('name="Answer key"/><a:graphic', 'name="Answer key" hidden="1"/><a:graphic')) + p(run('Look')));
-  assert.deepEqual([onPage(off.blocks), off.elsewhere, off.lost], [['Look'], [['hidden text', 'ANSWER: 42picture: Answer key']], []]);
+  assert.deepEqual([onPage(off.blocks), off.elsewhere, off.lost], [['Look'], [['hidden text', 'ANSWER: 42 picture: Answer key']], []]);
   const emf = read(p('<w:r><w:drawing><wp:docPr id="4" name="Picture 4" descr="A cell"/><a:blip xmlns:a="a" r:embed="k"/></w:drawing></w:r>') + p(run('Look')), [['k', 'image', 'media/cell.emf']], { 'word/media/cell.emf': 'x' });
   assert.deepEqual(review(emf).file.map((q) => q.why), ['The picture "Picture 4 cell.emf" is not on the student page, because it is not saved in the file as a PNG or JPEG.']);
   assert.deepEqual(onPage(emf.blocks)[0], 'Picture: A cell');

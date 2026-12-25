@@ -18,6 +18,7 @@ const NOISE = /^(bookmark|comment|perm|proofErr|moveFromRange|moveToRange|custom
 export const flat = (n: MaybeNode): Element[] =>
   kids(n).flatMap((c) => {
     const t = tag(c);
+    if (t === 'fldSimple' && !kids(c).length) return [c]; // what it shows is worked out from its code
     return WRAP.has(t) ? flat(c) : HIDDEN.has(t) || NOISE.test(t) ? [] : [c];
   });
 

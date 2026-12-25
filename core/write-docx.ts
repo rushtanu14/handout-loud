@@ -2,9 +2,10 @@
 // the fixes do not touch stays as it was, to the byte. A line that cannot be written safely is left alone and named.
 import { strToU8, type Unzipped, zipSync } from 'fflate';
 import { applyFix, blockAt, changes, ends } from './fix.ts';
+import { hueOf } from './ink.ts';
 import { say } from './listen.ts';
 import { attr, esc, flat, kid, kids, on, tag } from './omml.ts';
-import { all, hueOf, inside, type Parser, readDocx, type Trace, val, within } from './read-docx.ts';
+import { all, drawn, inside, isOld, type Parser, readDocx, type Trace, val, within } from './read-docx.ts';
 import { sameLook, type TextPart } from './text.ts';
 import { toOmml } from './to-omml.ts';
 import type { Fix, Part, Path, Picture, TableBlock, TextBlock, Worksheet } from './types.ts';
@@ -55,8 +56,6 @@ const PLAIN: Record<string, (props: Props) => unknown> = {
   mark: (props) => (props.delete('highlight'), props.delete('shd')),
 };
 const LOOKS = Object.keys(PLAIN) as (keyof TextPart)[];
-/** What can be drawn in one place with a picture, such as an arrow: in the format of today, and in the one before Word 2007. */
-const drawn = (n: Element) => /^(?:wsp|sp|cxnSp|graphicFrame|contentPart)$/.test(n.localName) || (/:vml$/.test(n.namespaceURI ?? '') && /^(?:shape|oval|line|rect|roundrect|arc|curve|polyline)$/.test(n.localName));
 const PACKAGE = 'http://schemas.openxmlformats.org/package/2006';
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
@@ -242,7 +241,7 @@ function build({ worksheet, trace }: Reading, steps: Step[], parse: (xml: string
 
     const runOf = (s: Sign) => inside(s.from, (up) => tag(up) === 'r')!;
     const runs = Map.groupBy(here, runOf);
-    const poor = (r: Element) => Number(filledIn(r) || /^f{6}$/i.test(val(kid(kid(r, 'rPr'), 'color')) ?? ''));
+    const poor = (r: Element) => Number(filledIn(r) || trace.unseen.has(r) || /^f{6}$/i.test(val(kid(kid(r, 'rPr'), 'color')) ?? ''));
     let moved = 0;
     const news = places.flatMap(([from, to, words]) => {
       const look = fresh.slice(from + moved, from + moved + words.length).find(({ part }) => part.type === 'text')?.part as TextPart | undefined; // a new blank has none
@@ -324,7 +323,7 @@ function build({ worksheet, trace }: Reading, steps: Step[], parse: (xml: string
   // ---- pictures
   function described(picture: Part, { alt, decorative }: Picture) {
     const about = trace.parts.get(picture)?.about;
-    const old = about?.localName === 'shape'; // a picture from before Word 2007 cannot be marked as decoration
+    const old = !!about && isOld(about); // a picture from before Word 2007 cannot be marked as decoration
     if (!about || (old && decorative)) throw new Error('This picture has no place for it.');
     const [mark] = all(about, 'decorative');
     const list = kids(about).find((c) => c.localName === 'extLst');
