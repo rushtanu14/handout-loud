@@ -60,6 +60,7 @@ student can complete.
 - That it sounds exactly like a screen reader. The words come close to NVDA at its default settings, and no real screen
   reader has been run against it.
 - That it helps blind students. Nobody blind has tried it yet. That is the first thing to do next.
+- That a teacher manages it in five minutes, as "Done means" below asks. No teacher has tried it yet.
 - That it finds every direction that only works by eye. It finds many.
 - That it works with Google Docs files. Nobody has tested one.
 - That Word opens the copy without a complaint. None has been opened in Word itself yet.

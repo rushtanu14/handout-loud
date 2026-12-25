@@ -130,8 +130,8 @@ everything for it, but it has never run, so there is no result yet. Once the pro
 Whoever repairs a line after that should give both numbers, the one of the first run and the new one.
 
 **Other screen readers say other things.** In [a test by Deque](https://www.deque.com/blog/dont-screen-readers-read-whats-screen-part-1-punctuation-typographic-symbols/)
-from 2014, JAWS and VoiceOver said the underscores of a blank and NVDA did not. Such a blank is heard, but it is still no place to
-write. So before a page matters, listen to it with the screen reader the student uses.
+from 2014, JAWS and VoiceOver said "underline" for the "_" in a file name, and NVDA said nothing. So a blank may be heard there, but
+it is still no place to write. Before a page matters, listen to it with the screen reader the student uses.
 
 ## What it does not do
 
@@ -246,6 +246,10 @@ Atkinson Hyperlegible Next by the Braille Institute (SIL Open Font License). One
 the tests of docx-preview. The film is encoded with [Mediabunny](https://mediabunny.dev), its music is made in code, and its reading voice
 is [eSpeak NG](https://github.com/espeak-ng/espeak-ng), the open source voice that comes with NVDA.
 
-**AI use.** The code, the texts, the film and its music were made with Claude Code. The app itself uses no language model.
+**AI use.** The code, the texts, the film and its music were made with Claude Code. The testers, reviewers and designers
+in the commit messages were AI helpers too. The app itself uses no language model.
+
+**History.** Work began on December 23, 2026. The first commit, "base", holds the draft of that first night, from before
+Git was used.
 
 [MIT license](LICENSE).

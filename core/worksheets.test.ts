@@ -272,7 +272,7 @@ const misses = (batch: typeof LINES) =>
     .filter(([lines, want]) => String(answered(lines.map((l) => p(run(l))).join(''))) !== String(want))
     .map(([lines]) => lines[0]);
 
-// Found by a teacher, a student and a reviewer who tried the tool, together with lines close to them that must not get a box.
+// Found by AI helpers in the parts of a teacher, a student and a reviewer, together with lines close to them that must not get a box.
 const REPORTED: typeof LINES = [
   [['Extension: A farmer needs 50 mm of rain a month. In which months would you tell her to plant? Explain.'], [3]],
   [['Discuss your answer with a partner, then write one question you still have.'], [3]],
