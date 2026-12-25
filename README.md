@@ -239,9 +239,9 @@ These each do part of this, and may suit you better:
 
 ## AI use
 
-The code, the tests, the texts, the film and its music were made with Claude Code. It made every commit of December 24 and
-25, often with several helpers at once, which is where the many merges come from. The testers, readers, reviewers and
-designers in the commit messages were such helpers. The app itself uses no language model.
+The code, the tests, the texts, the film and its music were made with Claude Code. It made every commit that names Claude as
+its author, often with several helpers at once, which is where the many merges come from. The testers, readers, reviewers
+and designers in the commit messages were such helpers. The app itself uses no language model.
 
 Work began on December 23, 2026. The first commit, "base", holds the draft of that first night, from before Git
 was used.
@@ -254,12 +254,12 @@ Built with [speech-rule-engine](https://github.com/zorkow/speech-rule-engine) an
 typeface is Atkinson Hyperlegible Next by the Braille Institute (SIL Open Font License). The buttons and fields began as
 [shadcn/ui](https://ui.shadcn.com) components (MIT). One test file, a page of equations from Word 16, comes unchanged from
 the tests of docx-preview by Volodymyr Baydalka, with its licence next to it. The names of the signs were checked against
-NVDA's own list. A build writes the licences of its parts to `dist/licenses.txt`. The film is encoded with
+NVDA's own list. A build writes the licences of the packages it bundles to `dist/licenses.txt`. The film is encoded with
 [Mediabunny](https://mediabunny.dev), its music is made in code, and its reading voice is [eSpeak
 NG](https://github.com/espeak-ng/espeak-ng), the open source voice that comes with NVDA.
 
-The idea for the start page, one scene in two lights with one switch, came from [Lumen
-Roof](https://motionsites.ai/?prompt=lumen-roof-hero), a free design on MotionSites. None of its code, texts or pictures is
-in here.
+The idea for the start page, one scene in two lights with one switch, came from
+[Solarly](https://motionsites.ai/?prompt=lumen-roof-hero), a free design on MotionSites. None of its code, texts or pictures
+is in here.
 
 [MIT license](LICENSE).
