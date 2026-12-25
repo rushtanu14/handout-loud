@@ -445,6 +445,11 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
     // Floating boxes in a row are one question to the teacher, not one for each line in them.
     const found = problems(block, { level, path: [i], hues, looks, usedNames, counts: counts(i) }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
+    // "Find someone who…" as a heading, over a table or as the name of a column goes on in the lines below it.
+    const next = worksheet.blocks[i + 1];
+    const goesOn = ({ code, at, found: gap = '' }: Problem) => code === 'gap' && /(?:…|\.{3,5})$/.test(gap) && (block.kind === 'table' ? at?.[1] === (block.names ?? 0) && block.rows.length > at[1] + 1
+      : flatText(block.parts).trimEnd().endsWith(gap) && !!next && (block.kind === 'heading' || next.kind === 'table'));
+    found.splice(0, found.length, ...found.filter((one) => !goesOn(one)));
     return { block, path: [i], problems: [...found, ...lettersProblem(worksheet.blocks, i), ...keyProblem(worksheet.blocks, i)] };
   });
   const file: Problem[] = [

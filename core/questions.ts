@@ -4,7 +4,7 @@ import { flatText, ONLY_TICKS, TICKS } from './text.ts';
 import type { Block, Letters, Part, Picture, Problem, TableBlock, TextBlock } from './types.ts';
 
 const ORDERS =
-  'explain|describe|define|list|name|state|give|calculate|compute|find|solve|evaluate|simplify|expand|factor(?:i[sz]e)?|prove|show|compare|contrast|discuss|predict|justify|identify|write|translate|summari[sz]e|suggest|outline|estimate|convert|work out|balance|conjugate|determine|draw|sketch|graph|plot|label|differentiate|integrate|round|answer|correct|choose|circle|select|underline|match|rewrite|analy[sz]e|say|tell|put(?=\\b.{0,80}\\bin\\b.{0,20}\\border\\b)';
+  'explain|describe|define|list|name|state|give|calculate|compute|find|solve|evaluate|simplify|expand|factor(?:i[sz]e)?|prove|show|compare|contrast|discuss|predict|justify|identify|write|type(?!\\s+\\d)|translate|summari[sz]e|suggest|outline|estimate|convert|work out|balance|conjugate|determine|draw|sketch|graph|plot|label|differentiate|integrate|round|answer|correct|choose|circle|select|underline|match|rewrite|analy[sz]e|say|tell|put(?=\\b.{0,80}\\bin\\b.{0,20}\\border\\b)';
 /** At the start, also after a number such as "2)", or of a later sentence. */
 const starts = (verbs: string) => new RegExp(`(?:^(?:\\(?\\w{1,4}\\)\\s+)?|[.?!:;]\\s+|,\\s+(?:briefly\\s+)?)(?:(?:please|now|then|next|briefly)\\s+)?(?:${verbs})(?:\\s+(?!of\\b)\\S|:|[.!]?$)`, 'i');
 const ORDER = starts(ORDERS);
@@ -19,8 +19,8 @@ const LONG = /\b(?:explain|describe|why|discuss|justify|compare|contrast|(?:an?|
 // Steps to carry out, not questions to answer in writing.
 export const DO = /^(?:copy|read|put|place|add|turn|open|close|cut|light|measure|fill|pour|wait|use|look|listen|watch|take|make|place|remove|stir|heat|repeat|record|complete|colou?r|glue|stick|fold|connect|check|bring|remember|do not|don't|never|always|wear|wash|collect|set up|study|refer|work with|go|start|press|click)\b/i;
 /** "Show your work." and "Write your answer in the space below." ask nothing, but the room under them is for writing. */
-const SHOWS_WORK = /^(?:show|write|put) (?:all )?your (?:work|working|steps|answers?)\b/i;
-export const HOUSEKEEPING = /^(?:name\b\W*(?:date|class|period|$)|(?:write|put|print) (?:your (?:full )?(?:name|initials|class|date|answers?|work|working)|in|on|neatly)\b|show (?:all )?(?:your|all) (?:work|working|steps)\W*$|find a (?:partner|quiet)|list of\b|(?:learning|lesson) (?:goal|objective|target|intention)|objectives?\b|success criteria|(?:i|we) (?:can|will)\b)/i;
+const SHOWS_WORK = /^(?:show|write|type|put) (?:all )?your (?:work|working|steps|answers?)\b/i;
+export const HOUSEKEEPING = /^(?:name\b\W*(?:date|class|period|$)|(?:write|type|put|print) (?:your (?:full )?(?:name|initials|class|date|answers?|work|working)|in|on|neatly)\b|show (?:all )?(?:your|all) (?:work|working|steps)\W*$|find a (?:partner|quiet)|list of\b|(?:learning|lesson) (?:goal|objective|target|intention)|objectives?\b|success criteria|(?:i|we) (?:can|will)\b)/i;
 // A line for the teacher or the student to fill in, which answers none of the questions above it.
 export const FORM_LINE = /^(?:(?:total|final|your|students?(?:['’]s)?)\s+)?(?:score|total|marks?|grade|points?|signed|signature|parents?|teacher|name(?!\s+\p{L})|date|class)\b/iu;
 /** Nothing but the words of such a line: "Name: ____  Date: ____" or "Total points". "Grade 5 Math Review" says more. */
@@ -385,6 +385,13 @@ const OF_TABLE = /\b(?:tables?|charts?|grids?|organi[sz]ers?|columns?|rows?|boxe
 const FILL = starts('fill|complete|finish|copy|record|enter|put');
 /** The empty cells of a table under a line are for it when it says so, also with "Write one fact about each animal." or "Fill in what you know." */
 const isForTable = (text: string) => [OF_TABLE, FILL, EACH, NO_OBJECT, TRUE_FALSE].some((points) => points.test(text));
+/** "Write the past tense." says what the cells are for in "go | ____", where no column has a name, and in "Now | Past tense". "Write a summary of the story." does not over "River | Length". */
+function namesCells(text: string, table: TableBlock): boolean {
+  const { rows, names = 0 } = table;
+  if (!TELLS.test(text) || LONG.test(text) || endsAsking(text) || rows.some((row) => asksItself(row) || row.some(([first]) => !!first && first.kind !== 'table' && isForm(first)))) return false;
+  const place = (r: number, c: number) => isEmptyCell(table, r, c) || !!rows[r][c]?.some(hasBlank);
+  return rows[names].some((cell, c) => place(names, c) || (rows.some((_, r) => r > names && place(r, c)) && (inCell(cell).match(/\p{L}{4,}/gu) ?? []).some((word) => text.toLowerCase().includes(word.toLowerCase()))));
+}
 
 /** The "()" of "(1)" or the "." of "1." */
 const signs = (b: TextBlock) => (b.list?.text ?? typedLabel(words(b))?.[0] ?? '').replace(/[^().:]/g, '');
@@ -608,6 +615,7 @@ function standsAlone(blocks: Block[], i: number): boolean {
   if (saysNoMore(text) || OF_SENTENCE.test(text)) return false;
   const item = next.kind === 'table' ? next.rows.flatMap(linesIn).find(numbered) : next;
   const asksToo = isSum(item) || (!!item && asks(bare(item as TextBlock)) && !NO_OBJECT.test(bare(item as TextBlock))); // so the list has questions of its own
+  if (asking && !asksToo && !!item && /[^.?!:]\s*\uFFFC\W*$/.test(words(item as TextBlock))) return false; // "How many are left?" over "1. 8 apples, 3 eaten ____"
   return asksToo || ((asking || SAYS_WHAT.test(text)) && !OF_ITEMS.test(text));
 }
 // Orders that the rules above do not know, but that end in something to hand in: not "Use the word bank.", but "Use both words in one sentence."
@@ -635,7 +643,7 @@ const isLabel = (b: Block) => b.kind !== 'table' && LABEL_ONLY.test(bare(b)) && 
 function hasOwnRoom(blocks: Block[], i: number): boolean {
   const [b, next] = [blocks[i] as TextBlock, blocks[i + 1]];
   if (!isRoomy(b)) return false;
-  const ends = !next || startsNew(next) || isLabel(next);
+  const ends = !next || startsNew(next) || isLabel(next) || ((b.space ?? 0) > 3 && !hasPart(b) && isQuestionItem(blocks, i + 1)); // four empty lines over a question are no gap
   if (SHOWS_WORK.test(bare(b))) return ends || isQuestionItem(blocks, i + 1);
   return isLabel(b) && ends && ((!!next && isLabel(next) && isRoomy(next)) || !blocks.slice(0, i).every((above) => above.kind !== 'table' && isForm(above)));
 }
@@ -818,7 +826,7 @@ function spaceBelow(blocks: Block[], i: number): 'sure' | 'maybe' | undefined {
     if (hasBlank(later) && !(long && later.kind !== 'table')) {
       if (later.kind !== 'paragraph' && isOption(blocks, i + 1)) return; // something new after the choices
       // The cells of a chart are not surely the place for "Why did the Nile flood?"
-      if (later.kind === 'table' && !isLines(later) && wantsWords(text) && !isForTable(text)) return apart || isRoomy(b) ? undefined : 'maybe';
+      if (later.kind === 'table' && !isLines(later) && wantsWords(text) && !isForTable(text) && !namesCells(text, later)) return apart || isRoomy(b) ? undefined : 'maybe';
       // The place is surely for it when the next question comes after that, or when it says so: "Speed: ____ m/s", "Because ____".
       const labelled = /^(?:\S+\s+){0,3}\S*\s*[:=]\s*\uFFFC|^\S*\s*\uFFFC/.test(said);
       const says = later.kind === 'table' ? FIGURE.test(text) || long || isLines(later) || (!apart && !endsAsking(text)) : !apart && (labelled || POINTS_UP.test(said) || speaksOfList(text));
@@ -992,7 +1000,29 @@ function spaces(blocks: Block[], from = 0, to = blocks.length - 1): Map<number, 
   return found;
 }
 
-const mark = (blocks: Block[], from?: number, to?: number) => spaces(blocks, from, to).forEach((lines, i) => { (joinedFrom.get(blocks[i]) ?? (blocks[i] as TextBlock)).answer = lines; });
+/** The gap before the next question on the same line: "1) x + 4 = 9        2) 2x = 10". It is the place of the one before it, and the last one gets a place too. */
+const NEXT_NUMBER = /(?<!\s)(?:[ \u00a0]*\t\s*|[ \u00a0]{3,})(?=\(?(\d{1,3})[.)]\s)/g;
+function cutQuestions(b: TextBlock): Part[] {
+  if (words(b).includes('_')) return b.parts; // "1. c_t   2. d_g": the gaps are the places
+  let number = Number(label(b));
+  return b.parts.flatMap((part): Part[] => {
+    if (part.type !== 'text') return [part];
+    let at = 0;
+    const cut = Array.from(part.text.matchAll(NEXT_NUMBER)).flatMap(({ 0: gap, 1: next, index }): Part[] => {
+      if (Number(next) !== number + 1) return [];
+      const before = part.text.slice(at, index);
+      [number, at] = [number + 1, index + gap.length];
+      return [{ ...part, text: before }, { type: 'blank', raw: gap, n: 0 }];
+    });
+    return at ? [...cut, { ...part, text: part.text.slice(at) }] : [part];
+  });
+}
+const mark = (blocks: Block[], from?: number, to?: number) => spaces(blocks, from, to).forEach((lines, i) => {
+  const b = joinedFrom.get(blocks[i]) ?? (blocks[i] as TextBlock);
+  const parts = label(b) && questionFor(blocks, i) === blocks[i] ? cutQuestions(b) : b.parts; // not "1) Nile   2) Everest" under the question they are the choices of
+  if (parts.length > b.parts.length) b.parts = [...parts, { type: 'blank', raw: '____', n: 0, added: true }];
+  else b.answer = lines;
+});
 export function markQuestions(blocks: Block[]): void {
   markSubs(blocks);
   markParts(blocks);
@@ -1064,7 +1094,7 @@ export function withoutSpace(blocks: Block[], inTable = false): number[] {
     if (answered.has(b) || isOption(blocks, i) || (isNote(b) && answered.has(blocks[i - 1] as TextBlock))) return [];
     if (b.kind === 'picture') return !lettersAt(blocks, i) && !isNumberOnly(blocks, i - 1) && maybeAsks(blocks, i) ? [i] : [];
     if (isQuestionItem(blocks, i) && isAlone(b) && blocks.slice(i + 1, nextItem(blocks, i)).some((line) => asksFor(line) || (line as TextBlock).answer)) return []; // its words are on the next lines
-    const asked = isQuestionItem(blocks, i) || mayAsk(blocks, i, b, inTable) || isMatching(blocks, i) || (!inTable && hasOwnRoom(blocks, i)) || isOverFact(blocks, i) || asksAsHeading(blocks, i);
+    const asked = b.asks || isQuestionItem(blocks, i) || mayAsk(blocks, i, b, inTable) || isMatching(blocks, i) || (!inTable && hasOwnRoom(blocks, i)) || isOverFact(blocks, i) || asksAsHeading(blocks, i);
     return !asked || hasBlank(b) || hasParts(blocks, i, b) || spaceBelow(blocks, i) === 'sure' ? [] : [i];
   });
 }
