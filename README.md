@@ -6,7 +6,7 @@ A teacher drops in a Word file. Handout Loud shows the page as it looks and read
 
 All of it happens in the browser. There is no account and no upload, and the server stores nothing.
 
-![The first screen: the worksheet line "x = blank or x = blank", and under it the words "x equals or x equals" with yellow domed paving where nothing is said.](public/social.png)
+![The first screen: a Word worksheet on a dark table under a lamp, with yellow domed slabs on every spot a blind student would miss, and below it what a screen reader says.](public/social.jpg)
 
 ## Run it
 

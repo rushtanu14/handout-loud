@@ -14,8 +14,8 @@ export function PageLink({ to, run = () => go(to), ...props }: { to: Path; run?:
 /** The name, with a strip of domes where a voice would say nothing, and what else a page has to say in its first row. */
 export function SiteHeader({ children }: { children?: ReactNode }) {
   return (
-    <header className="page flex min-h-15 items-center justify-between gap-x-5 text-lg">
-      <PageLink to="/" aria-label="Handout Loud, start page" className="inline-flex min-h-11 shrink-0 items-center font-bold">
+    <header className="page flex min-h-15 flex-wrap items-center justify-between gap-x-5 text-lg">
+      <PageLink to="/" aria-label="Handout Loud, start page" className="inline-flex min-h-11 flex-wrap items-center font-bold">
         Handout <span className="domes mx-[5px] h-4 w-10" /> Loud
       </PageLink>
       {children}

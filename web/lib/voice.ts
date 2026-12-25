@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 const synth: SpeechSynthesis | undefined = globalThis.speechSynthesis;
 const KNOWN = /samantha|daniel|karen|zira|david|mark|hazel|google/i; // macOS lists its joke voices first
 const GUESS_MS_PER_LETTER = 65;
+const FIRST_WORD_MS = 1500; // a voice that can say which word it is on has said the first by then, also in Safari, where it takes a second
 const SILENCE_MS = 600; // a line where nothing is said still takes a moment, so it can be seen that nothing is said
 
 let voice: SpeechSynthesisVoice | undefined;
@@ -91,7 +92,10 @@ export function play(id: string, text: string): Promise<boolean> {
       utterance.lang = voice.lang;
       utterance.rate = rate;
       utterance.onstart = () => {
-        if (finish === end) timer = window.setTimeout(walk, 700, 0, false);
+        if (finish !== end) return;
+        // Where a voice that says nothing would be by then.
+        const next = words.findIndex(({ index }) => (index * GUESS_MS_PER_LETTER) / rate >= FIRST_WORD_MS);
+        timer = window.setTimeout(walk, FIRST_WORD_MS, next < 0 ? words.length : next, false);
       };
       utterance.onboundary = (event) => {
         if (finish !== end || event.name === "sentence") return;

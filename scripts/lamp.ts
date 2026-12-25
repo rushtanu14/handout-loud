@@ -19,7 +19,7 @@ const WIDE = 126;
 /** Laptops and phones have a camera each. `widths` are the files that are saved, so a simple screen loads less than a large, sharp one. */
 const VIEWS: Record<"wide" | "tall", { size: [number, number]; widths: number[]; camera: Camera }> = {
   wide: { size: [3780, 1806], widths: [1800, 2880, 3780], camera: { x: 60, z: 102.15, far: 170.59, pitch: 36.5, yaw: 22, zoom: 2.5, shift: [0.66, -0.2], blur: 0.35, focus: 168.86 } },
-  tall: { size: [1560, 1416], widths: [1560], camera: { x: 30, z: 107.15, far: 333.15, pitch: 52.01, yaw: 19.99, zoom: 6, shift: [0.132, 0.241], blur: 0.2, focus: 327.32 } },
+  tall: { size: [1560, 1416], widths: [1170, 1560], camera: { x: 30, z: 107.15, far: 333.15, pitch: 52.01, yaw: 19.99, zoom: 6, shift: [0.132, 0.241], blur: 0.2, focus: 327.32 } },
 };
 const LIGHTS: Record<"paper" | "loud", Light> = {
   paper: { lamp: [-260, 420, -108], tint: [0.98, 0.94, 0.87], fill: [0.6, 0.58, 0.545], hard: 2.2, table: 1 },
@@ -118,7 +118,9 @@ for (const [name, { size, widths, camera }] of Object.entries(VIEWS)) {
     for (const width of widths) {
       if ((width * size[1]) / size[0] % 2) throw new Error(`Chrome shows nothing for a picture with an odd number of rows. Choose another width than ${width}.`);
       const avif = join(out, `${name}-${light}-${width}.avif`);
-      const quality = width > 3000 ? "48" : width > 2000 ? "55" : "66"; // the more points, the less each of them shows
+      // The more points, the less each of them shows. Any lower, and the wood loses its grain and the white paper gets stains.
+      const largest = light === "paper" ? "55" : "63"; // the printed page is seen first, so it has to come sooner
+      const quality = width > 3000 ? largest : width > 2000 ? "70" : name === "wide" ? "81" : "66";
       execFileSync("sips", ["-s", "format", "avif", "-s", "formatOptions", quality, "--resampleWidth", String(width), png, "--out", avif], { stdio: "ignore" });
       console.log(`${avif}: ${Math.round(statSync(avif).size / 1024)} KB`);
     }

@@ -10,7 +10,7 @@ import { POLICY } from "./policy.ts";
 export function createApp(dist: string, publicUrl = "") {
   const page = (file: string, status: 200 | 404 = 200) => {
     // Sites that show link previews need the picture's full address.
-    const html = readFileSync(join(dist, file), "utf8").replaceAll('"/social.png"', `"${publicUrl}/social.png"`);
+    const html = readFileSync(join(dist, file), "utf8").replaceAll('"/social.jpg"', `"${publicUrl}/social.jpg"`);
     return (c: Context) => {
       c.header("Cache-Control", "no-cache");
       return c.html(html, status);
@@ -24,7 +24,7 @@ export function createApp(dist: string, publicUrl = "") {
       permissionsPolicy: { camera: [], microphone: [], geolocation: [], displayCapture: [], payment: [], usb: [], serial: [], hid: [], bluetooth: [] },
       strictTransportSecurity: "max-age=31536000",
       xFrameOptions: "DENY",
-      crossOriginResourcePolicy: false, // other sites show /social.png
+      crossOriginResourcePolicy: false, // other sites show /social.jpg
     }),
   );
 
