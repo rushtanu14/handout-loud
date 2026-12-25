@@ -229,7 +229,7 @@ const HARMLESS: [left: RegExp, right: RegExp][] = [
   [/\(\d{3}\)\s?\d{3}\s?$/, /^/],
   [/(?<!\d)\d$/, /^[a-e](?!\p{L})/u],
 ];
-const UNIT = String.raw`(?:\s?%|\s?°\s?[CF]?|\s\p{L}{1,2}|\p{L}{2})?`;
+const UNIT = String.raw`(?:\s?%|\s?°\s?[CF]?|(?:\s\p{L}{1,2}|\p{L}{2})\.?)?`;
 const [LOW, HIGH] = [new RegExp(String.raw`(?<![\p{L}\d:/.,-])${AMOUNT}${UNIT}\s?$`, 'u'), new RegExp(String.raw`^\s?${AMOUNT}(?!\d*(?:st|nd|rd|th)\b)${UNIT}(?![\p{L}\d:/])`, 'u')];
 
 /** What a dash may mean between two things where no other sign tells, the likeliest first: "12 – 5 apples", "pages 5 - 7", "Factor x - 3." Nothing where nobody misses it. */

@@ -58,6 +58,7 @@ test('typed math becomes an equation without asking only where its small letters
     assert.deepEqual([sure.map(({ kind, now }) => [kind, now]), yours], [[['math', heard[0]]], []], line);
   }
   for (const line of [
+    'the ion SO[4]{2-}', // heard as 42
     'x^2 - 5x + 6 = 0', '3^x+1 = 27', 'x^1/2', '√(9 + x{2})', 'x{2}/2', 'a/b{2}', 'm/2s{2}', '|x{2}|', // a typed sign leaves open what belongs to it, unless it stands between two units
     'x2 + y{2} = 4', 'x{2} 3', 'x{2} <= 4', 'x{2}--4', '(x + ){2}', '4(x + 1){2}) = 3', '1,000{2}', 'Ca{2+} + x{2}', 'v[avg] = x{2} + 1', // something was lost already, or is no math of this kind
     '40{0} + x{2}', '(2x + 10){0} = 90', 'x{0} + 5', 'x{o}', 'in 1990{2} the war', 'Read Amendment 14{2}.', 'He won 3{2} games', 'vitamin C{2} is', 'CO{2}', 'Na{2} + x{2}', 'on page 12{3}', 'x{1}', '5 m/s{1}', // degrees, notes and names
@@ -98,6 +99,7 @@ test('a minus nobody hears goes with the one press, in a group of its own, unles
   const codes = (...all: string[]) => { const { sure, yours } = groups(lines(...all)); return [sure.flatMap(({ kind, spots }) => (kind === 'minus' ? [spots.length] : [])), yours.map(({ path }) => path[0])]; };
   assert.deepEqual(codes('1 - 8 + 3 = ____', '2 - 4 + 9 = ____'), [[], [0, 1]]);
   assert.deepEqual(codes('5 - 1 = ____', '6 - 1 = ____', '7 - 1 = ____'), [[3], []]);
+  assert.deepEqual(groups(small('Salt has Na{+} and Cl{-} in it.')).sure.map(({ was, now }) => [was, now]), [['Salt has Na plus and Cl in it.', 'Salt has Na plus and Cl minus in it.']]);
 });
 
 test('brackets in a sum of numbers go with the one press, and the ones in algebra are for the teacher', () => {

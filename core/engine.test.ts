@@ -218,14 +218,14 @@ test('a dash that is not said: a minus for certain, a question where it may be s
   for (const line of [
     '1. 9 - 4 = ____', '12 – 5 = ____', '5 — 3 = ____', '9-4 = ____', '3 - 5 = ____', 'Solve 2x - 1 = 9', '7 - ____ = 3', '____ - 2 = 6', 'x – 3 > 2', '–5 + 3 = ____', '-x + 3 = 5', 'x = - 5', 'y = 3x - 2', '$5.00 - $2.50 = ____', '90% - 10% = ____',
     '8 tens - 5 tens = ____ tens', '1/2 - 1/4 = ____', '¾ - ½ = ____', 'What is 9 - 4?', '9 - 4 ____', 'Subtract: 45 - 17', 'Factor x - 3.', 'b) 7y - y',
-    '8 - 3 = ?', '8 - △ = 3', '🍎 - 3 = 4', '12 – 🍌 = 7', '50¢ - 20¢ = ____', '88 - 29 ≈ ____', 'x⁴ - 1 = 0', 'x squared - 9 = 0', '"8 - 3 = 5"', 'Maya says "8 - 3 = 4." Is she right?', '∠A - 30 = 60',
+    '8 - 3 = ?', '8 - △ = 3', '🍎 - 3 = 4', '12 – 🍌 = 7', '8 ft 3 in. - 5 ft 9 in. = ____', '50¢ - 20¢ = ____', '88 - 29 ≈ ____', 'x⁴ - 1 = 0', 'x squared - 9 = 0', '"8 - 3 = 5"', 'Maya says "8 - 3 = 4." Is she right?', '∠A - 30 = 60',
   ]) assert.deepEqual([unsaid(line), silent(line)], [['sure'], 1], line);
   assert.deepEqual([unsaid('a) 8 - 3 = ____ b) 10 - 3 - 2 = ____'), unsaid('5! - 3 = ____'), unsaid('8 - ▲ = 3')], [['sure', 'sure', 'sure'], ['sure', 'factorial'], ['sure', 'black triangle']]);
   // Two sums on one line, with nothing but room behind each "=", and what the student hears of each.
   for (const line of ['1. 8 - 3 =\t2. 15 - 7 =', '8 - 3 =    15 - 7 =', 'a) 8 - 3 =    b) 15 - 7 =']) assert.deepEqual(unsaid(line), ['sure', 'sure'], line);
   assert.deepEqual(problems(read(p(run('1. 8 - 3 = ____    2. 15 - 7 = ____'))).blocks[0]).flatMap(({ code, why }) => (code === 'minus' ? [why] : [])), ['The student hears "8 3 equals". The sign - is not said.', 'The student hears "15 7 equals". The sign - is not said.']);
   for (const [line, means] of [
-    ['Maya has 12 – 5 apples.', 'minus or to'], ['Read pages 5 - 7.', 'to or minus'], ['Read pages 5–7.', 'to or minus'], ['A = 90 – 100', 'to or minus'], ['3 - 5 = 2 points', 'to or minus'], ['Do parts a-d.', 'to or minus'], ['Do parts A-D.', 'to or minus'],
+    ['Maya has 12 – 5 apples.', 'minus or to'], ['Read pages 5 - 7.', 'to or minus'], ['Read pages 5–7.', 'to or minus'], ['It grew 3 in. - 5 in. in May.', 'to or minus'], ['A = 90 – 100', 'to or minus'], ['3 - 5 = 2 points', 'to or minus'], ['Do parts a-d.', 'to or minus'], ['Do parts A-D.', 'to or minus'],
     ['It was –5 degrees.', 'minus'], ['What is -x?', 'minus'], ['52 - 19', 'minus or to'], ['5a - 5c', 'minus or to'], ['- 5 + 3 = ____', 'minus'], ['C-14 = ____', 'minus'], // a score, parts of a question, a line with a bullet, and carbon
   ]) assert.deepEqual([unsaid(line), silent(line)], [[means], 1], line);
   for (const line of [
@@ -236,6 +236,7 @@ test('a dash that is not said: a minus for certain, a question where it may be s
   const why = (line: string) => review(read(p(run(line)))).blocks[0].problems[0].why;
   assert.equal(why('8 - 3 ='), 'The student hears "8 3 equals". The sign - is not said.');
   assert.equal(why('Read pages 5 – 7. Then stop.'), 'The student hears "Read pages 5 7." The sign - is not said.');
+  assert.equal(why('It is 9 ft. long. It grew 3 in. - 5 in. in May.'), 'The student hears "It grew 3 in. 5 in. in May." The sign - is not said.');
 });
 
 test('brackets without which the words say another sum: the line gets its equation, or words where a blank is in the way', () => {
