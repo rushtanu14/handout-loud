@@ -5,13 +5,15 @@ import { boxesOf } from './boxes.ts';
 import { startSpeech } from './listen.ts';
 import { marksOf } from './marks.ts';
 import { readDocx } from './read-docx.ts';
-import { makeDocx, p, run } from './sample.ts';
+import { makeDocx, p, run, style } from './sample.ts';
 
 before(() => startSpeech());
 
 const cell = (text: string) => `<w:tc>${text.split('\n').map((line) => p(line && run(line))).join('')}</w:tc>`;
 const table = (...rows: string[][]) => `<w:tbl>${rows.map((row) => `<w:tr>${row.map(cell).join('')}</w:tr>`).join('')}</w:tbl>`;
-const line = (text: string) => (text.startsWith('<w:') ? text : text.startsWith('# ') ? p(run(text.slice(2)), '<w:pStyle w:val="Heading1"/>') : p(run(text)));
+const bold = (text: string) => p(run(text, '<w:b/>'));
+/** "## Chapter 1" is a heading of level 2. */
+const line = (text: string) => (text.startsWith('<w:') ? text : text.startsWith('#') ? p(run(text.replace(/^#+ /, '')), style(`Heading${text.indexOf(' ')}`)) : p(run(text)));
 function marked(...lines: string[]) {
   const { blocks } = readDocx(makeDocx(lines.map(line).join('')), DOMParser);
   const boxes = boxesOf(blocks);
@@ -43,6 +45,20 @@ test('an answer goes with its question, whatever number that has now', () => {
 test('a new title or a new day to hand it in changes no question', () => {
   const sheet = (title: string, day: string) => [`# ${title}`, 'Name: ____  Date: ____', `Show your work. Due ${day}.`, ...FIVE];
   assert.equal(back(sheet('Motoin', 'Monday'), sheet('Motion', 'Tuesday')), '1, 2, 3, 4, 5, 6, 7');
+  assert.equal(back(['# Motion', bold('Due Monday'), ...FIVE], ['# Motion', bold('Due Tuesday'), ...FIVE]), '1, 2, 3, 4, 5');
+});
+
+test('the headings over a question are a part of it, but not the title of the worksheet', () => {
+  const log = (...headings: string[]) => [...headings, 'Who is in this chapter?', 'What happens at the end?'];
+  const [was, now] = [1, 2].map((n) => (more: string, title = '# Reading log') => log(title, more.replace('?', String(n))));
+  assert.equal(marked(...was('## Chapter ?')).length, 2);
+  for (const heading of ['## Chapter ?', '# Chapter ?', bold('Chapter ?')]) assert.equal(back(was(heading), now(heading)), '', heading);
+  assert.equal(back(was(bold('Chapter ?'), bold('Reading log')), now(bold('Chapter ?'), bold('Reading log'))), '', 'a sheet without one real heading');
+  assert.equal(back(log('# Reading log', '## Chapter 1', '### At home'), log('# Reading log', '## Chapter 2', '### At home')), '', 'two headings up');
+  assert.equal(back(was('## Chapter ?'), was('## Chapter ?', '# My reading log')), '1, 2');
+  assert.equal(back(was(bold('Chapter ?')), was('## Chapter ?')), '1, 2', 'the teacher made it a real heading');
+  const parts = ['# Metals', '## Part A', 'What is iron?', '## Part B', 'What is tin?'];
+  assert.equal(back(parts, parts.with(1, '## Warm up')), '2');
 });
 
 test('what stands above the numbers goes for all of them', () => {
