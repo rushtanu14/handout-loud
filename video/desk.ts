@@ -174,7 +174,7 @@ export const hand: Scene = {
     ]);
     const column = () => {
       const { top, height } = save.parentElement!.getBoundingClientRect();
-      return { x: 1140, y: top + height / 2, s: 2.1 };
+      return { x: 980, y: top + height / 2 - 14, s: 2.1 }; // so far to the left and up that the window fills the picture, and nothing of the player shows
     };
     return (t) => {
       app.camera(path(t, [[0, { x: 720, y: 330, s: 1.3334 }], [0.7, { x: 720, y: 330, s: 1.3334 }, linear], [2, question], [5.2, { ...question, s: 2.36 }, linear], [6.6, column()], [12, { ...column(), s: 2.16 }, linear]]));
