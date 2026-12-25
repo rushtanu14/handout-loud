@@ -1,11 +1,11 @@
 // The teacher's own Word page, drawn again after every fix, with domes wherever a blind student would miss something. Every strip of domes is a button.
 import { cn } from "cn";
 import { type CSSProperties, memo, type MouseEvent, useLayoutEffect, useRef, useState } from "react";
-import type { Box } from "../../core/boxes.ts";
-import { type Bench, bringUp, inPlace } from "@/lib/bench";
+import { type Bench, bringUp, inPlace, placeOf } from "@/lib/bench";
 import { nameOf, type Spot, spotsIn, type Stop } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
 import { measure, type Rect, type Strip, WIDE } from "@/lib/places";
+import type { Typed } from "@/lib/walk";
 
 const FINGER = 13; // a finger needs 44 pixels, and a strip is 18 high
 
@@ -21,7 +21,7 @@ interface Shown {
 }
 
 /** `typed` is what the teacher answered with the light off. */
-export function Sheet({ bench, typed, onFail }: { bench: Bench; typed?: ReadonlyMap<Box, string>; onFail: () => void }) {
+export function Sheet({ bench, typed, onFail }: { bench: Bench; typed?: Typed; onFail: () => void }) {
   const { open, sheet, stops, spots, current, opened, press, openSpot } = bench;
   const host = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<Shown>();
@@ -57,7 +57,7 @@ export function Sheet({ bench, typed, onFail }: { bench: Bench; typed?: Readonly
           motion: byKeyboard() ? undefined : last ? "sink" : "rise",
         }));
       });
-      if (!shown && current !== stops[0]) bringUp(current.id); // back from the end, or from a narrow window
+      if (!shown && current !== stops[0]) bringUp(placeOf(current.id)); // back from the end, or from a narrow window
     }
     redraw().catch(() => newest && onFail());
     return () => void (newest = false);
@@ -98,7 +98,7 @@ export function Sheet({ bench, typed, onFail }: { bench: Bench; typed?: Readonly
 interface LineProps {
   stop: Stop;
   shown: Shown;
-  typed?: ReadonlyMap<Box, string>;
+  typed?: Typed;
   current: boolean;
   /** The key of the open spot, if it is in this line. */
   opened?: string;
@@ -114,8 +114,8 @@ const Line = memo(function Line({ stop, shown: { places, strips, motion }, typed
         <span key={i}>
           <span className="sr-only">{text}</span>
           {spot && box && (
-            <span className={cn("strip box", motion === "sink" && "appear", typed?.has(box) && "pen", !box.rows && "whitespace-nowrap")} style={(typed?.has(box) ? filledStyle : rectStyle)(strips.get(spot)!.rects[0], place, boxes)}>
-              {typed?.get(box)}
+            <span className={cn("strip box", motion === "sink" && "appear", typed?.has(box.name) && "pen", !box.rows && "whitespace-nowrap")} style={(typed?.has(box.name) ? filledStyle : rectStyle)(strips.get(spot)!.rects[0], place, boxes)}>
+              {typed?.get(box.name)}
             </span>
           )}
           {/* A spot can be in more than one piece of what is said, and needs one button. */}

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import { base, button, close, hasFocus, passesAxe, skip, startWith, tabTo, visit } from "./testing.ts";
 
 const PHONE = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true };
@@ -67,7 +67,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await page.locator("dd").getByText("1.5", { exact: true }).waitFor();
       await passesAxe(page, "when the light is on");
       await button(page, "It can be answered").press("Enter");
-      await button(page, "Do question 3 with the light off").waitFor();
+      await hasFocus(page.getByRole("heading", { name: "Sample worksheet.docx" }));
       assert.equal(await page.locator(".pen").count(), 0);
     }));
 
@@ -214,6 +214,27 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await on.tap();
       await hasFocus(page.getByRole("heading", { name: "You answered question 4 without seeing the page." }));
       assert.deepEqual(await page.locator("dd").allInnerTexts(), ["1.5", "3"]);
+    }));
+
+  test("on a phone what was done in the dark is in view once the light is on, and so are the words to change", () =>
+    visit(PHONE, async (page) => {
+      const inView = (target: Locator) => target.evaluate((part) => new Promise((done) => new IntersectionObserver(([{ intersectionRatio }]) => done(intersectionRatio)).observe(part)));
+      await open(page, "?left=8");
+      const words = page.getByLabel("What does the picture show?");
+      await button(page, "Picture with no description").tap();
+      await words.fill("Two straight lines.");
+      await button(page, "Use this description").tap(); // the light also comes on again right after a fix
+      await button(page, "Do question 3 with the light off").tap();
+      await field(page, "Question 3, after Speed").fill("1.5");
+      await button(page, "Lights on").tap();
+      const said = page.getByRole("heading", { name: "You answered question 3 without seeing the graph." });
+      await hasFocus(said);
+      await page.waitForTimeout(100); // the list went to its line as well
+      assert.equal(await inView(said), 1);
+      await button(page, "Change my words").tap();
+      await hasFocus(words);
+      assert.equal(await words.inputValue(), "Two straight lines.");
+      assert.equal(await inView(words), 1);
     }));
 
   test("it is not offered where something is still missing", () =>

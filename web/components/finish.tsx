@@ -131,7 +131,7 @@ export function Finish({ open: { id, name, bytes, steps, drafts }, sheet, left, 
   return (
     <div className="grid max-w-[760px] grid-cols-[minmax(0,1fr)] gap-x-9 gap-y-8 min-[1200px]:max-w-none min-[1200px]:grid-cols-[760px_minmax(0,1fr)]">
       {/* First for the keyboard and on a phone, and on the right where there is room. */}
-      <section aria-labelledby="hand-out" className="grid content-start gap-4 text-lg min-[1200px]:order-1">
+      <section aria-labelledby="hand-out" className="grid grid-cols-[minmax(0,1fr)] content-start gap-4 text-lg wrap-anywhere min-[1200px]:order-1">
         <h2 id="hand-out" ref={title} tabIndex={-1} className="text-[2.125rem] leading-[1.1] font-bold">
           {missing.length ? `Ready, except for ${missing.length === 1 ? "1 thing" : `${missing.length} things`}` : "The student page is ready"}
         </h2>
