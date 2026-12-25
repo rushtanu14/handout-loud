@@ -1,7 +1,7 @@
 // What can be done with one line: the form of its open spot, what was done to it with the way back, and its answer box. The list shows this under the line, the drawn page at its side.
 import { ArrowUUpLeftIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect } from "react";
-import { blockAt } from "../../core/fix.ts";
+import { blockAt, isSideBySide } from "../../core/fix.ts";
 import { say } from "../../core/listen.ts";
 import { hasBlank } from "../../core/questions.ts";
 import { clip } from "../../core/text.ts";
@@ -44,6 +44,7 @@ function BoxMenu({ bench, line }: Pick<Props, "bench" | "line">) {
   const block = sheet.blocks[line];
   const none = open.steps.find(({ path, fix }) => path[0] === line && fix?.kind === "answer-space" && fix.lines === null);
   if (none) return <Button className="justify-self-start" onClick={() => undo(line, none)}>Give the boxes back</Button>;
+  if (isSideBySide(block)) return given && <AnswerBox bench={bench} path={[line]} name={`line ${line + 1}`} />;
   const filled = block.kind === "table" ? !bare && stops.some((stop) => stop.line === line && stop.pieces.some(({ box }) => box)) : hasBlank(block);
   if (filled) return given && <Button className="justify-self-start" onClick={() => add(line, { path: [line], fix: { kind: "answer-space", lines: null } })}>No boxes here</Button>;
   if (block.kind !== "table") return (given || bare || open.steps.some((step) => step.path[0] === line && isBox(step))) && mayAsk(block) && <AnswerBox bench={bench} path={[line]} name={`line ${line + 1}`} />;
@@ -86,22 +87,26 @@ export function Report({ bench: { spots, add, undo, alike, openNext }, line, ste
 /** Whether the student may have to answer this line, so its box can be changed. The rules that add the boxes miss some. A picture may be a question itself, and a heading such as "Hypothesis" too. */
 const mayAsk = (block: Block): block is TextBlock => block.kind !== "table" && !hasBlank(block) && (block.answer !== undefined || block.parts.some((part) => part.type !== "image" || !part.decorative));
 
-/** `name` says what the box comes after. */
+/** `name` says what the box comes after. Problems side by side have a box each, and get the size together. */
 function AnswerBox({ bench: { open, sheet }, path, name }: { bench: Bench; path: Path; name: string }) {
+  const block = blockAt(sheet, path) as TextBlock;
+  const many = isSideBySide(block);
+  const size = many && block.answer !== null ? (block.parts.some((part) => part.type === "blank" && part.large) ? 3 : 1) : (block.answer ?? 0);
+  const box = many ? "boxes" : "box";
   return (
     <label className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 text-lg">
-      Answer box for {name}
+      Answer {box} for {name}
       <Select
-        value={blockAt(sheet, path).answer ?? 0}
+        value={size}
         onChange={(event) => {
           const lines = Number(event.target.value) as 0 | 1 | 3;
           stop();
           setSteps([...open.steps.filter((step) => step.path.join() !== path.join() || step.fix?.kind !== "answer-space"), { path, fix: { kind: "answer-space", lines } }]);
         }}
       >
-        <option value={0}>No box</option>
-        <option value={1}>Small box</option>
-        <option value={3}>Large box</option>
+        <option value={0}>No {box}</option>
+        <option value={1}>Small {box}</option>
+        <option value={3}>Large {box}</option>
       </Select>
     </label>
   );

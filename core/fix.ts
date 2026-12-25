@@ -1,6 +1,6 @@
 // One fix by the teacher -> a new worksheet. The old one is never changed, so undo means keeping it.
 import { safeMathml } from './mathml.ts';
-import { listsOf, withBlanks, withLetters } from './questions.ts';
+import { label, listsOf, withBlanks, withLetters } from './questions.ts';
 import { columnsAt } from './spaced.ts';
 import { cutBlanks, sameLook, textBlocks, type TextPart, typedMath, wordsAround } from './text.ts';
 import type { Block, Fix, Part, Path, TableBlock, TextBlock, Worksheet } from './types.ts';
@@ -33,6 +33,9 @@ export function columnSteps(worksheet: Worksheet, path: Path): { path: Path; fix
   return (columnsAt(cell, path.at(-1)!)?.lines ?? []).map(([part, text], k) => ({ path: path.with(-1, path.at(-1)! + k), fix: { kind: 'reword', part, text } }));
 }
 
+/** "1. 5 + 3 =    2. 6 + 2 =": each problem of the line got a place of its own when the file was read. The file does not say how large, so the teacher can. */
+export const isSideBySide = (b: Block) => b.kind !== 'table' && !!label(b) && b.parts.filter((part) => part.type === 'blank').length > 1 && b.parts.some((part) => part.type === 'blank' && part.added);
+
 export function applyFix(worksheet: Worksheet, path: Path, fix: Fix): Worksheet {
   if (fix.kind === 'columns') return columnSteps(worksheet, path).reduce((now, step) => applyFix(now, step.path, step.fix), worksheet);
   const block = blockAt(worksheet, path);
@@ -51,7 +54,11 @@ function fixed(worksheet: Worksheet, block: Block, fix: Exclude<Fix, { kind: 'le
   if (block.kind === 'table' && fix.kind === 'answer-space' && !fix.lines) return { ...block, answer: fix.lines };
   if (block.kind === 'table') throw new TypeError('Point this fix at a block inside the table.');
   if (fix.kind === 'heading') return { ...block, kind: 'heading', level: fix.level, title: false };
-  if (fix.kind === 'answer-space') return { ...block, answer: fix.lines };
+  if (fix.kind === 'answer-space') {
+    if (!isSideBySide(block)) return { ...block, answer: fix.lines };
+    // Room after the line would be one box more.
+    return { ...block, answer: fix.lines ? undefined : null, parts: block.parts.map((part) => (part.type === 'blank' ? { ...part, large: fix.lines === 3 } : part)) };
+  }
 
   // From the last one, so the parts before it keep their place.
   if (fix.kind === 'blanks') return fix.blanks.reduceRight<Block>((now, [part, text]) => fixed(worksheet, now, { kind: 'reword', part, text }), block);
@@ -169,8 +176,8 @@ function withEquation(block: TextBlock, at: number, equation: Part, found?: stri
  * place between those, and only when it is there as often as before. Words for one graph must never land under another.
  */
 export function sameBlocks(was: Block[], now: Block[]): Map<number, number> {
-  // Numbers and room to write depend on the lines around a block, and `id` and `checked` on how it was fixed, so they do not count as a change.
-  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'space', 'number', 'sub', 'part', 'asks', 'about', 'id', 'checked'].includes(key) ? undefined : key === 'list' ? value?.level : value));
+  // Numbers and room to write depend on the lines around a block, and `id`, `checked` and `large` on how it was fixed, so they do not count as a change.
+  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'space', 'number', 'sub', 'part', 'asks', 'about', 'id', 'checked', 'large'].includes(key) ? undefined : key === 'list' ? value?.level : value));
   const [before, after] = [was.map(text), now.map(text)];
   const places = new Map<number, number>();
   const between = (lines: string[], from: number, to: number) => Map.groupBy(Array.from(lines.slice(from + 1, to).keys(), (k) => from + 1 + k), (i) => lines[i]);
