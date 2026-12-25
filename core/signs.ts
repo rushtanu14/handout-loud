@@ -42,7 +42,7 @@ function braces(found: string): string[] | undefined {
 const withMinus = (math: string) => math.replace(/[-–—]/g, '−');
 
 /** Signs with one meaning that a voice passes over. It does say →, ⇒ and ∥. */
-const MEANS: Record<string, string> = { '⟶': 'right arrow', '⟹': 'implies', '⇔': 'if and only if', '⟺': 'if and only if', '⇌': 'is in equilibrium with', '⊙': 'circle', '▱': 'parallelogram', '˚': 'degrees', '℃': 'degrees Celsius', '℉': 'degrees Fahrenheit' };
+const MEANS: Record<string, string> = { '⟶': 'right arrow', '↦': 'maps to', '⟹': 'implies', '⇔': 'if and only if', '⟺': 'if and only if', '⇌': 'is in equilibrium with', '⊙': 'circle', '▱': 'parallelogram', '˚': 'degrees', '℃': 'degrees Celsius', '℉': 'degrees Fahrenheit' };
 export const MEANT = Object.keys(MEANS).join('');
 
 const QUOTES = [/(?<!\p{L})['‘’]|['’](?!\p{L})/gu, /["“”]/g]; // the one in "don't" is no quote mark
@@ -66,12 +66,12 @@ const RULES: [sign: RegExp, words: (found: string, before: string, after: string
   [/(?<![^\s(=,:;∪∩])\{[^{}\uFFFC]+\}/gu, braces],
   [/\[[^[\]\uFFFC]+\]|\[[^[\](),\uFFFC]+,[^[\](),\uFFFC]+\)|\([^[\](),\uFFFC]+,[^[\](),\uFFFC]+\]/gu, brackets],
   [/(?<=\bP\([^()|]{1,20})\|(?=[^()|]{1,20}\))/gu, () => ['given']], // P(A|B)
-  // What people type when a sign is not on their keyboard: "AB || CD" and "m _|_ n", but not "Ana || May 3", then "x != 0", "3 +/- 2", "A -> B" and "A <-> B"
+  // What people type when a sign is not on their keyboard: "AB || CD" and "m _|_ n", but not "Ana || May 3", then "x != 0", "3 +/- 2", "A -> B" and "A <-> B", but not "-> Start here"
   [/(?<=(?<!\p{L})(?:\p{Lu}{2}|\p{L}\d?)\s*)(?:\|\||_\|_)(?=\s*(?:(?:line|segment|side|ray)\s+)?(?:\p{Lu}{2}|\p{L}\d?)(?![\p{L}\d]))/gu, (found) => [found === '||' ? 'parallel to' : 'perpendicular to']],
   [/(?<![\p{L}\d)])!=/gu, () => ['not equal to']],
   [/~=/g, () => ['congruent to', 'about equal to']],
   [/\+\s?\/\s?[-–—](?!\d)/g, () => ['plus or minus']],
-  [/(?<![-–—])<?[-–—]+>|<[-–—]+(?=\s)/g, (found) => (!found.endsWith('>') ? ['left arrow', 'less than minus'] : [found.startsWith('<') ? 'left right arrow' : 'right arrow'])],
+  [/(?<![-–—])<?[-–—]+>|<[-–—]+(?=\s)/g, (found, before) => (!found.endsWith('>') ? ['left arrow', 'less than minus'] : before.trim() ? [found.startsWith('<') ? 'left right arrow' : 'right arrow'] : undefined)],
   [new RegExp(`(?<=${CORNERS}\\s*)~(?=\\s*${FIGURE}(?:${CORNERS}|\\uFFFC))`, 'gu'), () => ['is similar to', 'not']], // ABC ~ DEF
   [/(?<![\p{L}\d)])~(?=\(|\p{L}(?!\p{L}))/gu, (_, before, after) => (/\p{L}[,.!]\s*$/u.test(before) && /^\p{Lu}\W*$/u.test(after) ? undefined : ['not', 'is similar to'])], // ~p, but not "Love, ~K"
   [new RegExp(`(?<=${LETTER}\\s*)~(?=\\s*${LETTER})`, 'gu'), () => ['is similar to', 'not']], // a ~ b
@@ -142,11 +142,12 @@ function shapes(text: string): Lost[] {
   const alone = isRow ? !/\p{L}{2}/u.test(rest) : ONLY_SHAPES.test(rest);
   const asked = COUNTS.test(text) && (isRow || AFTER_WORDS.test(text));
   if (!inSum && !alone && !asked) return [];
+  const tally = alone || text.includes('||'); // "x = 2 | x = 5" has none
   const rows = Array.from(text.matchAll(SAME), ({ 0: found, 1: shape, index: from }) => ({ name: SHAPE[shape], count: found.replaceAll(' ', '').length, from, to: from + found.length }));
   if (!inSum && BULLET.test(text)) rows.shift();
   const several = rows.some(({ count }) => count > 1);
   return rows.flatMap(({ name, count, from, to }) => {
-    if (text[from] === '|' && !alone && !text.includes('||')) return []; // "x = 2 | x = 5"
+    if (text[from] === '|' && !tally) return [];
     if (count === 1 && !inSum && !isRow && /[○◯☆♡◇◊▽]/.test(text[from])) return []; // a circle to tick
     const words = several ? [`${count} ${name}${count > 1 ? 's' : ''}`, Array(count).fill(name).join(' ')] : [name];
     return [{ from, to, words, ...(alone && !inSum && { alone }) }];
@@ -228,6 +229,7 @@ function between(left: string, sign: string, right: string, before: string): str
  */
 export function lostDashes(line: string, start: number, end: number): Lost[] {
   const math = line.slice(start, end);
+  if (math.length < 2) return []; // a dash on its own, as in "- - - -"
   const before = line.slice(Math.max(0, start - 40), start);
   const asked = TASK.test(before) || VERB.test(before);
   const sure = isSum(math, before, line.slice(end, end + 12), asked);
@@ -251,12 +253,13 @@ export function lostDashes(line: string, start: number, end: number): Lost[] {
 /** The same line with those signs in words. `meaning` picks one where a sign has several. */
 export function inWords(text: string, lost: Lost[], meaning = 0): string {
   const gap = (before: string, after: string) => (/[^\s([{"“'‘]$/.test(before) && /^[^\s.,;:?!)\]}"”'’]/.test(after) ? ' ' : '');
-  let [out, at] = ['', 0];
+  const out: string[] = []; // looking at the end of a growing string copies all of it
+  let [last, at] = ['', 0];
   for (const { from, to, words } of lost) {
     const said = words[meaning] ?? words[0];
-    out += text.slice(at, from);
-    out += `${gap(at < from ? text[from - 1] : out.slice(-1), said)}${said}${gap(said, text.slice(to))}`;
-    at = to;
+    const space = gap(said, text.slice(to));
+    out.push(text.slice(at, from), gap(at < from ? text[from - 1] : last, said), said, space);
+    [last, at] = [space || said, to];
   }
-  return out + text.slice(at);
+  return out.join('') + text.slice(at);
 }
