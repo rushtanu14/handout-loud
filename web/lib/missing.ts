@@ -19,8 +19,9 @@ export const isBare = (blocks: Block[]) => !hasPlaceToAnswer(blocks.filter(({ an
 export function missingIn(sheet: Worksheet, found: ReturnType<typeof review>, steps: Step[]) {
   // What Word hides, and words that nobody can see on the paper, are kept off the page on purpose. The teacher only reads about them.
   const { notes = [], inNoLine = [] } = Object.groupBy(found.file, ({ why }) => (/^[^:]* in the file's (?:hidden|white) text:/.test(why) ? "notes" : "inNoLine"));
-  if (isBare(sheet.blocks)) inNoLine.unshift({ code: "no-place", why: "This sheet has no place to answer." });
-  const noBox = new Set(withoutSpace(sheet.blocks));
+  const bare = isBare(sheet.blocks);
+  if (bare) inNoLine.unshift({ code: "no-place", why: "If the student should write something, go to a line and give it a box." });
+  const noBox = new Set(bare ? [] : withoutSpace(sheet.blocks)); // a sheet with no box at all is one thing, not one for each line
   const all: Missing[] = [
     ...inNoLine.map((problem) => ({ line: -1, problem })),
     ...found.blocks.flatMap(({ block, problems }, line) => [

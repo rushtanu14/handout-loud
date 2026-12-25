@@ -2,7 +2,7 @@
   "name": "handout-loud",
   "version": "0.1.0",
   "private": true,
-  "description": "Hear a Word worksheet the way a screen reader reads it, fix what goes silent, and hand out a page every student can complete.",
+  "description": "Hear a Word worksheet close to how a screen reader reads it, fix what goes silent, and hand out a page every student can complete.",
   "license": "MIT",
   "type": "module",
   "engines": {

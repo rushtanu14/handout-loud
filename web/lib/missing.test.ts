@@ -44,6 +44,9 @@ test("a sheet with no place to answer is one spot, until any line has a box or t
   const { problem } = missing(report).missing[0];
   const only: Step = { path: [], fix: null, problem };
   assert.deepEqual([list(report, only), missing(report, only).asIs.map(({ problem }) => problem.code)], [[], ["no-place"]]);
+  // The lines in it that ask something are not listed one by one, before there is a box somewhere.
+  const orders = lines("4. Open the valve.", "5. Close the valve.");
+  assert.deepEqual([list(orders), list(orders, only), list(orders, only, box([0], 1))], [["no-place"], [], ["2 no-box"]]);
   // A cell counts like a line. The line for the name does not, and neither do cells where the teacher wants no boxes.
   assert.deepEqual(list(lines("Name: ________ Date: ________", "Rivers run to the sea.")), ["no-place"]);
   const model = read(table(["Definition", "Facts"], ["Examples", "Other"]));

@@ -9,7 +9,7 @@ import { Forget } from "@/components/kept";
 import { NoBox } from "@/components/no-box";
 import { Button } from "@/components/ui/button";
 import { type Open, useDesk } from "@/lib/desk";
-import { kindOf, type Spot } from "@/lib/line";
+import { kindOf, type Spot, whereOf } from "@/lib/line";
 import { inCopyToo } from "@/lib/missing";
 import { go } from "@/lib/route";
 import { inTheDark, questionsOf } from "@/lib/walk";
@@ -122,14 +122,15 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
       {spots.map((spot) => (
         <li key={spot.key}>
           {spot.path.length ? link(spot, `Line ${spot.path[0] + 1}`) : link(spot, kindOf(spot))}
-          {spot.path.length > 0 && `, "${clip(say(sheet.blocks[spot.path[0]]), 6)}"`}: {spot.problem!.why}
+          {spot.path.length ? `, "${clip(say(sheet.blocks[spot.path[0]]), 6)}": ` : ". "}
+          {spot.problem!.why}
           {drafts.has(spot.key) && " What you typed there is not used yet."}
         </li>
       ))}
     </ul>
   );
   const asIsLines = [...new Set(asIs.flatMap(({ path }) => path.slice(0, 1)))];
-  const others = [...new Set(asIs.flatMap((spot) => (spot.path.length ? [] : [kindOf(spot)])))];
+  const others = asIs.flatMap((spot) => (spot.path.length || !spot.problem!.found ? [] : [`"${clip(spot.problem!.found, 6)}" ${whereOf(spot)}`]));
   return (
     <div className="grid max-w-[760px] grid-cols-[minmax(0,1fr)] gap-x-9 gap-y-8 min-[1200px]:max-w-none min-[1200px]:grid-cols-[760px_minmax(0,1fr)]">
       {/* First for the keyboard and on a phone, and on the right where there is room. */}
@@ -144,7 +145,7 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
             {list(left.slice(shown))}
           </details>
         )}
-        {asIs.length > 0 && (
+        {asIsLines.length + others.length > 0 && (
           <p>
             Left as it is: {toLines(asIsLines)}
             {asIsLines.length > 0 && others.length > 0 && ", "}

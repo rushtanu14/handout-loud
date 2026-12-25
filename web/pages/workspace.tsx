@@ -132,6 +132,8 @@ function Work(open: Open) {
   const form = opened && <OpenSpot key={opened.key} bench={bench} spot={opened} />;
   /** What takes the place of the column. Where there is room, the form hangs from its strip on the sheet instead. */
   const instead = light || (!beside && form);
+  /** What the student page lacks. The answer boxes are in it, whether the teacher has pressed the button for them or not. */
+  const left = spots.filter(({ problem }) => problem);
   const other = !wide ? "Open a file" : open.id === SAMPLE ? "Open your own Word file" : "Open another file";
 
   return (
@@ -148,7 +150,7 @@ function Work(open: Open) {
           {other}
         </PageLink>
       </SiteHeader>
-      <Band bench={bench} keys={onDrawing && !finishing && dark === undefined} />
+      <Band bench={finishing ? { ...bench, spots: left } : bench} keys={onDrawing && !finishing && dark === undefined} />
       {/* Outside of main, whose children keep clear of the band when they scroll. */}
       {dark !== undefined && (
         <Dark
@@ -169,14 +171,7 @@ function Work(open: Open) {
           </p>
         )}
         {finishing && !typed.size ? (
-          <Finish
-            open={open}
-            sheet={sheet}
-            left={spots.filter(({ problem }) => problem)}
-            asIs={asIs}
-            onBack={back}
-            onDark={setDark}
-          />
+          <Finish open={open} sheet={sheet} left={left} asIs={asIs} onBack={back} onDark={setDark} />
         ) : onDrawing ? (
           <div className="bench">
             {instead && (

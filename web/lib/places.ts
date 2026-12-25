@@ -136,7 +136,8 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
     const last = line.elements.at(-1)!;
     const { right, bottom } = piecesOf(last).findLast(({ width }) => width) ?? last.getBoundingClientRect();
     const left = Math.min(right + 6, zero.right - 12);
-    return beside(given ? at(left, bottom - STRIP - 1 - ROOM, Math.min(Math.max(zero.right - 20 - left, SHORT), 4 * SHORT), STRIP + 2 * ROOM) : at(left, bottom - STRIP - 1, SHORT, STRIP));
+    const end = last.closest("td")?.getBoundingClientRect().right ?? zero.right - 16;
+    return beside(given ? at(left, bottom - STRIP - 1 - ROOM, Math.min(Math.max(end - 4 - left, SHORT), 4 * SHORT), STRIP + 2 * ROOM) : at(left, bottom - STRIP - 1, SHORT, STRIP));
   }
 
   /** Where a line stands, for the bar beside the one that is read. It starts where its words start. */

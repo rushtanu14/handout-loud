@@ -27,10 +27,11 @@ Open <http://localhost:8788> and press "Try the sample".
 
 ## One worksheet with it
 
-1. **Open your Word file.** Your own page appears, with domes on every spot it finds. Press a line to hear it.
+1. **Open your Word file.** Your own page appears, with domes on every spot it finds. Press a line, then the play
+   button, to hear it.
 2. **Let it do what is certain.** One press puts in the answer boxes, turns typed math into equations where the raised letters
-   are really in the file, and makes headings of lines that can be nothing else. In the sample that is 10 of 14 spots. Each
-   kind can be played before and after, and left out.
+   are really in the file, writes a real minus where a hyphen can be nothing else, and makes headings of lines that can be
+   nothing else. In the sample that is 10 of 14 spots. Each kind can be played before and after, and left out.
 3. **Do what only you can.** A graph needs a description, and "the red line" needs other words. It asks and you type. It never
    makes up what a picture shows.
 4. **Turn the light off.** The screen goes black, the voice reads one question, and you answer it by ear. If you cannot, look
@@ -39,8 +40,9 @@ Open <http://localhost:8788> and press "Try the sample".
    reader can say, and a box with a name for each answer. It works offline and with the keyboard alone, and it gives the
    answers as text for Classroom or an email. There is also a copy of your Word file with the same fixes in it.
 
-The browser keeps up to 20 worksheets with their fixes until you forget them. If you hand out a corrected worksheet, an answer
-the student has already typed comes back only where the words of its question are the same.
+The browser keeps up to 20 worksheets with their fixes until you forget them or it clears them. If you hand out a corrected
+worksheet, its page offers to bring in what the student has already typed. An answer comes back only where the words of its
+question are the same.
 
 ## What it finds
 
@@ -50,12 +52,15 @@ the student has already typed comes back only where the words of its question ar
 - Bold lines that look like headings and are none, and tables whose first row is a title.
 - Directions that need sight or a pen: "the red line", "the graph on the right", "the underlined word", "circle the verb". It
   finds many of them, not all.
+- Lines that ask something and have no place to answer, a sheet that has none at all, and parts of the file that could not be
+  read.
 
 ### What one press can fix
 
 One press is only for what is certain, because a blind student cannot see that the paper said something else.
 
 - **Answer boxes** for each blank, each empty table cell and each open question that is found.
+- **Minus signs** for a hyphen or a dash in a sum, as in "12 - 5 = ____". Where it may mean "to", the teacher is asked.
 - **Equations** where the raised letters are in the file, as in "x² - 5x + 6 = 0" or "9.8 m/s²". Math with a typed ^, with a /
   that is not part of a unit, or with a root stays with the teacher, because "3^x+1" can be read in two ways.
 - **Headings** for a short bold line that can be nothing else, such as "Part B". Never for a name line, a question, an order
@@ -69,16 +74,21 @@ One press is only for what is certain, because a blind student cannot see that t
   parts. Where the words do not show which, as in "What is the verb?" over three lines, the teacher is asked. A box that was set
   by hand stays.
 - **None** for titles and for directions over a list of questions, such as "II. True or false? Circle T or F."
-- **Ready.** "The student page is ready" only appears when nothing is left that it knows of. Until then the end of the page
-  lists what the student would miss. Now and then that is a line that needs nothing. One press says so, and "Undo" takes it back.
+- **No boxes here.** A table or a line that is no place to answer, such as a calendar, loses its boxes with one press and gets
+  them back with another.
+- **Ready.** "The student page is ready" only stands at the end when nothing is missing that it knows of: no spot, no line that
+  asks something and has no box, and no part of the file that could not be read. The sheet and the start page go by the same
+  list. A sheet without a single box is on it too, until you say that they only read it. What you leave as it is counts as done,
+  and the end names it. Now and then a line on the list needs no box. One press says so, and "Undo" takes it back.
 
 ## How close is it to a screen reader?
 
 Close, and not the same. No real screen reader has been run against it, and nobody blind has tried it yet.
 
 - The rules for text follow the published defaults of NVDA, a free screen reader for Windows.
-- For equations, the words were compared with the test phrases of MathCAT, which NVDA uses for math. 68 of 101 matched exactly.
-  On average, 91% of the words were the same.
+- For equations, the words were compared with the test phrases of MathCAT, which NVDA uses for math. 68 of 101 matched, not
+  counting pauses and "one" for 1. 23 phrases about crossed-out and boxed terms were left out. On average, 91% of the words were
+  the same.
 - Out of 59 equations from the tests of texmath, 55 were read from Word's format correctly. The other 4 were flagged as unsure,
   not guessed.
 
@@ -106,11 +116,13 @@ Before a page matters, listen to it with the screen reader the student uses.
 
 - It does not read PDFs, scans, photos, chemistry, charts, SmartArt or languages other than English.
 - It does not describe pictures for you. For typed math it suggests an equation, and you check it.
-- It finds the questions by rules of thumb and misses some. Press a line and you can give it a box yourself. Inside a table you
-  cannot, so add an empty cell in Word.
+- It finds the questions by rules of thumb and misses some. Once the boxes are in, press a line and you can give it one
+  yourself. Inside a table you cannot, so add an empty cell in Word. Only a sheet with no place to answer offers a box in its
+  cells too.
 - It does not change your own Word file. The copy it saves has no answer boxes: those are only on the student page. Test copies
   were read back with python-docx, macOS's own reader and docx-preview, and checked against the published rules of the format.
-  None has been opened in Word itself yet, so look yours over there before you pass it on.
+  None has been opened in Word itself yet, so look yours over there before you pass it on. Comments, tracked changes and hidden
+  words stay in the copy. The app says so before you save it.
 - It is tested in Chrome on a Mac, and the main ways also in Safari's engine and on a simulated iPhone. It has not been tested in
   Firefox, on a real phone, or with files from Google Docs.
 
@@ -171,7 +183,7 @@ npm run build
 npm run film
 ```
 
-`npm run film press hand` films only those two scenes again and keeps the rest. To add your own voice, record yourself, save it as
+`npm run film lamp light` films only those two scenes again and keeps the rest. To add your own voice, record yourself, save it as
 `video/voice.m4a` and film again. `VITE_DIVISION="..."` prints a line at the start, and `VITE_ADDRESS="..."` prints your web address
 at the end.
 

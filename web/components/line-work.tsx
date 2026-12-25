@@ -9,7 +9,7 @@ import type { Block, Path, TextBlock } from "../../core/types.ts";
 import { FixForm } from "@/components/fix";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
-import { type Bench, bringUpOpen } from "@/lib/bench";
+import { type Bench, bringUpOpen, isBox } from "@/lib/bench";
 import { keep, setSteps, type Step } from "@/lib/desk";
 import { sayWords } from "@/lib/heard";
 import { kindOf, type Spot } from "@/lib/line";
@@ -29,7 +29,7 @@ export function LineWork({ bench, line, onFinish }: Props) {
   if (done?.line === line) return <Report bench={bench} {...done} onFinish={onFinish} />;
   // The rest comes with a press on the line, as in the column.
   if (playing || line !== current.line) return null;
-  const before = open.steps.findLast(({ path, problem }) => path[0] === line && problem);
+  const before = open.steps.findLast((step) => step.path[0] === line && step.problem && !isBox(step));
   return (
     <>
       {before && <Report bench={bench} line={line} steps={[before]} says={`Line ${line + 1} is ${before.fix ? "fixed" : "left as it is"}.`} />}
@@ -43,10 +43,10 @@ function BoxMenu({ bench, line }: Pick<Props, "bench" | "line">) {
   const { open, sheet, given, bare, stops, current, add, undo } = bench;
   const block = sheet.blocks[line];
   const none = open.steps.find(({ path, fix }) => path[0] === line && fix?.kind === "answer-space" && fix.lines === null);
-  if (none) return <Button onClick={() => undo(line, none)}>Give the boxes back</Button>;
+  if (none) return <Button className="justify-self-start" onClick={() => undo(line, none)}>Give the boxes back</Button>;
   const filled = block.kind === "table" ? !bare && stops.some((stop) => stop.line === line && stop.pieces.some(({ box }) => box)) : hasBlank(block);
-  if (filled) return given && <Button onClick={() => add(line, { path: [line], fix: { kind: "answer-space", lines: null } })}>No boxes here</Button>;
-  if (block.kind !== "table") return (given || bare) && mayAsk(block) && <AnswerBox bench={bench} path={[line]} name={`line ${line + 1}`} />;
+  if (filled) return given && <Button className="justify-self-start" onClick={() => add(line, { path: [line], fix: { kind: "answer-space", lines: null } })}>No boxes here</Button>;
+  if (block.kind !== "table") return (given || bare || open.steps.some((step) => step.path[0] === line && isBox(step))) && mayAsk(block) && <AnswerBox bench={bench} path={[line]} name={`line ${line + 1}`} />;
   const { row = 0 } = current;
   return bare && block.rows[row].flatMap((cell, c) => cell.map((words, k) => mayAsk(words) && <AnswerBox key={`${c} ${k}`} bench={bench} path={[line, row, c, k]} name={`"${clip(say(words), 4)}"`} />));
 }
@@ -118,9 +118,12 @@ function aboutBox({ sheet, count }: Bench, { path, problem, box, said, part }: S
     };
   }
   const { code, why } = problem!;
-  if (code === "no-place") return { why: `${why} If the student should write something, press a line and choose a box for it.`, answers: [["They only read it", { path: [], fix: null, problem }]] };
+  if (code === "no-place") return { why, answers: [["They only read it", { path: [], fix: null, problem }]] };
+  if (code !== "no-box") return;
+  const block = sheet.blocks[path[0]];
   const none = give("It needs no box", 0);
-  if (code === "no-box") return { why, answers: sheet.blocks[path[0]].kind === "table" ? [none] : [give("Give it a small box", 1), give("Give it a large box", 3), none] };
+  if (block.kind === "table") return { why, answers: [none] };
+  return { why: `The student hears "${clip(say(block), 25)}" and has nowhere to type.`, answers: [give("Give it a small box", 1), give("Give it a large box", 3), none] };
 }
 
 /** The form of the spot that is open. Escape closes it, and what was typed is kept. */

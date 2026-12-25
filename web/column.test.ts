@@ -133,8 +133,8 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
 
   test("a long pile shows its first rows and the others on request, and every row leads to its own line", () =>
     visit({}, async (page) => {
-      await openFile(page, "Colors.docx", sheet(...Array.from({ length: 9 }, (_, i) => `Look at the red line in part ${i + 1}.`)));
-      await stands(page, 9);
+      await openFile(page, "Colors.docx", sheet(...Array.from({ length: 9 }, (_, i) => `Look at the red line in part ${i + 1}.`), "Which part is the longest? ____"));
+      await stands(page, 10); // with the box
       const rows = yours(page).getByRole("listitem");
       assert.equal(await rows.count(), 5);
       await page.getByText("The other 4", { exact: true }).click();
@@ -146,12 +146,19 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
       assert.equal(await page.getByLabel("Say it without color").inputValue(), "Look at the red line in part 9."); // from there on, not from the top
     }));
 
-  test("a worksheet with nothing to mend says so, and leads on", () =>
+  test("a worksheet with no place to answer is not ready, until the teacher says that they only read it", () =>
     visit({}, async (page) => {
       await openFile(page, "Rivers.docx", sheet("Rivers run to the sea."));
-      await page.getByRole("heading", { name: "Nothing found that a blind student would miss" }).waitFor();
-      await button(page, "Finish").click();
+      await stands(page, 1);
+      await openNext(page);
+      await page.getByRole("heading", { name: "This sheet has no place to answer" }).waitFor();
+      await hasFocus(button(page, "They only read it"));
+      await page.keyboard.press("Enter");
+      await stands(page, 0);
+      await hasFocus(button(page, "Finish"));
+      await page.keyboard.press("Enter");
       await hasFocus(page.getByRole("heading", { name: "The student page is ready" }));
+      await page.getByText("No boxes. Handout Loud cannot find every spot").waitFor();
     }));
 
   test("after a press the strips sink from the top of the window down, and after a key nothing moves", () =>

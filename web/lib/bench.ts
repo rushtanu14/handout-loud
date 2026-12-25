@@ -56,6 +56,8 @@ export function bringUpOpen() {
   bringUp(document.querySelector<HTMLElement>(".hung > *") ?? (strip && (strip.closest<HTMLElement>("[data-stop]") ?? strip)), true);
 }
 
+/** Whether it is about the box of a line. That goes with every other fix of the line, before it or after it. */
+export const isBox = ({ fix }: Step) => fix?.kind === "answer-space";
 /** What stands in no line, or stands there no more. */
 const spotOf = ({ line, problem }: Missing): Spot => ({ key: keyOf(line, problem), path: line < 0 ? [] : [line], problem, said: "" });
 
@@ -168,7 +170,11 @@ export function useBench(open: Open) {
     const [spotKey, id] = ["spot", "stop"].map((what) => (target as Element).closest<HTMLElement>(`[data-${what}]`)?.dataset[what]);
     const spot = spots.find(({ key }) => key === spotKey);
     if (spot) return spot === opened ? close() : openSpot(spot);
-    if (id) inPlace(id, () => moveTo(stops.findIndex((stop) => stop.id === id)));
+    if (!id) return;
+    inPlace(id, () => moveTo(stops.findIndex((stop) => stop.id === id)));
+    // In the list, what can be done at a line is under it. A long table stays where it was pressed.
+    const item = placeOf(id)?.closest<HTMLElement>("li:not([data-stop])");
+    if (item && item.offsetHeight < room(item)) item.scrollIntoView({ block: "nearest" });
   }
 
   /** What to say once the words have changed. */
@@ -203,7 +209,7 @@ export function useBench(open: Open) {
   }
   /** Takes steps back, and opens the form of what was done with one of them at a line. A step that a later one on the same line stands on has to stay. */
   function undo(line: number | undefined, ...these: Step[]) {
-    const back = these.filter((step) => step.fix?.kind === "answer-space" || !steps.slice(steps.indexOf(step) + 1).some((later) => !these.includes(later) && later.problem && later.path[0] === step.path[0]));
+    const back = these.filter((step) => isBox(step) || !steps.slice(steps.indexOf(step) + 1).some((later) => !these.includes(later) && later.problem && !isBox(later) && later.path[0] === step.path[0]));
     const [{ path, problem, boxes: all }, more] = these;
     const place = all && [...stops.slice(stops.indexOf(current)), ...stops].flatMap(({ pieces }) => pieces).find(({ box }) => box && waiting.includes(box))?.spot;
     const again = more || line === undefined ? undefined : place ? place.key : problem && keyOf(path[0] ?? -1, problem);

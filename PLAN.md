@@ -17,16 +17,22 @@ student can complete.
 ## What it does
 
 - Everything happens in the browser. No account and no upload. There is a sample worksheet to try.
-- The browser keeps up to 20 worksheets with their fixes. The start page lists them, and each can be forgotten.
+- The browser keeps up to 20 worksheets with their fixes, until it clears them. The start page lists them with what is left to do
+  in each, and each can be forgotten.
 - The teacher's own page is the screen. Yellow domes lie where a student would miss something, and a dark band below says
-  in large type what is heard. A press on a line reads it, only ever with a voice that is on the device.
+  in large type what is heard. A press on a line goes there, and the play button reads it, only ever with a voice that is on the
+  device.
 - Checks that give a reason and a fix in place: silent blanks, signs such as ~ and [ ] that are left out, pictures with no
   description, math typed as text, pictures that are really equations, bold text posing as a heading, directions that rely
   on color, position, how words look or a pen, a title where the names of the columns should be, lines a), b), c) that may
   be choices or parts.
+- One list decides what is missing: the spots, the lines that ask something and have no box, and the parts of the file that could
+  not be read. A sheet with no place to answer is on it too, until a line gets a box or the teacher says that they only read it.
+  The sheet, the end and the start page go by it, and nothing is called ready while something is on it.
 - Two piles. What is certain takes one press, and each kind can be heard before and after: the answer boxes, typed math whose
-  raised letters are in the file, and headings. The rest asks the teacher, one spot at a time, in a form that hangs from the
-  strip it is about.
+  raised letters are in the file, minus signs, and headings. The rest asks the teacher, one spot at a time, in a form that hangs
+  from the strip it is about.
+- A line or a table that is no place to answer can lose its boxes, and get them back.
 - The light goes off: the same worksheet as a black screen and a voice. The teacher answers a question by ear, and finds the
   answer in ink on the page when the light comes back.
 - The finished page is there to try before it is saved.
@@ -35,7 +41,8 @@ student can complete.
 - One file for the student: real headings, math a screen reader can say, a named box for every answer, and a button that
   gets the answers ready to paste into Classroom or an email. It works offline, and in a preview without downloads.
 - A copy of the Word file with the same fixes in it, for the specialist who works with the file itself. Nothing else in it
-  is changed. A line that cannot be fixed safely is left as it was and named.
+  is changed. A line that cannot be fixed safely is left as it was and named. Comments, tracked changes and hidden words stay in
+  it, and the teacher is told so once.
 
 ## What it leaves out
 
@@ -52,7 +59,7 @@ student can complete.
 - That it sounds exactly like a screen reader. The words come close to NVDA at its default settings, and no real screen
   reader has been run against it.
 - That it helps blind students. Nobody blind has tried it yet. That is the first thing to do next.
-- That it finds every direction that only works by eye. It finds some.
+- That it finds every direction that only works by eye. It finds many.
 - That it works with Google Docs files. Nobody has tested one.
 - That Word opens the copy without a complaint. None has been opened in Word itself yet.
 - That it is the first of its kind. The README links six others.
@@ -100,6 +107,8 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   groups.ts     groupsOf(worksheet, boxes) -> what one press can fix, and what only the teacher can
   page.ts       toPage(worksheet, fileName) -> one html file for the student
   student.ts    the script and the styles of that file
+  font.ts       the typeface, as text, so it travels inside that file
+  marks.ts      which question every answer box belongs to, so an answer comes back to the same question or to none
   write-docx.ts writeDocx(bytes, steps, DOMParser?) -> the same .docx with the fixes in it, and the places it left alone
   to-omml.ts    MathML -> Word math, for the equations the teacher typed
   sample.ts     builds the sample worksheet as a real .docx
@@ -107,6 +116,7 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
 web/      React, Tailwind, Base UI, Motion, Phosphor icons
   pages/workspace.tsx   one worksheet, put together from the parts below
   lib/bench.ts          everything that page knows and can do. All its parts show this one state
+  lib/missing.ts        the one list of what is still missing
   components/sheet.tsx  the drawn page with its domes, column.tsx the two piles, line-work.tsx and fix.tsx the forms, band.tsx
                         what is heard, lines.tsx the same worksheet as a list for small screens
   components/dark.tsx   the light off, light.tsx what the teacher did there, finish.tsx the page to hand out
