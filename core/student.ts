@@ -217,7 +217,7 @@ export const STYLE = `
 :root { color-scheme: light dark; --ink: #1b1a16; --paper: #fff; --desk: #ebebe8; --edge: #5c5c56; --link: #0b4fb3; background: var(--desk); }
 @media screen and (prefers-color-scheme: dark) { :root { --ink: #f0f0ec; --paper: #20201c; --desk: #131311; --edge: #a5a5a0; --link: #9cc4ff; } }
 * { box-sizing: border-box; }
-body { font: 1.125rem/1.6 "Atkinson Hyperlegible Next", system-ui, sans-serif; margin: 0; padding: clamp(0rem, 5vw - 1.25rem, 2.5rem); color: var(--ink); overflow-wrap: break-word; }
+body { font: 1.125rem/1.6 "Atkinson Hyperlegible Next", system-ui, sans-serif; margin: 0; padding: clamp(0rem, (100vw - 48rem) / 2, 2.5rem); color: var(--ink); overflow-wrap: break-word; } /* up to 768 pixels wide, as in the preview, the paper fills it */
 /* A sheet of paper, as wide as its text. Only a wide table makes it wider. */
 main { width: fit-content; min-width: min(50rem, 100%); max-width: 100%; margin: 0 auto; padding: clamp(1.25rem, 5vw, 3.5rem); background: var(--paper); border-radius: 4px; box-shadow: 0 1px 2px #0003, 0 12px 32px #0001; }
 main > *, main > textarea { max-width: 43rem; }
@@ -298,4 +298,4 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
 export const SCRIPT_HASH = 'LTAko4JhftYRut4KTJ5TtQGYZoSUR/KX7Z1bvJ3vccE=';
-export const STYLE_HASH = 'NCncKYptcsuJi6k2mlFDTfG26uMBFIJ4rpT2zGMqoyE=';
+export const STYLE_HASH = 'AU/9LH5G7Pe60SVoySww6WJgO/E9v5Y7sKjU4NN9axc=';
