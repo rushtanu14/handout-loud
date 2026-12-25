@@ -68,7 +68,7 @@ function wordsFor(mathml: string): string {
     .replace(/(?<=<mfrac>)<mi>(\p{L}{3,})<\/mi>/gu, '<mtext>$1</mtext>')
     .replace(/<mi>(\p{L}{3,})<\/mi>(?=<\/mfrac>)/gu, '<mtext>$1</mtext>')
     .replace(/<mtext>(blank(?: \d+)?)<\/mtext>(?=<mo>[-+−±]<\/mo>)/g, '<mi>$1</mi>')
-    .replace(/<mi>([fgh])<\/mi>(?=<mo>\/<\/mo>)/g, '<mtext>$1</mtext>'); // else g/cm³ is "g of slash cm cubed"
+    .replace(/(?<!<m(?:sup|sub|subsup|frac)>)<mi>([fgh])<\/mi>(?=<mo>[\/÷]<\/mo>|<m[in]>|<ms)/gi, '<mtext>$1</mtext>'); // else g/cm³ is "g of slash cm cubed", and mgh "m g of h"
   return SRE.toSpeech(speakable);
 }
 
@@ -396,8 +396,8 @@ function lettersProblem(blocks: Block[], i: number, at?: Path): Problem[] {
   return [{ code: 'choices-or-parts', why, letters, ...(at && { at }) }];
 }
 
-const FOR_TEACHER = /\banswer keys?\b|\bteacher(?:['’]?s|s['’])? notes?\b|\b(answers|solutions|key(?=\W*$))\b/gi;
-const SHEET = /^(?:worksheets?|quiz|test|exam|homework|practice|review|unit|lesson|chapter|part|section|page|version|for|to|the|and|\d+|\p{L})$/iu;
+const FOR_TEACHER = /\banswer keys?\b|\bteacher(?:['’]?s|s['’])? (?:notes?|copy|edition|version|guide|use)\b|\bfor (?:the )?teachers?\b|\bmark(?:ing)? scheme\b|\b(answers|solutions|key(?=\W*(?:$|\()))\b/gi;
+const SHEET = /^(?:worksheets?|quiz|test|exam|homework|practice|review|unit|lesson|chapter|part|section|page|version|for|to|the|and|teachers?|copy|use|only|do|not|hand|out|print|distribute|share|notes?|possible|sample|suggested|correct|\d+|\p{L})$/iu;
 /** A line that only names the part for the teacher: "Answer Key", "Fractions Quiz: Answers", but not "Key terms", "Check the answer key" or "Answers" over lines to write on. */
 function keyProblem(blocks: Block[], i: number): Problem[] {
   const block = blocks[i];
@@ -439,13 +439,17 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
     while (k in texts && (ROW.test(texts[k]) || !/\p{L}{2}/u.test(texts[k]))) k += step;
     return COUNTS.test(texts[k] ?? '');
   }));
+  /** "1) 45 - 17" under "Subtract.": there the dash can only be a minus, as before a "=". */
+  const isDifference = (i: number) => /^\s*(?:\(?\w{1,2}[.)])?\s*[\d.,]+\s?[-–—]\s?[\d.,]+\s*$/.test(texts[i]) && /\bsubtract\b/i.test(texts.findLast((text, k) => k < i && /\p{L}{2}/u.test(text)) ?? '');
   const blocks = worksheet.blocks.map((block, i) => {
     if (block.kind === 'heading') above = block.level;
     const level = Math.min(levels.get(partOf(block)) ?? (above ? Math.max(2, above) : 1), 6);
     // Floating boxes in a row are one question to the teacher, not one for each line in them.
-    const found = problems(block, { level, path: [i], hues, looks, usedNames, counts: counts(i) }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
+    const found = problems(block, { level, path: [i], hues, looks, usedNames, counts: counts(i) }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box)
+      .map(({ ready, ...problem }): Problem => (problem.code === 'sign' && ready?.[0]?.means === 'minus' && isDifference(i) ? { ...problem, code: 'minus', id: 0 } : { ...problem, ...(ready && { ready }) }));
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
-    return { block, path: [i], problems: [...found, ...lettersProblem(worksheet.blocks, i), ...keyProblem(worksheet.blocks, i)] };
+    const key = keyProblem(worksheet.blocks, i); // then nobody needs to know whether it is a heading or what its letters are
+    return { block, path: [i], problems: key.length ? [...found.filter(({ code }) => code !== 'fake-heading'), ...key] : [...found, ...lettersProblem(worksheet.blocks, i)] };
   });
   const file: Problem[] = [
     ...worksheet.lost.map((t) => ({ code: 'not-read' as const, why: `The student hears nothing for this, because it could not be read: "${clip(t)}".`, found: t })),

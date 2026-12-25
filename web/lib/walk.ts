@@ -104,7 +104,8 @@ export function questionFor(blocks: Block[], questions: Question[], picture: num
   const lines = questions.flatMap(({ name, from, to }) => blocks.slice(from, to + 1).flatMap((block, i) => (block.kind === "table" || block.kind === "picture" ? [] : [{ name, line: from + i, words: say(block) }])));
   const far = ({ line }: { line: number }) => Math.abs(line - picture);
   const near = lines.filter((line) => far(line) < 4 && SHOWS.test(line.words)).sort((a, b) => far(a) - far(b));
-  return (near[0] ?? lines.find(({ name, line }) => line > picture && name.includes("question")))?.words;
+  const next = lines.find(({ name, line }) => line > picture && name.includes("question"));
+  return (near[0] ?? (next && !blocks.slice(picture + 1, next.line).some(({ kind }) => kind === "heading") ? next : undefined))?.words; // a question of the next section is not about this picture
 }
 
 /** What can truly be said once the light is on again. Nothing, when nothing was typed. */

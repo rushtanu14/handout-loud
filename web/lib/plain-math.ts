@@ -47,7 +47,7 @@ export function toMathml(latex: string): string {
       .replaceAll("′′", "″")
       .replace(/<mo>([a-z]{2,})<\/mo>/g, "<mi>$1</mi>") // sin, log and lim are names, not signs
       .replace(/(?:<mo>&#(?:8290|x2061);<\/mo>)?<mi>\/<\/mi>(?:<mo>&#8290;<\/mo>)?/g, "<mo>/</mo>") // but / is one, and "g/cm" is no function of cm
-      .replace(/(<m(?:sup|sub|subsup)><mi>[fg]<\/mi>)<mo>&#x2061;<\/mo>/g, "$1") // "function of" is glued to every f and g, also in front of their powers
+      .replace(/(<mi>[fg]<\/mi>)<mo>&#x2061;<\/mo>(?!(?:<mrow>)?<mo>\()/g, "$1") // "function of" is glued to every f and g, and breaks the fraction g/15. Only f(x) is one
       .replace(/&#x2064;(?=<\/mo><mfrac>(?!<mn>\d+<\/mn><mn>\d+<\/mn><\/mfrac>))/g, "&#8290;"), // 2 1/3 is two and a third, but 2 x/3 is two times
   );
 }
@@ -56,6 +56,8 @@ export function toMathml(latex: string): string {
 const INSIDE = String.raw`\s*\(((?:[^()]|\([^()]*\))*)\)`;
 const ROOT = new RegExp(`(?<![a-z])root${INSIDE}${INSIDE}`, "gi");
 const FRACTION = /(?<![\w^_.)\]])([a-z]|\d+(?:\.\d+)?)\s*\/\s*([a-z]|\d+(?:\.\d+)?)(?![\w^([])/gi;
+/** Two amounts with their units: "45 g / 15 cm^3" is one fraction, and not 45 times g/15 times cm^3. */
+const AMOUNTS = /(?<![\w^_.)\]/])(\d+(?:\.\d+)?\s?[a-z]{1,3}(?:\^\d)?)\s*\/\s*(\d+(?:\.\d+)?\s?[a-z]{1,3}(?:\^\d)?)(?![\w^([/])/gi;
 /** "12 in^2" is no "12 is a member of", and the cm of "g/cm^3" no function. */
 const UNIT = /(?<=^|[\d/·*]\s*)(?:in(?=\^)|(?:[cdkmn]m|ft|yd|mi|mol|[km]g|lb|m[LJs]|k[NJW]|k?Pa|units?)(?![a-z(]))/gi;
 const INTERVAL = /\[([^()[\]]*,[^()[\]]*)\)|\(([^()[\]]*,[^()[\]]*)\]/g; // MathLive loses a bracket of [2, 5)
@@ -75,6 +77,7 @@ function readPlain(text: string): string {
   const rest = text
     .replace(ROOT, (_, power, inside) => keep(`\\sqrt[${fromPlain(power)}]{${fromPlain(inside)}}`))
     .replace(INTERVAL, (_, closed, open) => keep(closed === undefined ? `(${fromPlain(open)}\\rbrack ` : `\\lbrack ${fromPlain(closed)})`))
+    .replace(AMOUNTS, "($1)/($2)")
     .replace(UNIT, (unit) => keep(`\\mathrm{${unit}}`))
     .replace(/(?<=\d)\s*x\s*(?=\d)|(?<=[\d)])\s+x\s+(?=[\d(])/g, " xx "); // "3 x 10^8" and "2 x (4 + 3)" are times, but not "2x(x + 3)"
   return convertAsciiMathToLatex(rest.replace(FRACTION, "($1)/($2)"))
