@@ -43,6 +43,7 @@ function readSigns(text: string, font = ''): [text: string, unknown: string[]] {
   return [read.join(''), unknown];
 }
 const FULL_LINE = '_'.repeat(70);
+const room = (): Part => ({ type: 'blank', raw: FULL_LINE, n: 0, added: true });
 /** The same for a sign that Word keeps as a number and a font: <w:sym w:font="Wingdings" w:char="F0FC"/>. */
 const signOf = (n: Element) => readSigns(String.fromCharCode(parseInt(attr(n, 'char') ?? '', 16)), attr(n, 'font'));
 export const val = (n: Maybe<Element>) => attr(n, 'val');
@@ -614,8 +615,8 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     const counts = (cell: Block[] = []) => cell.every((b) => b.kind !== 'table' && /^\W*(?:no|nr|number|question|item)?s?\W*$/i.test(flatText(b.parts)));
     for (const row of content) {
       const rest = row.filter(([b]) => !unwritten.has(b));
-      const room = rest.some((cell) => !cell.length);
-      for (const [x, [b]] of row.entries()) if (unwritten.has(b) && (rest.flat().some(asksFor) || (room && counts(content[names]?.[x])))) (b as TextBlock).parts.length = 0;
+      const free = rest.some((cell) => !cell.length);
+      for (const [x, [b]] of row.entries()) if (unwritten.has(b) && (rest.flat().some(asksFor) || (free && counts(content[names]?.[x])))) (b as TextBlock).parts.length = 0;
     }
     // So is a typed one, unless it is for what stands next to it or under it.
     const lone = ([b, more]: Block[]) => !!b && !more && b.kind === 'paragraph' && LONE_LABEL.test(flatText(b.parts).trim());
@@ -624,7 +625,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       const [next, under, over] = [row[x + 1], content[y + 1]?.[x], content[y - 1]?.[x]];
       return lone(cell) && (!next || sort(next) === sort(cell)) && (!under || [under, over].some((other) => sort(other) === sort(cell)));
     })));
-    for (const [b] of rooms) (b as TextBlock).parts.push({ type: 'blank', raw: FULL_LINE, n: 0 });
+    for (const [b] of rooms) (b as TextBlock).parts.push(room());
     return { kind: 'table', header: plain !== 0, ...(names > 0 && { names }), merged, rows: content, ...(merged && { spans }) };
   }
   function blocksOf(container: Element): Block[] {
@@ -647,12 +648,12 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     for (const { code } of fields) if (fieldName(code)) named.add(fieldName(code)!); // begun, and never ended
     // "1." "2." "3." under each other are lines to write on.
     const lone = out.map((b) => b.kind === 'paragraph' && LONE_LABEL.test(flatText(b.parts).trim()));
-    for (const [i, b] of out.entries()) if (lone[i] && (lone[i - 1] || lone[i + 1])) (b as TextBlock).parts.push({ type: 'blank', raw: FULL_LINE, n: 0 });
+    for (const [i, b] of out.entries()) if (lone[i] && (lone[i - 1] || lone[i + 1])) (b as TextBlock).parts.push(room());
     // "Teacher:" alone on a line, or "Period:" at the end of the line with the name, has room after it. In a table the room is another cell.
     for (const [i, b] of out.entries()) {
       const words = b.kind === 'paragraph' ? flatText(b.parts).trimEnd() : '';
       const last = words.split(/[\t\n\uFFFC]/).at(-1)!;
-      if (words.endsWith(':') && /\p{L}/u.test(last) && FORM_WORDS.test(last) && linesOnly(out[i + 1]) === undefined && (last !== words || tag(container) !== 'tc')) (b as TextBlock).parts.push({ type: 'blank', raw: FULL_LINE, n: 0 });
+      if (words.endsWith(':') && /\p{L}/u.test(last) && FORM_WORDS.test(last) && linesOnly(out[i + 1]) === undefined && (last !== words || tag(container) !== 'tc')) (b as TextBlock).parts.push(room());
     }
     return out.filter((b, i) => {
       const above = out[i - 1];

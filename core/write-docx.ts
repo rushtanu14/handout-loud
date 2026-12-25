@@ -448,14 +448,15 @@ function copyOf(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; fix: Fix | 
       return mathml; // it was in the file before, and nothing was done to it
     }
   }
-  /** Everything a worksheet says, without the ids and what only the student page has. */
+  /** Everything a worksheet says, without the ids and what only the student page has. A dead link may go with the words it was on. */
   const essence = ({ lang, blocks, lost, elsewhere }: Worksheet, gone: Set<string | null>) =>
-    JSON.stringify([lang, blocks, lost.filter((words) => !gone.has(words)), elsewhere], (key, value) => {
+    JSON.stringify([lang, blocks, lost.filter((words) => !gone.has(words) && !words.startsWith('link to ')), elsewhere], (key, value) => {
       if (!value || ['id', 'n', 'checked', 'answer'].includes(key)) return;
       if (key === 'mathml') return asWord(value);
       if (key === 'src') return value.length;
       if (typeof value === 'string') return clean(value);
-      return Array.isArray(value) || typeof value !== 'object' ? value : Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)));
+      if (Array.isArray(value)) return value.filter((part) => !part?.added);
+      return typeof value !== 'object' ? value : Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)));
     });
   /** The file with these fixes in it. The proof is that, read again, it is the fixed worksheet. */
   function proved(file: Reading, steps: Step[]): Reading | undefined {
