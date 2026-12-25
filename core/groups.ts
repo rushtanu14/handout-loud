@@ -52,6 +52,8 @@ const NO_HEADING = [
   /^(?:mrs?|ms|miss|dr|by)\b/i, // a name: "Mrs. Johnson, Room 12"
   /^(?:fig(?:ure)?|table|chart|graph|map|diagram|picture|photo|source)\b\.?\s*(?:\d|\p{L}\b|:)/iu, // a caption: "Figure 1: The water cycle", but not "Map Skills"
   /\bdue\b|^(?:\W*\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|febr)uary|march|april|may|june|july|august|(?:sept|nov|dec)ember|october|\d+(?:st|nd|rd|th)?)\b)+\W*$/i, // a date: "Friday, May 3", but not "Friday Quiz"
+  /^(?:or|and|stop|go on|turn over|continued?\b.*|the end|good luck|have fun|thank you|yes|no|true|false|(?:in)?correct)\W*$/i, // a word between two questions or at the foot of the page
+  /^(?:room|page|period|week of|spring|summer|fall|autumn|winter)\b.*\d\W*$/i, // "Room 12", "Spring 2026"
   /^No\b|\b(?:is|are|may|must|can|cannot|should|will|not|only)\b/, // a rule: "Calculators are not allowed", but not "What Is Matter"
 ];
 
@@ -68,6 +70,7 @@ function isHeading(blocks: ReturnType<typeof review>['blocks'], i: number, level
   if (level === 1 && !blocks.some(({ block }) => block.kind === 'heading' && block.level === 1)) return Array.from(textBlocks(blocks.slice(0, i).map((above) => above.block)), (above) => flatText(above.block.parts)).every((above) => !/\p{L}/u.test(above) || FORM_WORDS.test(above));
   // Any other one stands under a title and over something. Bold lines in a row may be a list of words.
   const suggested = (k: number) => blocks[k]?.problems.find(({ code }) => code === 'fake-heading')?.suggest ?? 0;
+  if (blocks[i - 1]?.block.kind === 'heading' && /^\p{Lu}[\p{L}'’.-]*,? \p{Lu}[\p{L}'’-]*$/u.test(text) && !/\b(?:bank|credit|goals?|guide|lab|notes|part|practice|problems?|questions?|quiz|review|section|skills|sort|terms?|test|ticket|words?|work)\b/i.test(text)) return false; // right under the title "Robert Frost" is who wrote it
   if (!blocks.slice(0, i).some((above, k) => above.block.kind === 'heading' || suggested(k)) || i + 1 === blocks.length || suggested(i + 1) > 1 || suggested(i - 1) > 1) return false;
   // "Whale" between "Shark" and "Trout" under a question is one of its choices.
   const wordsAt = (k: number) => { const { block } = blocks[k]; return block.kind === 'table' ? '' : flatText(block.parts).trim(); };
@@ -87,7 +90,7 @@ function equation(block: Block, { code, part, from, found }: Problem): Fix | und
 
 /** Whether the dash stands behind the number of a question, as in "1 - 8 + 3 = ____" with "2 - 4 + 9 = ____" under it. "5 - 1 = ____" and "6 - 1 = ____" have no numbers. */
 function isNumber(blocks: Block[], i: number, { id }: Problem): boolean {
-  const at = (k: number) => (blocks[k]?.kind === 'table' ? NaN : Number(/^\s*(\d{1,2})\s?[-–—]\s(?!\s*[\d.\uFFFC]+\s*=)/.exec(flatText((blocks[k] as TextBlock | undefined)?.parts ?? []))?.[1]));
+  const at = (k: number) => (blocks[k]?.kind === 'table' ? NaN : Number(/^\s*(\d{1,2})\s*[-–—]\s*(?!\s*[\d.\uFFFC]+\s*=)/.exec(flatText((blocks[k] as TextBlock | undefined)?.parts ?? []))?.[1]));
   return !id && (at(i - 1) === at(i) - 1 || at(i + 1) === at(i) + 1);
 }
 
@@ -97,8 +100,9 @@ export function groupsOf(worksheet: Worksheet, boxes: Boxes, left: (line: number
     problems.filter((problem) => problem.code !== 'blank' && !left(i, problem)).map((problem) => { // every blank has its box
       const { at: path = line, code, suggest: level = 1 } = problem;
       const heading: Fix | false = code === 'fake-heading' && isHeading(blocks, i, level) && { kind: 'heading', level };
-      const minus: Fix | false = code === 'minus' && !(path === line && isNumber(worksheet.blocks, i, problem)) && { kind: 'minus', part: problem.part!, from: problem.from! };
-      return { path, problem, fix: heading || minus || equation(blockAt(worksheet, path), problem) };
+      const counted = path === line && (code === 'minus' || /^\d{1,2}\s*[-–—]/.test(problem.found ?? '')) && isNumber(worksheet.blocks, i, problem); // "1 - 7(2) =" over "2 - 5(3) ="
+      const minus: Fix | false = code === 'minus' && !counted && { kind: 'minus', part: problem.part!, from: problem.from! };
+      return { path, problem, fix: heading || minus || (counted ? undefined : equation(blockAt(worksheet, path), problem)) };
     }));
   function group(kind: Group['kind'], spots: Group['spots'], examples = spots): Group[] {
     if (!spots.length) return [];

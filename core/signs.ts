@@ -82,7 +82,7 @@ const RULES: [sign: RegExp, words: (found: string, before: string, after: string
   [new RegExp(`(?<=${LETTER}\\s*)~(?=\\s*${LETTER})`, 'gu'), () => ['is similar to', 'not']], // a ~ b
   [/(?<!\d\s*)~(?=\s*[$£€]?\.?\d)(?![^~]{0,9}~)/gu, () => ['about']], // ~5 km, but not "~ 3 ~"
   // 4 · 3, but not "Quiz 3 · 20 points", "Mr. K · 2026" or "0 °C · 32 °F". "3 · x" is heard as 3x, which it is.
-  [new RegExp(`(?<=(?:[\\d)\\]\\uFFFC]|${LETTER})\\s*)(?<!:\\d\\d\\s*)·(?=\\s*[-−]?[\\d(√\\uFFFC])`, 'gu'), (_, before, after) => (LABEL.test(before.replace(/[\d.]+\s*$/, '')) || (/\p{Lu}\s*$/u.test(before) && !MATH.test(before + after)) ? undefined : ['times'])],
+  [new RegExp(`(?<=(?:[\\d)\\]\\uFFFC]|(?<!\\S)\\?|${LETTER})\\s*)(?<!:\\d\\d\\s*)·(?=\\s*(?:[-−]?[\\d(√\\uFFFC]|\\?(?![\\p{L}\\d])))`, 'gu'), (_, before, after) => (LABEL.test(before.replace(/[\d.]+\s*$/, '')) || (/\p{Lu}\s*$/u.test(before) && !MATH.test(before + after)) ? undefined : ['times'])],
   // "5! =", "6!/4!", "Find 5!" and "Write 5! as a product", but not "I am 5!" or "2 + 3 = 5!"
   [/(?<=\d|\)|(?<!\p{L})[a-z])!/gu, (_, before, after) => (/^\s*(?:[=+×÷*/⋅·\uFFFC]|[-−–]\s*\d)/.test(after) || (/^ \p{Ll}/u.test(after) && !before.endsWith(')')) || /[\da-z)]!\s*[-−–=+×÷*/⋅·]/.test(before) || /\b(?:find|evaluate|simplify|calculate|compute|what is|value of)\s+(?:[\d(][^\p{L}]*|[a-z])$/iu.test(before) ? ['factorial'] : undefined)],
   // "f'(2)", "y'' = 2", "the point A'" and "A'B'C'", but not "Straight A's", "'A'" or "rock 'n' roll"
@@ -119,9 +119,10 @@ function groupings(text: string): Lost[] {
     const [low, high] = /^\s*(\d+)\s*[-–]\s*(\d+)\s*$/.exec(inside)?.slice(1).map(Number) ?? [];
     let matters = false;
     if (/^\s*[-−–]?\s?\d+(?:\.\d+)?\s*$/.test(inside)) // "5(3) =", "f(-3)", but not "2 [3]"
-      matters = round && (factor || after[0] === '(') && (/[-−–]/.test(inside) || (/[\d)\]}]$|^$/.test(before.slice(-1)) || after[0] === '(') && /[=+×÷]/.test(text));
+      matters = round && !(/^\W?\p{L}?\d{1,3}$/u.test(text.slice(0, from).trim()) && /^\s+[\p{L}\d]/u.test(after)) // the "2(1)" of "2(1) Find 5 + 7."
+        && (factor || after[0] === '(') && (/[-−–]/.test(inside) || (/[\d)\]}]$|^$/.test(before.slice(-1)) || after[0] === '(') && /[=+×÷<>≤≥\uFFFC−]|\d\)?\s[-–]\s\(?\d/.test(text)); // \uFFFC may be the equation that had the "+"
     else if (/[\p{L}\p{N})\uFFFC]\s*[-−–—+]\s*[\p{L}\p{N}(.√\uFFFC]/u.test(inside)) // "2 × (4 + 3)", "10 - (4 + 3)", "(x + 2)(x - 1)"
-      matters = /[×÷*·⋅/]\s*$|[\d)\]}]\s+x\s+$/.test(before) || (!(low < high) && (factor || /(?<!\p{Lu})[-−–—+]\s*$/u.test(before) || /^(?:\s*[×÷*·⋅/]|\s+x\s+[\d([{]|[\p{L}\d([{])/u.test(after) || (/\d\s$/.test(before) && /=/.test(after))));
+      matters = /[×÷*·⋅/]\s*$|[\d)\]}]\s+x\s+$/.test(before) || (!(low < high && !text.includes('=')) && (factor || /(?<!\p{Lu})[-−–—+]\s*$/u.test(before) || /^(?:\s*[×÷*·⋅/]|\s+x\s+[\d([{]|[\p{L}\d([{])/u.test(after) || (/\d\s$/.test(before) && /=/.test(after))));
     else if (/[\d)]\s*[×÷*·⋅/]|[×÷*·⋅/]\s*[\d(]/.test(inside)) // "24 ÷ (4 × 2)"
       matters = factor || /[÷/]\s*$/.test(before) || (/[×*·⋅]\s*$/.test(before) && !/[÷/]/.test(inside));
     if (!matters) return [];
@@ -214,12 +215,17 @@ const VERB = /\b(?:find|solve|subtract|calculate|compute|evaluate|simplify|facto
 /** What stands in front of something to work out: nothing, "3.", "What is" */
 const TASK = /(?:^|[.)?!]|\b(?:is|example):?)\s*$/i;
 
+/** What comes in runs: "pages 3-5", "Sets: 3-4" */
+const COUNTED = /\b(?:ages|chapters|days|exercises?|grades|hours|lessons|lines|pages?|pp?\.|periods|problems|questions|reps:?|rows|sets:?|steps|verses|weeks|years)\s*$/i;
 /** Whether the dashes in a piece of math can only be a minus, because it has a "=" or another sign of a sum, or because it is asked for. */
 function isSum(math: string, before: string, after: string, asked: boolean): boolean {
   const [, name = '', low, high, result = ''] = PAIR.exec(math) ?? [];
   // "A = 90 - 100" and "90 - 100 = A" are grades. "3 - 5 = 2 points" and "Ages 3 - 5 = ____" are ranges, but "3 - 5 = ____" is none.
   if (/^\p{Lu}[-–+]?$|\d(?:\s\p{L}+|\p{L}{2,})$/u.test(name) || /^\p{Lu}/u.test(result)) return false;
-  if (number(low) < number(high) && ((!asked && !name) || /^[^-−–\uFFFC]/.test(result) || /^\s*\p{L}{3}/u.test(after))) return false;
+  if (number(low) < number(high) && ((!asked && !name) || /^\d/.test(name) || /^[^-−–\uFFFC]/.test(result) || /^\s*\p{L}{3}/u.test(after))) return false;
+  // "pages 3-5 + 7-9", "Sets: 3-4 × 8-10", "10-15 min + 5 min", "A (90-100) = 4" and "1914-1918 =" go from the smaller number to the larger one
+  const [, open, from, to, unit] = /(?:^\s*|(\())(\d+)\s?[-–—]\s?(\d+)(?![\d.,/])(\s?\p{L}{2}|%?\)\s?=\s?\d)?/u.exec(math) ?? [];
+  if (+from < +to && (unit || (!open && COUNTED.test(before)) || /^(?:1\d|20)\d\d (?:1\d|20)\d\d$/.test(`${from} ${to}`))) return false;
   if (/[×÷⋅<>≤≥≠≈±√]|[+*=]\s?[-−–—$£€]*\s?[\p{L}\p{N}(|.√∞?■-◿★☆⬤♡\p{Extended_Pictographic}\uFFFC]/u.test(math)) return true;
   if (/=$/.test(math)) return !/^\s*\p{L}(?![.)])/u.test(after); // not "0 - 2 = low", but "b)" is the next question
   // "9 - 4 ____", "What is 9 - 4?", "Subtract: 9 - 4" and "b) 7y - y", but not "pages 5 - 7 ____", "5a - 5c" or a lone "21 - 14", which may be a score
@@ -267,14 +273,15 @@ export function lostDashes(line: string, start: number, end: number): Lost[] {
   const numbers = math.replace(/[-–—\s]+$/, '').split(/\s?[-–—]\s?/).map(number);
   const isPattern = numbers.filter((n) => !isNaN(n)).length > 2 && numbers.every((n, k) => isNaN(n) || n === numbers[0] + k * (numbers[1] - numbers[0])); // "20 - 18 - 16 - ____" counts down, and "3 – 2 – 1"
   if (/^[-–—]\s.*[-–—]$/.test(math) || (!sure && (LABEL.test(before) || isPattern || (numbers.length > 2 && numbers[0] && numbers.some((n) => n > numbers[0]))))) return [];
-  const isRow = start < 40 && /^\s*(?:\(?(?:\p{L}|\d{1,3})[.):]\)?\s*)?(?:[-–—+]\s?[$£€]?[\d.,]+(?:\t|\s{2})\s*)*$/u.test(before); // there is nothing before it but the number of the question, or the sums beside it
+  // Nothing stands before it but the number of the question or the sums beside it, also after a line break.
+  const isRow = (start < 40 || before.includes('\n')) && /(?:^|\n)[^\S\n]*(?:\(?(?:\p{L}|\d{1,3})[.):]\)?\s*)?(?:[-–—+]\s?[$£€]?[\d.,]+(?:\t|[^\S\n]{2})\s*)*$/u.test(before);
   return Array.from(math.matchAll(/[-–—]/g)).flatMap(({ 0: sign, index }): Lost[] => {
     const at = start + index;
     const [left, right] = [line.slice(Math.max(start, at - 20), at), line.slice(at + 1, Math.min(end, at + 21))];
-    if (!/^\s?[-−–—$£€√∠(|[]*\s?[\p{L}\p{N}.∞?■-◿★☆⬤♡\p{Extended_Pictographic}\uFFFC]/u.test(right)) return [];
+    if (!/^\s?[-−–—+$£€√∠(|[]*\s?[\p{L}\p{N}.∞?■-◿★☆⬤♡\p{Extended_Pictographic}\uFFFC]/u.test(right)) return [];
     const lost = (words: string[] | undefined, minus = false): Lost[] => (words ? [{ from: at, to: at + 1, words, ...(minus && { minus }) }] : []);
     if (/(?:^|[-−–—+=×÷*·⋅/<>≤≥≠±([{|√,])\s?$/.test(left)) {
-      if (!index && /^\s/.test(right)) return isRow && (MATH.test(math) || /^\s[$£€]?[\d.,]+\s*(?:$|(?:\t|\s{2})\s*[-–—+]\s?[\d.])/.test(line.slice(at + 1))) ? lost(['minus']) : []; // "- 5 + 3 =" and "- 19" may be lines with a bullet, and "- 5 apples" is one
+      if (!index && /^\s/.test(right)) return isRow && (MATH.test(math) || /^\s[$£€]?[\d.,]+\s*?(?:\n|$|(?:\t|[^\S\n]{2})\s*[-–—+]\s?[\d.])/.test(line.slice(at + 1))) ? lost(['minus']) : []; // "- 5 + 3 =" and "- 19" may be lines with a bullet, and "- 5 apples" is one
       return sure || /[-–—]/.test(math.slice(index + 1)) || /^[$£€]?[.\d]/.test(right) || (asked && /^(?!a\s|[sd])\p{Ll}(?!\p{L})/u.test(line.slice(at + 1, at + 3))) ? lost(['minus'], sure) : []; // "–5 degrees" and "What is -x?", but not "add -s" or "-a pencil"
     }
     if (!sure) return lost(between(left, sign, right, before));

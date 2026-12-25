@@ -377,7 +377,10 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     function unseen(r: Element): string[] | undefined {
       if (isGone(r)) return hidden;
       const back = behind(r);
-      const given = ink.colour(lookOf(r, 'color') ?? (cell?.localName === 'tc' ? byTable(cell, 'rPr', 'color') : undefined));
+      // The Text Fill of Word's text effects wins over the colour of the font. Its "alpha" says how much shines through.
+      const fill = lookOf(r, 'textFill');
+      const clear = !!fill && (ink.filling(fill) === undefined || all(fill, 'alpha').some((n) => val(n) === '100000'));
+      const given = clear ? back : (fill && ink.filling(fill)) || ink.colour(lookOf(r, 'color') ?? (cell?.localName === 'tc' ? byTable(cell, 'rPr', 'color') : undefined));
       // Word's automatic colour turns white on a dark shade, but not under the marker.
       const colour = given ?? (back && isDark(back) && !marker(val(lookOf(r, 'highlight')))[0] ? 'ffffff' : '000000');
       if (colour !== '000000') trail.inks.set(r, colour);
@@ -462,7 +465,9 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       const look = (name: string) => lookOf(c, name);
       const font = attr(look('rFonts'), 'ascii'); // looked up once, because a run can hold thousands of tabs
       const placeholder = inside(c, (n) => n.localName === 'sdt' && on(kid(kid(n, 'sdtPr'), 'showingPlcHdr')));
-      const script = val(look('vertAlign'));
+      // "x²" is also made with the Position setting of the font, as "Raised by 3 pt". A whole word that sits higher is no exponent.
+      const raised = /^[-−–+]?[\p{L}\d]{1,3}[-−–+]?$/u.test(joined(all(c, 't')).trim()) ? +(val(look('position')) ?? 0) : 0;
+      const script = val(look('vertAlign')) ?? (raised > 0 ? 'superscript' : raised < 0 ? 'subscript' : undefined);
       const under = look('u');
       const link = (): Look['href'] => {
         const own = inside(c, (n) => n.localName === 'hyperlink');

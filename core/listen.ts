@@ -68,7 +68,8 @@ function wordsFor(mathml: string): string {
     .replace(/(?<=<mfrac>)<mi>(\p{L}{3,})<\/mi>/gu, '<mtext>$1</mtext>')
     .replace(/<mi>(\p{L}{3,})<\/mi>(?=<\/mfrac>)/gu, '<mtext>$1</mtext>')
     .replace(/<mtext>(blank(?: \d+)?)<\/mtext>(?=<mo>[-+−±]<\/mo>)/g, '<mi>$1</mi>')
-    .replace(/(?<!<m(?:sup|sub|subsup|frac)>)<mi>([fgh])<\/mi>(?=<mo>[\/÷]<\/mo>|<m[in]>|<ms)/gi, '<mtext>$1</mtext>'); // else g/cm³ is "g of slash cm cubed", and mgh "m g of h"
+    .replace(/(?<!<m(?:sup|sub|subsup|frac)>)<mi>([fgh])<\/mi>(?=<mo>[\/÷]<\/mo>|<m[in]>|<ms)/gi, '<mtext>$1</mtext>') // else g/cm³ is "g of slash cm cubed", and mgh "m g of h"
+    .replace(/<\/mn>(?=<mrow><mo>\(<\/mo>(?:<mo>−<\/mo>)?<mn>[^<]*<\/mn><mo>\)<\/mo><\/mrow><mo>[+−×÷⋅]<\/mo>(?:<\/\w+>)*$)/, '</mn><mo>×</mo>'); // else "2(4) + ____" is "2 4 plus"
   return SRE.toSpeech(speakable);
 }
 
@@ -213,11 +214,12 @@ const PEN = new RegExp(`(?:^\\P{L}*|[.,:;!?)–—-]\\s+|\\b(?:and|[Tt]hen|[Nn]o
   '(?<=\\bby )(?:circling|underlining|highlighting|crossing out|shading|colou?ring|drawing)\\b',
 ].join('|')})`, 'u');
 
+const WORDS = '(?:words?|text|letters?|print|type|terms?|phrases?|sentences?|numbers?|digits?|parts?|portions?|sections?|lines?|ones?|expressions?|names?|(?:pro)?nouns?|(?:ad)?verbs?|adjectives?)';
 /** Words that point at how other words look, and the look they need. They only matter when the worksheet has words like that. */
 const LOOKS: [look: Look, direction: RegExp][] = [
   ['line', /\bunderlined\b/i],
-  ['bold', /\bin bold\b|\bbold(?:ed)? (?:words?|text|letters?|print|type|terms?|phrases?|sentences?|numbers?)\b/i],
-  ['italic', /\bin italics?\b|\bitalic(?:i[sz]ed)? (?:words?|text|letters?|terms?|phrases?|sentences?)\b/i],
+  ['bold', new RegExp(`\\bin bold(?:face)?\\b|\\bbold(?:ed|-?faced?)? ${WORDS}\\b`, 'i')],
+  ['italic', new RegExp(`\\bin italics?\\b|\\bitalic(?:i[sz]ed)? ${WORDS}\\b`, 'i')],
   ['struck', /\bcrossed[- ]out\b|\bstruck[- ](?:out|through)\b/i],
 ];
 type Look = 'line' | 'bold' | 'italic' | 'struck';
@@ -305,7 +307,7 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
       if (doubts.length) flag('equation-unsure', `This equation has ${doubts.slice(0, 2).join(' and ')}, so the student may hear it wrong or not at all.`, { part, id: i.id });
     }
   }
-  const used = hues.length ? new RegExp(`\\b(?:${hues.join('|').replace('grey', 'gr[ae]y')})\\b`, 'i').exec(text) : null; // words in that colour are in the file, so its name may point at them
+  const used = hues.length ? new RegExp(`\\b(?:${hues.join('|').replace('grey', 'gr[ae]y')}|highlighted)\\b`, 'i').exec(text) : null; // words in that colour are in the file, so its name may point at them
   for (const [code, m, reason] of [['needs-colour', COLOUR.exec(text) ?? used, 'does not help a student who cannot see the colors'], ['needs-position', PLACE.exec(text), 'does not help a student who cannot see the page']] as const) {
     if (m) flag(code, `The student hears "${m[0]}", which ${reason}.`, { part: partAt(m.index), found: m[0] });
   }
