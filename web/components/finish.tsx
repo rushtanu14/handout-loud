@@ -4,12 +4,13 @@ import { boxesOf } from "../../core/boxes.ts";
 import { toPage } from "../../core/page.ts";
 import { clip, textBlocks } from "../../core/text.ts";
 import type { Worksheet } from "../../core/types.ts";
-import { Forget, useReady } from "@/components/kept";
+import { Forget } from "@/components/kept";
 import { NoBox } from "@/components/no-box";
 import { Button } from "@/components/ui/button";
 import { type Open, useDesk } from "@/lib/desk";
 import { kindOf, type Spot, whereOf } from "@/lib/line";
 import { inCopyToo } from "@/lib/missing";
+import { useReady } from "@/lib/motion";
 import { go } from "@/lib/route";
 import { inTheDark, questionsOf } from "@/lib/walk";
 
