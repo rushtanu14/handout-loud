@@ -186,6 +186,9 @@ test('signs that are left out without a word: found, with the line in words, and
     ['5! =', '!', '5 factorial ='], ['Write 5! as a product.', '!', 'Write 5 factorial as a product.'], ['Evaluate 6!/4!', '!', 'Evaluate 6 factorial /4 factorial'], ["Find f'(2).", "'", 'Find f prime (2).'], ["Where is the point A'?", "'", 'Where is the point A prime?'], ['Is y’’ = 4?', '’', 'Is y double prime = 4?'],
     [`He is 6' 2" tall.`, `' "`, 'He is 6 feet 2 inches tall.', 'He is 6 minutes 2 seconds tall.'], ['A 12” ruler', '”', 'A 12 inches ruler', 'A 12 seconds ruler'], ["The angle is 35°20'.", "'", 'The angle is 35°20 minutes.', 'The angle is 35°20 feet.'], ["From the 5' end to the 3' end", "'", 'From the 5 prime end to the 3 prime end', 'From the 5 feet end to the 3 feet end'],
     ['∆ABC has a 90˚ angle.', '∆ ˚', 'triangle ABC has a 90 degrees angle.', 'change in ABC has a 90 degrees angle.'], ['Find ∆x.', '∆', 'Find change in x.', 'Find triangle x.'], ['What is A \\ B?', '\\', 'What is A without B?'],
+    ['If AB || CD, find x.', '|', 'If AB parallel to CD, find x.'], ['Is line m || line n?', '|', 'Is line m parallel to line n?'], ['N₂ + 3H₂ ⇌ 2NH₃', '⇌', 'N₂ + 3H₂ is in equilibrium with 2NH₃'], ['Draw ⊙O in ▱ABCD.', '⊙ ▱', 'Draw circle O in parallelogram ABCD.'],
+    ['Why is AB _|_ CD?', '_ |', 'Why is AB perpendicular to CD?'], ['If x != 0, find y.', '!', 'If x not equal to 0, find y.'], ['ABC ~= DEF', '~', 'ABC congruent to DEF', 'ABC about equal to DEF'], ['x = 3 +/- 2', '-', 'x = 3 plus or minus 2'],
+    ['2H₂ + O₂ -> 2H₂O', '-', '2H₂ + O₂ right arrow 2H₂O'], ['Rain --> river <-> sea', '-', 'Rain right arrow river left right arrow sea'], ['x <- 3', '-', 'x left arrow 3', 'x less than minus 3'],
   ];
   for (const [line, signs, ...ready] of lines) {
     const [spot, ...more] = lost(line);
@@ -195,11 +198,13 @@ test('signs that are left out without a word: found, with the line in words, and
   }
   assert.equal(lost('Triangle ABC ~ triangle DEF. Explain what this means.')[0].why, 'The student hears "Triangle ABC triangle DEF." The sign ~ is not said.');
   assert.equal(lost(`Use what you know about lines and angles to show why it is true that ABC ~ DEF and say so.`)[0].why, 'The student hears "... it is true that ABC DEF and say so." The sign ~ is not said.');
+  assert.equal(lost('Water boils at 100 ℃.')[0].why, 'The student hears "Water boils at 100." The sign ℃ is not said.');
+  assert.equal(lost('Rain -> river')[0].why, 'The student hears "Rain greater river". The sign - is not said.');
   assert.deepEqual(lost('Is ~p true?')[0].ready!.map((one) => one.means), ['not', 'is similar to']);
   // A blank cuts the line into words that are replaced one at a time, and what stands beside it still counts.
   const both = lost('4 · ____ = 12 and {1, 2} has ____ parts');
   assert.deepEqual(both.map(({ part, ready }) => [part, ready![0].line]), [[0, '4 times '], [2, ' = 12 and the set 1, 2 has ']]);
-  for (const line of ['Name | Date | Period', '|Element|Symbol|', 'a) 12|b) 14', 'my_function', 'Unit 3 ~ Motion', '~ Good luck! ~', '~ 3 ~', 'WARM UP ~ DAY 3', 'See school.edu/~smith.', '[3 points]', '[3]', '[+2]', 'Part [B]', 'She said it [sic].', '[p. 5-7]', 'Pick one [A-D].',
+  for (const line of ['Name | Date | Period', 'Ana || May 3', 'Group A || Group B', '_|_|_|_', 'x = +/-3', '3 < 5 and 5 > 2', '1 --- 2 --- 3', '|Element|Symbol|', 'a) 12|b) 14', 'my_function', 'Unit 3 ~ Motion', '~ Good luck! ~', '~ 3 ~', 'WARM UP ~ DAY 3', 'See school.edu/~smith.', '[3 points]', '[3]', '[+2]', 'Part [B]', 'She said it [sic].', '[p. 5-7]', 'Pick one [A-D].',
     'Quiz 3 · 20 points', 'Monday · 8:00', '8:00 · 9:30', '5 N·m', '3 · x = 12', 'Name · Date', '{your name}', '\\frac{1}{2}',
     'Mr. K · 2026', 'Room B · 3 pm', 'Water freezes at 0 °C · 32 °F', 'As shown in [1, 2], cells divide.', 'Love, ~K', 'Room 5^',
     'I am 5!', '2 + 3 = 5!', "Straight A's", "the 1990's", "the '90s", "Say 'Room 5'.", 'Say "Room 5".', "rock 'n' roll", "the students' books", 'C:\\Users']) assert.deepEqual([lost(line), hear(read(p(run(line))).blocks[0]).filter((sound) => sound.silent)], [[], []], line);
@@ -247,6 +252,7 @@ test('shapes to count or to work with: each row in words, and left alone where t
   for (const [line, first, second] of [
     ['How many dots are there? ● ● ● ● ●', 'How many dots are there? 5 dots', 'How many dots are there? dot dot dot dot dot'], ['Compare. ●●● and ○○', 'Compare. 3 dots and 2 circles', 'Compare. dot dot dot and circle circle'],
     ['●●● + ●● =', '3 dots + 2 dots =', 'dot dot dot + dot dot ='], ['★ + 5 = 12', 'star + 5 = 12'], ['Each ★ = 5 books', 'Each star = 5 books'], ['What comes next? ○ ● ○ ●', 'What comes next? circle dot circle dot'], ['What comes next? ▲ △ ▲ △', 'What comes next? black triangle △ black triangle △'],
+    ['Which comes next? ● ●● ●●●', 'Which comes next? 1 dot 2 dots 3 dots', 'Which comes next? dot dot dot dot dot dot'], ['How many dots? ●●', 'How many dots? 2 dots', 'How many dots? dot dot'], ['● How many dots? ● ● ●', '● How many dots? 3 dots', '● How many dots? dot dot dot'], ['Red: |||| |', 'Red: 4 tally marks 1 tally mark', 'Red: tally mark tally mark tally mark tally mark tally mark'],
   ]) {
     const [spot, ...more] = review(read(p(run(line)))).blocks[0].problems;
     assert.deepEqual([spot?.code, spot?.ready!.map((one) => one.line), more], ['sign', second ? [first, second] : [first], []], line);
@@ -256,8 +262,9 @@ test('shapes to count or to work with: each row in words, and left alone where t
   const ready = (body: string) => review(read(body)).blocks.map(({ problems }) => problems.flatMap(({ code, ready }) => (code === 'sign' ? ready![0].line : [])));
   assert.deepEqual(ready(['Count the stars.', '1. ★★★★ ____', '2. ★★ ____ stars', 'Name a river.', '★ ★ ★', 'Write about it.', '○○○', 'How many circles?'].map((line) => p(run(line))).join('')), [[], ['1. 4 stars '], ['2. 2 stars '], [], [], [], ['3 circles'], []]);
   const table = (...texts: string[]) => tbl(texts.map((text) => cell(p(run(text)))));
-  assert.deepEqual(ready(p(run('Count and write the number.')) + table('●●●', '____') + p(run('Rate your work.')) + table('Reading', '★★★')), [[], ['3 dots'], [], []]);
-  for (const line of ['★★★ Bonus ★★★', 'Difficulty: ★★★☆☆', '★ ★ ★', '○ True ○ False', 'How many legs? ○ 6 ○ 8', '● How many cells are there?', '★ Challenge: 3 + 4 = 7', '5 ○ 7']) assert.deepEqual(ready(p(run(line))), [[]], line);
+  assert.deepEqual(ready(p(run('Count and write the number.')) + table('●●●', '____', '●', '● ____') + p(run('Rate your work.')) + table('Reading', '★★★')), [[], ['3 dots', 'dot'], [], []]);
+  assert.deepEqual(ready(table('Color', '|||| ||', '||', '|') + table('I can add fractions', '○', '○')), [['4 tally marks 2 tally marks', '2 tally marks', 'tally mark'], []]);
+  for (const line of ['★★★ Bonus ★★★', 'Difficulty: ★★★☆☆', '★ ★ ★', '○ True ○ False', 'How many legs? ○ 6 ○ 8', 'How many? 3 | 4 | 5', '| Number | | |', 'Total: 5 |', '● How many cells are there?', 'Did you count them all? ○', '★ Challenge: 3 + 4 = 7', '5 ○ 7']) assert.deepEqual(ready(p(run(line))), [[]], line);
   assert.equal(review(read(p(run('Count.')) + p(run('●●●')))).blocks[1].problems[0].why, 'The student hears nothing here. The sign ● is not said.');
 });
 

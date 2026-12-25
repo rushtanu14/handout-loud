@@ -5,7 +5,7 @@ import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
 import { CHOOSE } from './omml.ts';
 import { ADVICE, ANSWER, asksFor, columnOf, FORM_WORDS, hasBlank, isFrame, isGrid, isLines, isRoom, label, listsOf, namedBy, namesColumns, numberBlanks, sectionTitle, startsNew, unclearLetters } from './questions.ts';
-import { besideShapes, COUNTS, inWords, ROW, SAID, SHAPES } from './signs.ts';
+import { besideShapes, COUNTS, inWords, MEANT, ROW, SAID, SHAPES } from './signs.ts';
 import { canShow, clip, clipAround, flatText, lostIn, placeOf, startOf, textBlocks, typedMath, wordsAround } from './text.ts';
 import type { Block, Part, Path, Picture, Problem, ProblemCode, Sound, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -25,7 +25,7 @@ const SMALL = /[⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉₊₋]/u; // raised and lowered
 // Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
 const PASSED_ON = new Set(['-', '(', ')']);
 /** Signs that the voice passes over, as eSpeak does, which comes with NVDA. */
-const QUIET = new RegExp(`^[-–—()!'’"”∆˚${SHAPES}]+$`);
+const QUIET = new RegExp(`^[-–—()!'’"”∆${MEANT}${SHAPES}]+$`);
 const SIGNS = new RegExp(String.raw`(${SAID.source})|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|.`, 'gsu'); // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
 
 /** What is said for one letter or sign, or for a row of the same one. Nothing when the voice leaves it out. */
@@ -347,7 +347,7 @@ function lostWords(block: TextBlock, counts?: boolean): Problem[] {
   const why = (at: number, signs: string[]) => {
     const near = Math.max(0, at - 400); // enough for the words that are shown, also of a line as long as a page
     const next = text.slice(at, at + 400).search(/[\s\uFFFC]{2,}\(?\w{1,2}[.)]\s/); // another question on the same line
-    const words = clip(sayWords(clipAround(heard.slice(near, at + (next < 0 ? 400 : next)), at - near)));
+    const words = clip(sayWords(clipAround(heard.slice(near, at + (next < 0 ? 400 : next)), at - near).replace(/(?<!\s)\s+\.(?=\s|$)/g, '.'))); // a point on its own would be said
     return `The student hears ${words ? `"${words}"${/[.?!]$/.test(words) ? '' : '.'}` : 'nothing here.'} The sign${signs.length > 1 ? `s ${signs.slice(0, -1).join(', ')} and ${signs.at(-1)} are` : ` ${signs[0]} is`} not said.`;
   };
   const place = (at: number) => { const [part, from] = placeOf(parts, at); return { part, from }; };

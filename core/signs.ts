@@ -41,6 +41,10 @@ function braces(found: string): string[] | undefined {
 }
 const withMinus = (math: string) => math.replace(/[-–—]/g, '−');
 
+/** Signs with one meaning that a voice passes over. It does say →, ⇒ and ∥. */
+const MEANS: Record<string, string> = { '⟶': 'right arrow', '⟹': 'implies', '⇔': 'if and only if', '⟺': 'if and only if', '⇌': 'is in equilibrium with', '⊙': 'circle', '▱': 'parallelogram', '˚': 'degrees', '℃': 'degrees Celsius', '℉': 'degrees Fahrenheit' };
+export const MEANT = Object.keys(MEANS).join('');
+
 const QUOTES = [/(?<!\p{L})['‘’]|['’](?!\p{L})/gu, /["“”]/g]; // the one in "don't" is no quote mark
 /** The marks that only close a quote, as after "Room 5". A mark right behind a letter or a number opens none. */
 const closing = (text: string) => QUOTES.flatMap((marks) => {
@@ -62,6 +66,12 @@ const RULES: [sign: RegExp, words: (found: string, before: string, after: string
   [/(?<![^\s(=,:;∪∩])\{[^{}\uFFFC]+\}/gu, braces],
   [/\[[^[\]\uFFFC]+\]|\[[^[\](),\uFFFC]+,[^[\](),\uFFFC]+\)|\([^[\](),\uFFFC]+,[^[\](),\uFFFC]+\]/gu, brackets],
   [/(?<=\bP\([^()|]{1,20})\|(?=[^()|]{1,20}\))/gu, () => ['given']], // P(A|B)
+  // What people type when a sign is not on their keyboard: "AB || CD" and "m _|_ n", but not "Ana || May 3", then "x != 0", "3 +/- 2", "A -> B" and "A <-> B"
+  [/(?<=(?<!\p{L})(?:\p{Lu}{2}|\p{L}\d?)\s*)(?:\|\||_\|_)(?=\s*(?:(?:line|segment|side|ray)\s+)?(?:\p{Lu}{2}|\p{L}\d?)(?![\p{L}\d]))/gu, (found) => [found === '||' ? 'parallel to' : 'perpendicular to']],
+  [/(?<![\p{L}\d)])!=/gu, () => ['not equal to']],
+  [/~=/g, () => ['congruent to', 'about equal to']],
+  [/\+\s?\/\s?[-–—](?!\d)/g, () => ['plus or minus']],
+  [/(?<![-–—])<?[-–—]+>|<[-–—]+(?=\s)/g, (found) => (!found.endsWith('>') ? ['left arrow', 'less than minus'] : [found.startsWith('<') ? 'left right arrow' : 'right arrow'])],
   [new RegExp(`(?<=${CORNERS}\\s*)~(?=\\s*${FIGURE}(?:${CORNERS}|\\uFFFC))`, 'gu'), () => ['is similar to', 'not']], // ABC ~ DEF
   [/(?<![\p{L}\d)])~(?=\(|\p{L}(?!\p{L}))/gu, (_, before, after) => (/\p{L}[,.!]\s*$/u.test(before) && /^\p{Lu}\W*$/u.test(after) ? undefined : ['not', 'is similar to'])], // ~p, but not "Love, ~K"
   [new RegExp(`(?<=${LETTER}\\s*)~(?=\\s*${LETTER})`, 'gu'), () => ['is similar to', 'not']], // a ~ b
@@ -76,7 +86,7 @@ const RULES: [sign: RegExp, words: (found: string, before: string, after: string
   [/(?<=\p{N})['’](?![\p{L}'’])/gu, (_, before, after, closes) => (closes ? undefined : ENDS.every((end) => end.test(`${before}'${after}`)) ? ['prime', 'feet'] : measure(before, ['foot', 'feet', 'minutes']))],
   [/(?<=\p{N})(?:["”]|''|’’)/gu, (_, before, __, closes) => (closes ? undefined : measure(before, ['inch', 'inches', 'seconds']))], // 2", but not "Room 5"
   [/∆(?=\s?\p{L})/gu, (_, __, after) => (/^\s?\p{Lu}{3}/u.test(after) ? ['triangle', 'change in'] : ['change in', 'triangle'])], // ∆ABC, ∆x. The Greek letter Δ is said.
-  [/(?<=\d\s?)˚/g, () => ['degrees']], // 90˚ with a small ring. The real degree sign is said.
+  [new RegExp(`[${MEANT}]`, 'g'), (found) => [MEANS[found]]], // 90˚ with a small ring too. The real degree sign is said.
   [/(?<=(?<![\p{L}:\\])\p{Lu}\s?)\\(?=\s?\p{Lu}(?!\p{L}))/gu, () => ['without']], // A \ B
 ];
 
@@ -105,32 +115,41 @@ function groupings(text: string): Lost[] {
 }
 
 /** Shapes that a voice passes over, and what to call them. It does say □, ■, △, • and 🍎. */
-const SHAPE: Record<string, string> = { '●': 'dot', '⬤': 'dot', '○': 'circle', '◯': 'circle', '★': 'star', '☆': 'white star', '▲': 'black triangle', '▼': 'upside-down triangle', '◇': 'diamond', '◊': 'diamond', '♡': 'heart' };
+const SHAPE: Record<string, string> = { '●': 'dot', '⬤': 'dot', '○': 'circle', '◯': 'circle', '★': 'star', '☆': 'white star', '▲': 'black triangle', '▼': 'black upside-down triangle', '▽': 'upside-down triangle', '◇': 'diamond', '◊': 'diamond', '♡': 'heart', '|': 'tally mark' };
 export const SHAPES = Object.keys(SHAPE).join('');
-const ANY = new RegExp(`[\\^|{}[\\]~·(!'’"”∆˚\\\\${SHAPES}]`); // most lines have none of them
-/** Three shapes side by side, also with some that are said: "▲ △ ▲ △" */
-export const ROW = new RegExp(`[■-◿${SHAPES}](?:\\s?[■-◿${SHAPES}]){2}`);
-const ONLY_SHAPES = new RegExp(`^[\\s\uFFFC]*[${SHAPES}][\\s\uFFFC${SHAPES}]*$`);
-/** "●●●" and "● ● ●", but "●●● ●●" are two. */
-const SAME = new RegExp(`([${SHAPES}])(?:\\1+|(?: \\1)+)?`, 'gu');
+const ANY = new RegExp(`[\\^{}[\\]~·(!'’"”∆<>\\\\${MEANT}${SHAPES}]|/\\s?[-–—]`); // most lines have none of them
+const DRAWN = `[■-◿${SHAPES}]`; // also the shapes that are said, as in "▲ △ ▲ △"
+/** Three of them side by side. */
+export const ROW = new RegExp(`${DRAWN}(?:\\s?${DRAWN}){2}`);
+/** "● How many cells?" and "● ____", but not "● ●● ●●●" */
+const BULLET = new RegExp(`^\\s*[${SHAPES}]\\s*(?!${DRAWN})\\S`);
+/** Shapes at the end of a line with nothing but room to write beside them */
+const LAST = `[\\s\uFFFC]*[${SHAPES}](?:\\s*[${SHAPES}])*[\\s\uFFFC]*$`;
+const [ONLY_SHAPES, AFTER_WORDS] = [new RegExp(`^${LAST}`), new RegExp(`[?:]${LAST}`)];
+/** "●●●" and "● ● ●", but "●●● ●●" are two, and "● ●● ●●●" three. */
+const SAME = new RegExp(`([${SHAPES}])(?:\\1+|(?: \\1(?![${SHAPES}]))+)?`, 'gu');
 const IN_SUM = new RegExp(`[${SHAPES}]\\s?[-−–—+=×÷<>]|[-−–—+=×÷<>]\\s?[${SHAPES}]`, 'u');
-/** The words of a line that make the row of dots beside it something to count. */
-export const COUNTS = /\b(?:how many|count|counting|numbers?|more|fewer|less|compare|equal|add|total|altogether|in all|fraction|pattern|next)\b/i;
+/** The words of a line that make the row of dots beside it something to count. Tally marks are nothing else. */
+export const COUNTS = /\b(?:how many|count|counting|tally|numbers?|more|fewer|less|compare|equal|add|total|altogether|in all|fraction|pattern|next)\b|\|{3}/i;
 
 /** The words of a line without its number and the names of shapes: nothing of "3. ●● ____ dots". */
-export const besideShapes = (text: string) => text.replace(/^\s*\(?(?:\d{1,3}|\p{L})[.)]\s|\b(?:dots|circles|stars|triangles|diamonds|hearts|shapes)\b/giu, '');
+export const besideShapes = (text: string) => text.replace(/^\s*\(?(?:\d{1,3}|\p{L})[.)]\s|\b(?:dots|circles|stars|triangles|diamonds|hearts|shapes|tally marks)\b/giu, '');
 
 /** Shapes to count or to work with: "How many? ● ● ● ● ●", "●●● + ●● =" and "★ + 5 = 12", but not "★★★ Bonus ★★★", "○ 6 ○ 8" or "● How many cells?" */
 function shapes(text: string): Lost[] {
   const [rest, isRow] = [besideShapes(text), ROW.test(text)];
   const inSum = IN_SUM.test(text) && MATH.test(text);
   const alone = isRow ? !/\p{L}{2}/u.test(rest) : ONLY_SHAPES.test(rest);
-  if (!inSum && !alone && !(isRow && COUNTS.test(text))) return [];
-  return Array.from(text.matchAll(SAME)).flatMap(({ 0: found, 1: shape, index: from }) => {
-    const count = found.replaceAll(' ', '').length;
-    if (count === 1 && !inSum && /^\s*$/.test(text.slice(0, from))) return []; // a bullet
-    const words = count > 1 ? [`${count} ${SHAPE[shape]}s`, Array(count).fill(SHAPE[shape]).join(' ')] : [SHAPE[shape]];
-    return [{ from, to: from + found.length, words, ...(alone && !inSum && { alone }) }];
+  const asked = COUNTS.test(text) && (isRow || AFTER_WORDS.test(text));
+  if (!inSum && !alone && !asked) return [];
+  const rows = Array.from(text.matchAll(SAME), ({ 0: found, 1: shape, index: from }) => ({ name: SHAPE[shape], count: found.replaceAll(' ', '').length, from, to: from + found.length }));
+  if (!inSum && BULLET.test(text)) rows.shift();
+  const several = rows.some(({ count }) => count > 1);
+  return rows.flatMap(({ name, count, from, to }) => {
+    if (text[from] === '|' && !alone && !text.includes('||')) return []; // "x = 2 | x = 5"
+    if (count === 1 && !inSum && !isRow && /[○◯☆♡◇◊▽]/.test(text[from])) return []; // a circle to tick
+    const words = several ? [`${count} ${name}${count > 1 ? 's' : ''}`, Array(count).fill(name).join(' ')] : [name];
+    return [{ from, to, words, ...(alone && !inSum && { alone }) }];
   });
 }
 
