@@ -11,8 +11,8 @@ const ORDER = starts(ORDERS);
 const STARTS = starts(`${ORDERS}|what|why|how|which|who|whose|when|where`);
 const LATER = new RegExp(`\\b(?:and|to|then)\\s+(?:${ORDERS})\\b`, 'i');
 const THEN_WRITE = /\b(?:and|then)\s+(?:write|explain|describe|draw|list)\b/i;
-const HINT = /\?\s+(?:use|refer|look|think|remember|hint)\b[^?]*$/i; // "What do you notice? Use the graph."
-const LONG = /\b(?:explain|describe|why|discuss|justify|compare|contrast|(?:an?|one|two|three|\d)(?: [\w-]+){0,2} paragraphs?|paragraph form|sentences|reasons|in your own words)\b|\bshow (?:all )?(?:your|all) (?:work|working|steps|reasoning)\b/i;
+const HINT = /\?\s+(?:use|refer|look|think|remember|hint|be|see|check|support|include|cite|pick|try|make sure|do not|don['’]t)\b[^?]*$/i; // "What do you notice? Use the graph."
+const LONG = /\b(?:explain|describe|why|discuss|justify|compare|contrast|(?:an?|one|two|three|\d)(?: [\w-]+){0,2} paragraphs?|paragraph form|(?<!\b(?:the|these|each|following) )sentences|reasons|in your own words)\b|\bshow (?:all )?(?:your|all) (?:work|working|steps|reasoning)\b/i;
 // Steps to carry out, not questions to answer in writing.
 export const DO = /^(?:copy|read|put|place|add|turn|open|close|cut|light|measure|fill|pour|wait|use|look|listen|watch|take|make|place|remove|stir|heat|repeat|record|complete|colou?r|glue|stick|fold|connect|check|bring|remember|do not|don't|never|always|wear|wash|collect|set up|study|refer|work with|go|start|press|click)\b/i;
 export const HOUSEKEEPING = /^(?:name\b\W*(?:date|class|period|$)|(?:write|put|print) (?:your (?:full )?(?:name|initials|class|date|answers?|work|working)|in|on|neatly)\b|show (?:all )?(?:your|all) (?:work|working|steps)\W*$|find a (?:partner|quiet)|list of\b|(?:learning|lesson) (?:goal|objective|target|intention)|objectives?\b|success criteria|(?:i|we) (?:can|will)\b)/i;
@@ -64,7 +64,9 @@ export const lettered = (b: TextBlock) => !!b.sub || (b.list ? /Letter$/.test(b.
 const numbered = (b: Block | undefined) => !!b && b.kind !== 'table' && b.kind !== 'heading' && !!label(b);
 /** "5 + 7 =" */
 export const isSum = (b: Block | undefined) => !!b && b.kind !== 'table' && b.kind !== 'heading' && /=\s*$/.test(words(b));
-const endsAsking = (text: string) => /\?["”’)\]]*$/.test(text);
+/** What may stand after a question: "(2 pts)", "[3]", "/4", "*" or "(Hint: look at the graph)". */
+const ASIDE = /(?<!\s)\s*(?:[([][^()[\]]*[)\]]|\/\s?\d+|\*+)\s*$/;
+const endsAsking = (text: string): boolean => /\?["”’)\]]*$/.test(text) || (ASIDE.test(text) && endsAsking(text.replace(ASIDE, '')));
 /** It asks for an answer, or has a place for one. */
 export const asksFor = (b: Block) => hasBlank(b) || (b.kind !== 'table' && (QUESTION_MARK.test(words(b)) || ORDER.test(words(b)) || isSum(b) || isStated(b) || isPair(b)));
 /** "1." in a cell of its own only numbers what stands next to it. */
@@ -492,6 +494,7 @@ export function questionFor(blocks: Block[], i: number): TextBlock {
 
 const isQuestionItem = (blocks: Block[], i: number) => numbered(blocks[i]) && !isOption(blocks, i);
 const PART_MARK = /^(?:[IVX]+|[A-Z])$/;
+const isRoman = (mark: string) => /^[IVX]+$/.test(mark);
 const isPart = (b: Block | undefined) => !!b && b.kind !== 'table' && !!b.part;
 /** "Question 1" or "4. (2 points)" with its words on the next line. */
 const isAlone = (b: TextBlock) => !hasBlank(b) && !bare(b).replace(POINTS, '');
@@ -522,7 +525,34 @@ export function goesOnWith(blocks: Block[], i: number): TextBlock | undefined {
 const listBelow = (blocks: Block[], i: number) => isQuestionItem(blocks, i + 1) && !isPart(blocks[i + 1]) && !(PART_MARK.test(label(blocks[i + 1] as TextBlock)) && isPart(blocks[i - 1])) && !goesOnWith(blocks, i);
 /** A table with numbered questions in it. */
 const asksInside = (b: Block | undefined) => b?.kind === 'table' && b.rows.flat().some(([first]) => numbered(first));
-const isOrder = (blocks: Block[], i: number, b: TextBlock) => b.kind === 'paragraph' && !sectionTitle(b) && !isRoom(b) && ORDER.test(words(b)) && !DO.test(words(b)) && !HOUSEKEEPING.test(words(b)) && !isDirections(words(b)) && (!listBelow(blocks, i) || isBetween(blocks, i)) && !asksInside(blocks[i + 1]) && !pairBelow(blocks, i);
+// Orders that the rules above do not know, but that end in something to hand in: not "Use the word bank.", but "Use both words in one sentence."
+const TASK = starts('add|subtract|multiply|divide|count|classify|sort|order|arrange|interpret|infer|reflect|create|design|brainstorm|paraphrase|restate|retell|reduce|express|shade|trace|spell|annotate|highlight|cross out|decide|change|quote|make(?! sure)|measure|record|copy|colou?r|complete|use(?=\\b.*\\bin (?:a|one|two|your own) (?:\\w+ )?sentences?)');
+/** "Use the map to find the distance.", "Read the poem and summarize it.", but not "You will learn to write a letter." */
+const THEN_ASKS = new RegExp(`^(?:use|read|look|study|listen|watch|refer|work|cut|take|collect)\\b.*${LATER.source}`, 'i');
+/** "Bonus: …" announces a task, whatever it says. */
+const EXTRA = /^(?:bonus|extra credit|challenge|exit (?:ticket|slip))\b.{0,20}?[:–—-]\s*\S/i;
+/** "How many are left", "Is 17 prime or composite" */
+const NO_MARK = /(?:^|[.?!:]\s+)(?:(?:what|why|how|which|who|whose|when|where)\s+(?:[\w-]+\s+){0,2}?(?:is|are|was|were|do|does|did|can|could|will|would|should|has|have|had)\s|(?:is|are|was|were|do|does|did|can|could|would|should|has|have)\s+(?:[\w-]+\s+)+[\w-]+)[^.?!:]*$/i;
+/** "Hypothesis:" */
+const isBareLabel = (b: Block | undefined) => b?.kind === 'paragraph' && !numbered(b) && /^[^.?!:]{2,40}:$/.test(words(b)) && !FORM_LINE.test(words(b)) && !/^(?:procedure|steps?|methods?|directions?|instructions?|note)\b/i.test(words(b));
+/** "Hypothesis:" or "My favorite color is" with nothing after it, not even on the next line. */
+function isUnfinished(blocks: Block[], i: number): boolean {
+  const next = blocks[i + 1];
+  const isOpen = (b?: Block) => b?.kind === 'paragraph' && !numbered(b) && !hasBlank(b) && /\s\S*[\p{L})]$/u.test(words(b)) && OPEN.test(words(b));
+  return [isBareLabel, isOpen].some((left) => left(blocks[i]) && (!next || startsNew(next) || isQuestionItem(blocks, i + 1) || left(next)));
+}
+/** A picture, a table or a row of words to choose from, as it stands between directions and their list. */
+const isBank = (b: Block | undefined) => isFigure(b) || (b?.kind === 'paragraph' && !numbered(b) && !hasBlank(b) && (/^word (?:bank|box)\b/i.test(words(b)) || even(words(b)).split('\t').length > 2));
+/** A line without a number that asks for something. The rules know too little to give it a box, or there is a doubt about its place. */
+function mayAsk(blocks: Block[], i: number, b: TextBlock, inTable: boolean): boolean {
+  const text = words(b);
+  if (b.kind !== 'paragraph' || numbered(b) || isRoom(b) || HOUSEKEEPING.test(text) || isDirections(text) || /^answer (?:in|as)\b[^:?]*$/i.test(text)) return false;
+  if ((listBelow(blocks, i) && !isBetween(blocks, i)) || asksInside(blocks[i + 1]) || pairBelow(blocks, i)) return false;
+  if (speaksOfList(text) && !QUESTION_MARK.test(text) && isBank(blocks[i + 1]) && blocks[i + 2] && (isQuestionItem(blocks, i + 2) || hasBlank(blocks[i + 2]))) return false;
+  if (lineAsks(blocks, i, b, text) || isUnfinished(blocks, i) || EXTRA.test(text)) return true;
+  if (sectionTitle(b) && (!/[.:]\W*$/.test(text) || speaksOfList(text))) return false; // "Solve equations", or "Circle the correct answer." over the questions
+  return (ORDER.test(text) && !DO.test(text)) || (!inTable && ![CHOOSES, TRUE_FALSE, GENERAL].some((points) => points.test(text)) && [TASK, THEN_ASKS, NO_MARK].some((order) => order.test(text)));
+}
 /** Statements with "T   F" stand below. In a table only for a line that speaks of them. */
 function pairBelow(blocks: Block[], i: number): boolean {
   const [line, next] = [blocks[i], blocks[i + 1]];
@@ -568,7 +598,7 @@ function itemAsks(blocks: Block[], i: number, b: TextBlock, text: string, lead: 
   const question = run && (blocks[run.question] as TextBlock);
   if (question?.letters === 'parts' || asks(text) || TRUE_FALSE.test(text)) return true;
   if (DO.test(text)) return false;
-  return !/[.!]$/.test(text) || TRUE_FALSE.test(lead) || (question ? asks(words(question)) : ORDER.test(lead));
+  return !/[.!]$/.test(text) || TRUE_FALSE.test(lead) || (question ? asks(words(question)) : ORDER.test(lead) || (endsAsking(lead) && EACH.test(lead))); // "What is wrong with these sentences?"
 }
 
 /** The number of the first line above or below that has one, also inside a table. The letters of choices and parts do not count. */
@@ -584,12 +614,17 @@ const isAsked = (b: TextBlock) => asksOnItsOwn(b) || (endsAsking(bare(b)) && !TR
 /** "The sun is hot.", but not "Read the text." or "Circle the best answer." */
 const isFact = (text: string) => /\S\s+\S+\s+\S+\s*[.!]$/.test(text) && !DO.test(text) && !speaksOfList(text);
 /** "II. Short answer", but not "II. What is salt?" or "II. The sun is hot." */
-const isTitle = (b: TextBlock) => !isAsked(b) && !isStated(b) && !isFact(bare(b));
+const isTitle = (b: TextBlock) => isDirections(bare(b)) || (!isAsked(b) && !isStated(b) && !isFact(bare(b)));
+/** "A. Underline the verb." over "1. She runs.", which asks nothing without it. Not over "1. ____", nor "A. Name a river." over "1. Why is it cold?" */
+function isOverItems(blocks: Block[], i: number): boolean {
+  const [b, k] = [blocks[i] as TextBlock, nextItem(blocks, i)];
+  const item = blocks[k] as TextBlock;
+  return !isStated(b) && (!endsAsking(bare(b)) || EACH.test(bare(b))) && numbered(item) && /^\d/.test(label(item)) && !isAlone(item) && !isRoom(item) && !asks(bare(item)) && !blocks.slice(i + 1, k).some(asksFor);
+}
 /** Marks the titles of parts that have a number: "II. Short answer" over questions 4 to 6, "B. Essay" over one task, or "3. True or false?" over its list. */
 function markParts(blocks: Block[]): void {
   // The letters of choices do not count.
   const marks = blocks.map((b, i) => (numbered(b) && PART_MARK.test(label(b as TextBlock)) && !lettersAt(blocks, i) ? label(b as TextBlock) : ''));
-  const isRoman = (mark: string) => /^[IVX]+$/.test(mark);
   const follows = (one = '', other = '') => isRoman(one) === isRoman(other) && (isRoman(other) || other.charCodeAt(0) === one.charCodeAt(0) + 1);
   const outlines: number[][] = []; // the lines "A. …", "B. …", "C. …" of a sheet, or "I. …", "II. …"
   for (const [i, b] of (blocks as TextBlock[]).entries()) {
@@ -610,7 +645,7 @@ function markParts(blocks: Block[]): void {
     });
     // One of them shows it for all. "A. osmosis" between questions 4 and 5 is only a part of 4, but "C. Vocabulary" there is not.
     const known = !/^[AI]$/.test(first) || stands.some(({ sure }) => sure) || outline.slice(1).some((i) => /^\d/.test(numberNear(blocks, i, -1)));
-    outline.forEach((i, k) => { if (known && (stands[k].over || stands[k].sure) && isTitle(blocks[i] as TextBlock)) (blocks[i] as TextBlock).part = true; });
+    outline.forEach((i, k) => { if (known && (stands[k].over || stands[k].sure) && (isTitle(blocks[i] as TextBlock) || isOverItems(blocks, i))) (blocks[i] as TextBlock).part = true; });
   }
 }
 
@@ -661,15 +696,16 @@ function spaceBelow(blocks: Block[], i: number): 'sure' | 'maybe' | undefined {
     const later = blocks[k];
     if (isLine(later)) return 'sure';
     if (lettersAt(blocks, k)?.are === 'choices') continue; // "d) other: ____" has no room for the other choices
-    if (startsNew(later) || isQuestionItem(blocks, k)) return;
+    if ((startsNew(later) && !(k === i + 1 && /^word (?:bank|box)\b/i.test(words(later as TextBlock)))) || isQuestionItem(blocks, k)) return;
     if (later.kind === 'table' ? !hasBlank(later) : isOption(blocks, k)) continue;
     const said = later.kind === 'table' ? '' : words(later);
     if (FORM_LINE.test(said) || (!step && /\?\s*\uFFFC/.test(said))) return; // "Who did it? ____" is the space of "Read the text.", not of "What happened?"
     if (hasBlank(later) && !(long && later.kind !== 'table')) {
       if (later.kind !== 'paragraph' && isOption(blocks, i + 1)) return; // something new after the choices
       // The place is surely for it when the next question comes after that, or when it says so: "Speed: ____ m/s", "Because ____".
-      const says = later.kind === 'table' ? FIGURE.test(text) || long || isLines(later) || (!apart && !endsAsking(text)) : /^(?:\S+\s+){0,3}\S*\s*[:=]\s*\uFFFC|^\S*\s*\uFFFC/.test(said) || (!apart && POINTS_UP.test(said));
-      return step || says || isInRow(blocks, i, k) ? 'sure' : apart ? undefined : 'maybe';
+      const labelled = /^(?:\S+\s+){0,3}\S*\s*[:=]\s*\uFFFC|^\S*\s*\uFFFC/.test(said);
+      const says = later.kind === 'table' ? FIGURE.test(text) || long || isLines(later) || (!apart && !endsAsking(text)) : !apart && (labelled || POINTS_UP.test(said) || speaksOfList(text));
+      return step || says || isInRow(blocks, i, k) ? 'sure' : apart && !labelled ? undefined : 'maybe';
     }
     if (asks(said)) return HOUSEKEEPING.test(said) && blocks.slice(k + 1, k + 2).some((line) => isLine(line) || isLines(line)) ? 'sure' : undefined; // "Show your work." above the line
     apart ||= later.kind === 'paragraph' && !!said && !isNote(later) && !DO.test(said) && !/:\W*$/.test(said) && !isShown(blocks[k - 1]); // a picture may have a line of words under it
@@ -766,7 +802,8 @@ function openRows(table: TableBlock, questions: Map<Block[], Block[]>): Block[][
     const next = table.rows[r + 1];
     const below = isSpace(table, r + 1) && next.length >= row.length && heads[r + 1] === r; // the places under the questions are for them
     if (names || below) return [];
-    if (!row.some((_, c) => isToFill(table, r, c))) return isExample(row) ? [] : rest.filter((cell) => !hasPlaceBeside(row, cell, grid));
+    const labels = row.every((cell) => !cell.length || isBareLabel(cell[0])); // not "Materials:" next to "3 beakers"
+    if (!row.some((_, c) => isToFill(table, r, c))) return isExample(row) ? [] : rest.filter((cell) => !hasPlaceBeside(row, cell, grid) && (labels || !isBareLabel(cell[0])));
     // In "1. … | 2. … | (empty)" the place is for 2, so 1 has none.
     const starts = heads[r] === undefined || heads[r] === r ? startsIn(row).filter((c) => rest.includes(row[c]) && !questions.has(row[c])) : [];
     return starts.flatMap((from, k) => {
@@ -819,11 +856,13 @@ function lastOf(blocks: Block[], i: number): number {
 function spaces(blocks: Block[], from = 0, to = blocks.length - 1): Map<number, 1 | 3> {
   const found = new Map<number, 1 | 3>();
   let lead = '';
+  let part = ''; // the letter or number of the part that `lead` is the title of
   for (let i = from; i <= to; i++) {
     const b = blocks[i];
     if (b.kind === 'table' || isOption(blocks, i)) continue;
+    if (part && PART_MARK.test(label(b)) && isRoman(label(b)) === isRoman(part) && !lettersAt(blocks, i)) lead = ''; // "C. …" is not under "B. Underline the verb."
     if (wantsAnswer(blocks, i, lead)) found.set(lastOf(blocks, i), LONG.test(b.kind === 'picture' ? lead : bare(b)) ? 3 : 1);
-    if ((!numbered(b) || b.part) && b.kind !== 'equation' && b.kind !== 'picture') lead = words(b);
+    if ((!numbered(b) || b.part) && b.kind !== 'equation' && b.kind !== 'picture') [lead, part] = [words(b), b.part ? label(b) : ''];
   }
   return found;
 }
@@ -869,7 +908,7 @@ function maybeAsks(blocks: Block[], i: number): boolean {
 }
 
 /** Numbered lines, orders and pictures with nowhere to answer. Some are only steps to follow, so the teacher is told and decides. */
-export function withoutSpace(blocks: Block[]): number[] {
+export function withoutSpace(blocks: Block[], inTable = false): number[] {
   const answered = new Set(blocks.flatMap((b, i) => (b.kind !== 'table' && b.answer ? [questionFor(blocks, i)] : [])));
   const hasBox = (cell: Block[]) => cell.some((b) => hasBlank(b) || (b.kind !== 'table' && b.answer));
   return blocks.flatMap((b, i) => {
@@ -878,13 +917,13 @@ export function withoutSpace(blocks: Block[]): number[] {
       const gaps = b.rows.some((row, r) => isSpace(b, r) || row.some((_, c) => isEmptyCell(b, r, c))); // then "1." next to nothing but words is an example
       const lists = listsOf(b);
       const asked = new Set(questionsIn(b).values()); // the letters of these may stand in another row
-      const lacks = (cell: Block[], row: Block[][]) => withoutSpace(lists.get(cell) ?? []).length && !(isSign(cell) && (gaps || row.some((inside) => hasBox(inside) || asked.has(inside))));
+      const lacks = (cell: Block[], row: Block[][]) => withoutSpace(lists.get(cell) ?? [], true).length && !(isSign(cell) && (gaps || row.some((inside) => hasBox(inside) || asked.has(inside))));
       return lettersAt(blocks, i)?.are !== 'choices' && b.rows.some((row) => !pairInRow(row) && row.some((cell) => lacks(cell, row))) ? [i] : [];
     }
     if (answered.has(b) || isOption(blocks, i) || (isNote(b) && answered.has(blocks[i - 1] as TextBlock))) return [];
     if (b.kind === 'picture') return !lettersAt(blocks, i) && !isNumberOnly(blocks, i - 1) && maybeAsks(blocks, i) ? [i] : [];
     if (isQuestionItem(blocks, i) && isAlone(b) && blocks.slice(i + 1, nextItem(blocks, i)).some((line) => asksFor(line) || (line as TextBlock).answer)) return []; // its words are on the next lines
-    const asked = isQuestionItem(blocks, i) || isOrder(blocks, i, b) || isOverFact(blocks, i) || (b.kind === 'heading' && (!!b.list || TYPED_LABEL.test(words(b))) && endsAsking(words(b)));
+    const asked = isQuestionItem(blocks, i) || mayAsk(blocks, i, b, inTable) || isOverFact(blocks, i) || (b.kind === 'heading' && (!!b.list || TYPED_LABEL.test(words(b))) && endsAsking(words(b)));
     return !asked || hasBlank(b) || hasParts(blocks, i, b) || spaceBelow(blocks, i) === 'sure' ? [] : [i];
   });
 }

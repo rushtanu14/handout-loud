@@ -1279,3 +1279,52 @@ test('a question that does not say what it asks about may have parts under it, s
     assert.deepEqual(outcome(`1. ${question}`, ...options.map((o, i) => `${'abc'[i]}) ${o}`)), [[`Answer to 1. ${question}`], []]);
   }
 });
+
+test('a question without a number keeps its box when points or a note stand after it', () => {
+  const question = 'What is the slope of a horizontal line?';
+  for (const after of ['(2 pts)', '[3]', '(3)', '/4', '*', '(Use complete sentences.)', '(circle one)', '(Hint: look at the graph)', '(See page 12.) (2 points)', 'Be specific.', 'Use the graph.']) {
+    for (const before of ['', 'Bonus: ', '• ']) {
+      const [names, without] = outcome('1. What is iron?', `${before}${question} ${after}`);
+      assert.deepEqual([names.length, without], [2, []], before + after);
+    }
+  }
+  assert.deepEqual(outcome('Have you ever seen a whale? Whales are the largest animals on Earth.', 'It is cold (why?) and dark.'), [[], []]);
+});
+
+test('a line without a number that asks for something is listed when the rules know too little to give it a box', () => {
+  for (const line of [
+    'Bonus: Use two vocabulary words in one sentence.', 'Challenge - Make up your own problem.', 'Shade 3/4 of the circle.', 'Add 3/4 and 1/8.', 'Classify each triangle.', 'Complete the pattern: 2, 4, 6',
+    'Use the map to find the distance from Dallas to Austin.', 'Read the poem and summarize it.', 'How many apples are there', 'What do you think will happen next and why', 'Is 17 prime or composite', 'My favorite color is',
+  ]) {
+    assert.deepEqual(outcome('Iron is a metal.', line), [[], [1]], line);
+    assert.deepEqual(outcome(line, '____________________')[1], [], line); // a line to write on is its place
+  }
+  assert.deepEqual(outcome('Iron is a metal.', p(run('Explain the water cycle.', BOLD))), [[], [1]]);
+  assert.deepEqual(outcome('Hypothesis:', 'Materials:', 'Conclusion:'), [[], [0, 1, 2]]);
+  assert.deepEqual(outcome('How sure are you? Circle one.', '1     2     3     4', 'I need help with: ____')[1], [0]);
+  assert.deepEqual(outcome(words([['Main idea:'], ['Detail 1:'], ['Detail 2:']])), [[], [0]]);
+  assert.deepEqual(outcome(words([['Materials:', '3 beakers'], ['Time:', '20 minutes']])), [[], []]);
+  // Titles, notes, facts and directions over their own list are no tasks.
+  for (const lines of [
+    ['How plants make food'], ['Use complete sentences.'], ['Read the story carefully.'], ['Materials: beaker, salt, water'], ['Materials:', '3 beakers'], ['Hypothesis:', '____________________'], ['Name:', 'Date:'], ['Score:'],
+    ['In this lab you will measure and compare three liquids.'], ['Plants use sunlight to make food and then store it.'], ['Be sure to explain your reasoning.'], ['You may use a calculator to check your work.'],
+    ['Complete the sentences.', 'The sun is a ____.', 'Ice is ____ water.'], ['Change each verb to the past tense.', 'they run ____', 'we sing ____'], ['Complete the table.', words([['Word', 'Meaning'], ['brave', '']])],
+    ['Choose the word that best completes each sentence.', 'abundant     reluctant     peculiar', '1. The cat made a ____ sound.'], ['Circle the best word for each sentence.', 'Word bank: iron, salt', '1. The heart is ____.'],
+  ]) assert.deepEqual(outcome(...lines)[1], [], lines[0]);
+  assert.deepEqual(withoutSpace(read(p(run('Compare and Contrast', BOLD)) + p(run('Circle the correct answer.', BOLD))).blocks), []);
+});
+
+test('directions with a letter or a Roman numeral over their own numbered list are titles, a question there keeps its box', () => {
+  const lists = [['1. She (go, goes) to school.', '2. They (was, were) late.'], ['3. The dog ran home.', '4. My sister sings.'], ['1. iron', '2. salt']];
+  for (const [one, two, three] of [['A.', 'B.', 'C.'], ['I.', 'II.', 'III.'], ['A)', 'B)', 'C)']]) {
+    const [names, without] = outcome(`${one} Circle the correct word in parentheses.`, ...lists[0], `${two} Underline the verb in the sentence.`, ...lists[1], `${three} Name a sea.`);
+    assert.deepEqual([names, without], [[...lists[0], ...lists[1], `${three} Name a sea.`].map((l) => `Answer to ${l}`), []], one);
+    assert.deepEqual(outcome(`${one} Translate the sentences.`, ...lists[0], `${two} Write the symbol for the word.`, ...lists[2])[1], []);
+  }
+  assert.deepEqual(outcome('A. What is wrong with these sentences?', '1. She go to school.', 'B. Solve the word problems.', '1. Ann buys 2 pens. How many are left?')[0], ['Answer to 1. She go to school.', 'Answer to 1. Ann buys 2 pens. How many are left?']);
+  // These ask something themselves, or the numbers under them are only lines to write on.
+  assert.deepEqual(outcome('A. Describe the experiment.', '1. What did you do?', 'B. Name two rivers.', '1. ____', '2. ____')[0], ['Answer to A. Describe the experiment.', 'Answer to 1. What did you do?', 'Question B, blank 1 of 2, after Name two rivers', 'Question B, blank 2 of 2, after Name two rivers']);
+  assert.deepEqual(outcome('3. Read the text.', 'A. Name the hero.', '4. gold', '5. tin')[0], ['Answer to 3A. Name the hero.', 'Answer to 4. gold', 'Answer to 5. tin']);
+  // The order of one part does not go on in the next.
+  assert.deepEqual(outcome('A. Translate the sentences.', '1. I am here.', 'B. The sun is a star.'), [['Answer to 1. I am here.'], [2]]);
+});
