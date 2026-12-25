@@ -2,7 +2,7 @@
 import { SiteHeader } from "@/components/site";
 
 const LIMITS = [
-  ["It is a close preview, not a screen reader.", "The words come close to NVDA at its default settings. It has not been checked against a real screen reader yet, and nobody blind has tried it yet."],
+  ["It is a close preview, not a screen reader.", "The words come close to NVDA at its default settings. It has not been checked against a real screen reader yet, and nobody blind has tried it yet. Other screen readers differ. JAWS, for one, may say the underscores of a blank, but that still gives the student no place to write."],
   ["It does not write for you.", "You type each description, and each equation that is only a picture, because you know what the question needs. For math typed as text it suggests the equation, and you check it."],
   ["It flags many directions that need sight or a pen, not all of them.", "Read each line once with your eyes off the page."],
   ["It opens Word files ending in .docx, in English.", "It does not read PDFs, scans or photos, and it does not read chemistry, charts or SmartArt."],
@@ -11,11 +11,12 @@ const LIMITS = [
 
 const NEIGHBOURS = [
   ["Word's own checker", "https://support.microsoft.com/en-us/office/rules-for-the-accessibility-checker-651e08f2-0fc3-4e10-aaca-74b4a67101c1", "Start there. It is already in Word, and it finds pictures with no description and tables with no header row. Its list of rules does not mention silent blanks or math typed as text, and you do not hear the page."],
-  ["SunoPaper", "https://debi910.github.io/sunopaper/check.html", "Better for exams. It turns a question paper into a practice exam that can read itself aloud."],
+  ["SunoPaper", "https://debi910.github.io/sunopaper/", "Better for exams. It checks a question paper for some of the same spots, blanks among them, and turns it into a timed practice exam that can be taken with the lights out."],
   ["A11yra", "https://github.com/hxrshx247-creator/A11yra", "Better for handouts that are only read. It checks headings, pictures, tables and links, repairs the Word file, and makes a page with settings for low vision and dyslexia."],
   ["ReadableSTEM", "https://readablestem.com", "Better for PDFs and scans full of equations. It turns them into accessible pages."],
   ["Slide X-ray", "https://github.com/NL-Hackerton/slide-xray", "Better for PowerPoint. It plays each slide, helps you fix it and saves a new .pptx."],
   ["Earshot", "https://earshot-ruddy.vercel.app/", "Better for PDF worksheets as they are. It draws the reading path and counts the key presses to each question."],
+  ["Answerable", "https://devpost.com/software/answerable-3uketp", "Better when all you have is a photo of the sheet. It turns a clean printed page into a form with a named place for each answer."],
 ];
 
 export function About() {

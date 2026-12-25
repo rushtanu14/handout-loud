@@ -24,12 +24,13 @@ student can complete.
   device.
 - Checks that give a reason and a fix in place: silent blanks, signs such as ~ and [ ] that are left out, pictures with no
   description, math typed as text, pictures that are really equations, bold text posing as a heading, directions that rely
-  on color, position, how words look or a pen, a title where the names of the columns should be, lines a), b), c) that may
-  be choices or parts, gaps such as "c_t" that may be a place to write.
+  on color, position, how words look or a pen, words about a picture that is not in the file, words and columns that are only
+  set apart by space, a title where the names of the columns should be, lines a), b), c) that may be choices or parts, gaps such
+  as "c_t" that may be a place to write.
 - Two piles. What is certain takes one press, and each kind can be heard before and after: the answer boxes, typed math whose
-  raised letters are in the file, minus signs, ratios, analogies, long division, and headings. The rest asks the teacher, one spot at a time, in a form that hangs
-  from the strip it is about.
-- A line or a table that is no place to answer can lose its boxes, and get them back.
+  raised letters are in the file, minus signs, ratios, analogies, long division, word lists, matching columns, and headings. The
+  rest asks the teacher, one spot at a time, in a form that hangs from the strip it is about.
+- A line or a table that is no place to answer can lose its boxes, and get them back. An answer key gets none.
 - One list decides what is missing: the spots, the lines that ask something and have no box, and the parts of the file that could
   not be read. A sheet with no place to answer is on it too, until a line gets a box or the teacher says that they only read it.
   The sheet, the end and the start page go by it, and nothing is called ready while something is on it.
@@ -100,6 +101,7 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   text.ts       finds blanks and typed math in the words of a block
   signs.ts      which signs of a line are lost on a listener, and what they mean in words
   gaps.ts       what may be a gap to fill in and may be nothing: "c_t", or a wide space in a sentence
+  spaced.ts     words in a row and matching columns that are only set apart by space, and the same with commas or one under the other
   questions.ts  which lines are open questions, choices or parts, and which question a box belongs to
   boxes.ts      boxesOf(blocks) -> every answer box and its name, the same for the page and the words heard
   listen.ts     startSpeech(), hear(block, { level?, boxes? }) -> what is said and what is silent, say(...) -> its words,

@@ -2,8 +2,8 @@
 
 **Hear your Word worksheet before a student does.**
 
-"Speed: ____ m/s". On paper, the blank is right there. A screen reader says "Speed: m slash s", so a blind student never
-learns that something was asked, and the teacher who made the page never finds out.
+"Speed: ____ m/s". On paper, the blank is right there. NVDA, a free screen reader, says "Speed: m slash s" at its default
+settings, so a blind student never learns that something was asked, and the teacher who made the page never finds out.
 
 Handout Loud opens the Word file you already have and shows your own page. Yellow domes, like the ones at the edge of a train
 platform, lie wherever a blind student would miss something. You fix each spot where it is, and hand out one page that every
@@ -31,15 +31,16 @@ Open <http://localhost:8788> and press "Try the sample".
    button, to hear it.
 2. **Let it do what is certain.** One press puts in the answer boxes, turns typed math into equations where the raised
    letters are really in the file, writes a real minus where a hyphen can be nothing else, does the same for ratios,
-   analogies, and long division, and makes headings of lines that can be nothing else. In the sample that is 10 of 14 spots.
-   Each kind can be played before and after, and left out.
+   analogies, and long division, puts commas into word lists, reads matching columns one after the other, and makes headings of
+   lines that can be nothing else. In the sample that is 10 of 14 spots. Each kind can be played before and after, and left out.
 3. **Do what only you can.** A graph needs a description, and "the red line" needs other words. It asks and you type. It never
    makes up what a picture shows.
 4. **Turn the light off.** The screen goes black, the voice reads one question, and you answer it by ear. If you cannot, look
    at that question again. This tests the page. It is not what being blind is like.
 5. **Hand it out.** The student's page is there to try before you save it. It is one file with real headings, math a screen
    reader can say, and a box with a name for each answer. It works offline and with the keyboard alone, and it gives the
-   answers as text for Classroom or an email. There is also a copy of your Word file with the same fixes in it.
+   answers as text for Classroom or an email. There is also a copy of your Word file with the same fixes in it, but without
+   the boxes.
 
 The browser keeps up to 20 worksheets with their fixes until you forget them or it clears them. If you hand out a corrected
 worksheet, its page offers to bring in what the student has already typed. An answer comes back only where the words of its
@@ -51,14 +52,17 @@ question are the same.
   brackets in "2 × (length + width)", the colons in "puppy : dog :: kitten : ____", the bracket of long division typed as
   "6)72", the dots of "0.333...", ~ and [ ], or a row of dots to count.
 - Gaps that may be a place to write or nothing, such as "c_t" or a wide space in a sentence. The teacher is asked.
-- Pictures with no description, and pictures that are really equations.
+- Pictures with no description, pictures that are really equations, and words about a picture that is not in the file.
+- Words set apart only by space. A word bank becomes one run of words, and a matching exercise is read straight across, as if
+  each word belonged to the letter beside it.
 - Math typed as text, such as x² where the 2 is only a small letter.
 - Lines that ask something and have no place to answer, a sheet that has none at all, and parts of the file that could not be
   read.
 - Bold lines that look like headings and are none, and tables whose first row is a title.
 - Directions that need sight or a pen: "the red line", "the graph on the right", "the underlined word", "circle the verb", a
   crossword. It finds many of them, not all.
-- A link that says one address and opens another, and a line such as "Answer key", because all below it goes to the student.
+- A link that says one address and opens another.
+- A line such as "Answer key", because all below it goes to the student. Nothing below it gets a box.
 
 ### What one press can fix
 
@@ -73,6 +77,9 @@ One press is only for what is certain, because a blind student cannot see that t
 - **Equations** where the raised letters are in the file, as in "x² - 5x + 6 = 0" or "9.8 m/s²", and sums with brackets, as in
   "2 × (4 + 3) =". Math with a typed ^, with a / that is not part of a unit, or with a root stays with the teacher, because
   "3^x+1" can be read in two ways.
+- **Word lists.** "inertia   net force   velocity" gets commas. Forms, sentences, and choices such as "a) red   b) blue" do not.
+- **Matching columns.** Two columns that are only set apart by space go one under the other, the left one first, where the right
+  one has the letters.
 - **Headings** for a short bold line that can be nothing else, such as "Part B". Never for a name line, a caption, a date, a rule such
   as "No calculators", a question, an order such as "Read the text", or a list of bold words.
 
@@ -120,7 +127,9 @@ everything for it, but it has never run, so there is no result yet. Once the pro
 
 Whoever repairs a line after that should give both numbers, the one of the first run and the new one.
 
-Before a page matters, listen to it with the screen reader the student uses.
+**Other screen readers say other things.** In [a test by Deque](https://www.deque.com/blog/dont-screen-readers-read-whats-screen-part-1-punctuation-typographic-symbols/)
+from 2014, JAWS and VoiceOver said the underscores of a blank and NVDA did not. Such a blank is heard, but it is still no place to
+write. So before a page matters, listen to it with the screen reader the student uses.
 
 ## What it does not do
 
@@ -216,12 +225,15 @@ These each do part of this, and may suit you better:
 - [Word's own accessibility checker](https://support.microsoft.com/en-us/office/rules-for-the-accessibility-checker-651e08f2-0fc3-4e10-aaca-74b4a67101c1)
   first of all. It is already in Word and finds pictures with no description and tables with no header row. Its list of rules does
   not mention silent blanks or math typed as text.
-- [SunoPaper](https://debi910.github.io/sunopaper/check.html) for exam papers.
+- [SunoPaper](https://debi910.github.io/sunopaper/) for exam papers. It checks them for some of the same spots, blanks among them,
+  and makes a timed practice exam out of them that can be taken with the lights out.
 - [A11yra](https://github.com/hxrshx247-creator/A11yra) for handouts that are only read. It gives back the repaired Word file and a
   reading page.
 - [ReadableSTEM](https://readablestem.com) for PDFs and scans full of equations.
 - [Slide X-ray](https://github.com/NL-Hackerton/slide-xray) for PowerPoint.
 - [Earshot](https://earshot-ruddy.vercel.app/) for PDF worksheets.
+- [Answerable](https://devpost.com/software/answerable-3uketp) when all there is is a photo of the sheet. It makes a form with a
+  named place for each answer out of a clean printed page.
 
 ## Credits
 
