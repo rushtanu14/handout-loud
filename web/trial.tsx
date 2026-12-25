@@ -1,7 +1,6 @@
 // A page for tests and builders, not for teachers: the dark, the light after it and the finish, wired the way the workspace can do it.
 import { StrictMode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { Box } from "../core/boxes.ts";
 import { review } from "../core/listen.ts";
 import { readDocx } from "../core/read-docx.ts";
 import { fixes } from "../video/teacher.ts";
@@ -14,7 +13,7 @@ import { SiteHeader } from "@/components/site";
 import { Button } from "@/components/ui/button";
 import { bringUp, useBench } from "@/lib/bench";
 import { type Open, openFile, setSteps, type Step, useDesk } from "@/lib/desk";
-import { inTheDark, questionsOf, wordsFor } from "@/lib/walk";
+import { inTheDark, questionsOf, type Typed, wordsFor } from "@/lib/walk";
 import "./index.css";
 
 /** `?file=` another worksheet, `?left=8,9` the lines whose fixes are left out, `?finish` to start at the end. */
@@ -35,13 +34,13 @@ function Work({ open }: { open: Open }) {
   /** The line where the light went off. */
   const [dark, setDark] = useState<number>();
   /** What was answered in the dark, until the teacher says whether it can be. */
-  const [typed, setTyped] = useState<ReadonlyMap<Box, string>>(new Map());
+  const [typed, setTyped] = useState<Typed>(new Map());
 
   const title = useRef<HTMLHeadingElement>(null);
   const questions = questionsOf(sheet.blocks, boxes);
-  /** A change to the worksheet makes new boxes, and then the answers are of no use any more. */
-  const lit = [...boxes.values()].flat().some((box) => typed.has(box));
-  const answered = questions.find(({ boxes }) => boxes.some((box) => typed.has(box)));
+  /** After a change to the worksheet the box of an answer can be gone. */
+  const lit = [...boxes.values()].flat().some(({ name }) => typed.has(name));
+  const answered = questions.find(({ boxes }) => boxes.some(({ name }) => typed.has(name)));
   const words = answered && wordsFor(answered, open.steps);
   const wide = innerWidth >= 900;
   function finish() {
@@ -113,7 +112,7 @@ function Work({ open }: { open: Open }) {
           onLight={(typed) => {
             setDark(undefined);
             setTyped(typed);
-            if (typed.size && wide) moveTo(stops.findIndex(({ pieces }) => pieces.some(({ box }) => box && typed.has(box))));
+            if (typed.size && wide) moveTo(stops.findIndex(({ pieces }) => pieces.some(({ box }) => box && typed.has(box.name))));
           }}
         />
       )}

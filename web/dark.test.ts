@@ -219,8 +219,12 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
   test("on a phone what was done in the dark is in view once the light is on, and so are the words to change", () =>
     visit(PHONE, async (page) => {
       const inView = (target: Locator) => target.evaluate((part) => new Promise((done) => new IntersectionObserver(([{ intersectionRatio }]) => done(intersectionRatio)).observe(part)));
-      await open(page, "?finish");
-      await button(page, "Turn the light off and try it").tap();
+      await open(page, "?left=8");
+      const words = page.getByLabel("What does the picture show?");
+      await button(page, "Picture with no description").tap();
+      await words.fill("Two straight lines.");
+      await button(page, "Use this description").tap(); // the light also comes on again right after a fix
+      await button(page, "Do question 3 with the light off").tap();
       await field(page, "Question 3, after Speed").fill("1.5");
       await button(page, "Lights on").tap();
       const said = page.getByRole("heading", { name: "You answered question 3 without seeing the graph." });
@@ -228,8 +232,8 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await page.waitForTimeout(100); // the list went to its line as well
       assert.equal(await inView(said), 1);
       await button(page, "Change my words").tap();
-      const words = page.getByLabel("What does the picture show?");
       await hasFocus(words);
+      assert.equal(await words.inputValue(), "Two straight lines.");
       assert.equal(await inView(words), 1);
     }));
 

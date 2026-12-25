@@ -85,7 +85,7 @@ test("the words to change are the ones about the picture, unless a later change 
 test("once the light is on, it only says what is true", () => {
   const { blocks, boxes, questions } = open("Name: ____", PICTURE, "1. How fast is the cart in the graph? ____ m/s or ____ km/h", "2. How far is it? ____");
   const [name, first, second, third] = boxes;
-  const did = (...boxes: Box[]) => whatYouDid(blocks, questions, new Map(boxes.map((box) => [box, "3"])));
+  const did = (...boxes: Box[]) => whatYouDid(blocks, questions, new Map(boxes.map(({ name }) => [name, "3"])));
   assert.equal(did(), undefined);
   assert.equal(did(first, second), "You answered question 1 without seeing the graph.");
   assert.equal(did(first), "You filled 1 box without seeing the page.");

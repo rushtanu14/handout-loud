@@ -16,6 +16,9 @@ export interface Place {
   box?: Box;
 }
 
+/** What was typed, under the name of its box. No two boxes have the same name, and it stays while other lines change. */
+export type Typed = ReadonlyMap<string, string>;
+
 export const boxesIn = ({ pieces }: Stop) => pieces.flatMap(({ box }) => box ?? []);
 
 /** What is read, from the first line to the last. Where nothing is said, such as at a picture for decoration, there is nothing to stop at. */
@@ -92,10 +95,10 @@ export function wordsFor({ from, to }: Question, steps: Step[]): Step | undefine
 const PICTURE = /\b(?:graph|diagram|chart|map|photo|drawing|figure|picture)\b/i;
 
 /** What can truly be said once the light is on again. Nothing, when nothing was typed. */
-export function whatYouDid(blocks: Block[], questions: Question[], typed: ReadonlyMap<Box, string>): string | undefined {
-  const [question, other] = questions.filter(({ boxes }) => boxes.some((box) => typed.has(box)));
+export function whatYouDid(blocks: Block[], questions: Question[], typed: Typed): string | undefined {
+  const [question, other] = questions.filter(({ boxes }) => boxes.some(({ name }) => typed.has(name)));
   if (!typed.size) return;
-  if (!question || other || !question.boxes.every((box) => typed.has(box))) return `You filled ${typed.size === 1 ? "1 box" : `${typed.size} boxes`} without seeing the page.`;
+  if (!question || other || !question.boxes.every(({ name }) => typed.has(name))) return `You filled ${typed.size === 1 ? "1 box" : `${typed.size} boxes`} without seeing the page.`;
   const lines = Array.from(textBlocks(blocks.slice(question.from, question.to + 1)), ({ block }) => block);
   const shown = lines.some(({ parts }) => parts.some((part) => part.type === "image" && !part.decorative));
   const word = shown && (PICTURE.exec(lines.map(({ parts }) => flatText(parts)).join(" "))?.[0].toLowerCase() ?? "picture");

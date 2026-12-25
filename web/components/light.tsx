@@ -1,15 +1,15 @@
 // When the light is on again: what the teacher did in the dark, the answers in blue ink, and what follows from it.
 import { useEffect, useRef } from "react";
-import type { Box, Boxes } from "../../core/boxes.ts";
+import type { Boxes } from "../../core/boxes.ts";
 import type { Block } from "../../core/types.ts";
 import { Button } from "@/components/ui/button";
-import { questionsOf, whatYouDid } from "@/lib/walk";
+import { questionsOf, type Typed, whatYouDid } from "@/lib/walk";
 
 interface Props {
   blocks: Block[];
   boxes: Boxes;
   /** What came out of the dark. Where nothing was typed there is nothing to say, so then this must not be shown. */
-  typed: ReadonlyMap<Box, string>;
+  typed: Typed;
   /** The question can be answered. */
   onDone: () => void;
   /** Back to the words the teacher wrote for this question, if there are any. */
@@ -30,7 +30,7 @@ export function Light({ blocks, boxes, typed, onDone, onWords }: Props) {
         {whatYouDid(blocks, questionsOf(blocks, boxes), typed)}
       </h2>
       <dl className="on-paper grid w-full gap-3 px-4 py-3">
-        {Array.from(typed, ([{ name }, answer]) => (
+        {Array.from(typed, ([name, answer]) => (
           <div key={name}>
             <dt className="text-base text-muted-foreground">{name}</dt>
             <dd className="pen text-2xl whitespace-pre-wrap wrap-break-word">{answer}</dd>
