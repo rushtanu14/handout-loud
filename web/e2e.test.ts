@@ -700,6 +700,49 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await left(page, 5).waitFor();
     }));
 
+  test("a gap that may be nothing is asked about once, and the answer can go for every line like it", () =>
+    visit({}, async (page) => {
+      const says = (text: string) => page.locator("p[role=status]", { hasText: text }).waitFor();
+      await openFile(page, "Letters.docx", sheet("Write the missing letters.", "The c_t sat on the m_t.", "A d_g.", `Water boils at${" ".repeat(12)}degrees.`));
+      await left(page, 4).waitFor(); // a question for each of the three lines, and the box under the first
+      await openNext(page);
+      await page.getByText("Is this a place to write?").waitFor();
+      const yes = button(page, "Yes, a blank");
+      await hasFocus(yes);
+      await button(page, "No, nothing").click();
+      await says("Left as it is. 3 left.");
+      await button(page, "Undo the last change to line 2").click();
+      await hasFocus(yes);
+      await yes.click();
+      await says("Fixed. The student gets a box for each gap. 4 left."); // two boxes more, and the one above them and the question less
+      await button(page, "Same for the other one like it").click(); // the wide gap is not like it
+      await says("Line 3 is fixed too. 4 left.");
+      await openNext(page);
+      await button(page, "No, nothing").click();
+      await left(page, 3).waitFor();
+      await button(page, "Do these 3").click();
+      await reload(page);
+      const student = await studentPage(page);
+      const names = await student.locator("[aria-label*=lank]").evaluateAll((boxes) => boxes.map((box) => box.getAttribute("aria-label")));
+      assert.deepEqual(names, ["Blank 1 of 3, after The c", "Blank 2 of 3, after t sat on the m", "Blank 3 of 3, after A d"]);
+      const [download] = await Promise.all([page.waitForEvent("download"), button(page, "Save the Word file").click()]);
+      const { blocks } = readDocx(readFileSync(await download.path()), DOMParser);
+      assert.deepEqual(blocks.map((block) => (block.kind === "table" ? "" : block.parts.map((part) => (part.type === "text" ? part.text : part.type)).join("|"))), ["Write the missing letters.", "The c|blank|t sat on the m|blank|t.", "A d|blank|g.", `Water boils at${" ".repeat(12)}degrees.`]);
+    }));
+
+  test("an empty table with some cells shaded leads to Word, because no words of it can be changed", () =>
+    visit({}, async (page) => {
+      const cell = (fill: string) => `<w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="${fill}"/></w:tcPr>${p("")}</w:tc>`;
+      const bar = `<w:tbl><w:tr>${["808080", "808080", "808080", "auto"].map(cell).join("")}</w:tr></w:tbl>`;
+      await openFile(page, "Bar.docx", Buffer.from(makeDocx(p(words("1. What fraction of the bar is shaded? ____")) + bar + p(words("Good work.")))));
+      await left(page, 2).waitFor(); // the blank and the bar, and no box in the bar
+      await strip(page, "Needs color to follow").click();
+      await page.getByText("The student hears an empty table, and not that 3 of its 4 cells are shaded.").waitFor();
+      await page.getByText("Describe the shading in a line above the table in Word and save.").waitFor();
+      await button(page, "Leave it as it is").click();
+      await left(page, 1).waitFor();
+    }));
+
   test("the end says what is still missing, and a picture can get a box right after it", () =>
     visit({}, async (page) => {
       const end = (text: string) => page.getByRole("heading", { name: text, exact: true });
