@@ -368,6 +368,8 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   // ---- blocks
   const bordered = new Set<Block>();
   const unwritten = new Set<Block>();
+  /** Paragraphs with nothing in them, and how many empty lines each one is. A page or a column that starts there is no room to write. */
+  const emptyLines = new Map<Element, number>();
   /** The lines to write on, when a block is nothing else. Two blanks side by side are two answers, not two lines. */
   const linesOnly = (b: Maybe<Block>): string | undefined => {
     if (b?.kind !== 'paragraph' || b.box || !/^\s*\uFFFC(?:[^\S\n]*\n\s*\uFFFC)*\s*$/.test(flatText(b.parts))) return;
@@ -391,7 +393,11 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       const border = kid(pPr, 'pBdr') ?? inherit(id, (s) => kid(kid(s, 'pPr'), 'pBdr'));
       const ruled = ['bottom', 'between'].some((edge) => !['none', 'nil', undefined].includes(val(kid(border, edge))));
       const number = !ruled && list?.format !== 'bullet' ? list : null;
-      if (!ruled && !number) return boxes;
+      if (!ruled && !number) {
+        const breaks = all(p, 'br');
+        if (empty && !breaks.some((b) => /^(?:page|column)$/.test(attr(b, 'type') ?? ''))) emptyLines.set(p, breaks.length + 1);
+        return boxes;
+      }
       const line: TextBlock = { kind: number ? 'list item' : 'paragraph', level: 0, list: number, parts: [{ type: 'blank', raw: FULL_LINE, n: 0 }], title: false };
       (number ? unwritten : bordered).add(line);
       trail.ruled.set(line.parts, [p]);
@@ -451,7 +457,10 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   function blocksOf(container: Element): Block[] {
     const out: Block[] = [];
     for (const c of flat(container)) {
-      for (const b of tag(c) === 'p' ? paragraph(c) : tag(c) === 'tbl' && rowsOf(c).length ? [table(c)] : []) {
+      const read = tag(c) === 'p' ? paragraph(c) : tag(c) === 'tbl' && rowsOf(c).length ? [table(c)] : [];
+      const over = emptyLines.has(c) ? out.findLast((b) => !b.box) : undefined;
+      if (over && over.kind !== 'table') over.space = (over.space ?? 0) + emptyLines.get(c)!;
+      for (const b of read) {
         const [above, here] = [linesOnly(out.at(-1)), linesOnly(b)];
         if (here === undefined || above === undefined) out.push(b);
         if (here === undefined) continue;
@@ -488,14 +497,17 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     if (r.type === 'chart' || r.type === 'diagramData') lost.push(`${r.type === 'chart' ? 'chart' : 'SmartArt'}: ${joined([...all(xml(r.target), 't'), ...all(xml(r.target), 'v')])}`);
     if (r.type === 'aFChunk') lost.push('another document placed inside this one');
   }
-  const places = new Map([['header', 'header'], ['footer', 'footer'], ['footnotes', 'footnotes'], ['endnotes', 'endnotes']]);
+  const places = [...rels.values()].filter((r) => ['header', 'footer', 'footnotes', 'endnotes'].includes(r.type)).map((r) => ({ where: r.type, n: xml(r.target) }));
   const elsewhere = new Map<string, [string, string]>();
-  for (const r of rels.values()) {
-    const where = places.get(r.type);
-    const text = where && kids(xml(r.target)).flatMap((n) => (tag(n) === 'p' ? [n] : all(n, 'p'))).map((p) => all(p, 't').filter(shown).map((t) => t.textContent).join('')).join(' ').replace(/\s+/g, ' ').trim();
-    if (where && text) elsewhere.set(`${where} ${text}`, [where, text]);
+  for (const { where, n } of places) {
+    const text = kids(n).flatMap((n) => (tag(n) === 'p' ? [n] : all(n, 'p'))).map((p) => all(p, 't').filter(shown).map((t) => t.textContent).join('')).join(' ').replace(/\s+/g, ' ').trim();
+    if (text) elsewhere.set(`${where} ${text}`, [where, text]);
   }
   for (const [where, texts] of [['hidden text', hidden], ['white text', white]] as const) if (texts.join('').trim()) elsewhere.set(where, [where, texts.join('').trim()]);
+
+  const keeps: Worksheet['keeps'] = [];
+  if (kids(ofType('comments')).length) keeps.push('comments');
+  if ([root, ...places.map(({ n }) => n)].some((n) => ['ins', 'del', 'moveFrom', 'moveTo'].some((name) => all(n, name).length))) keeps.push('tracked changes');
 
   const parts = Array.from(textBlocks(blocks), ({ block }) => block.parts).flat();
   let count = 0;
@@ -505,5 +517,5 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
 
   markQuestions(blocks);
   const lang = val(all(styleSheet, 'lang')[0]) ?? '';
-  return { lang: /^[a-z]{2,3}(?:-[a-z\d]{2,8})*$/i.test(lang) ? lang : 'en-US', blocks, lost, elsewhere: [...elsewhere.values()] };
+  return { lang: /^[a-z]{2,3}(?:-[a-z\d]{2,8})*$/i.test(lang) ? lang : 'en-US', blocks, lost, elsewhere: [...elsewhere.values()], ...(keeps.length && { keeps }) };
 }

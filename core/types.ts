@@ -8,6 +8,8 @@ export interface Worksheet {
   lost: string[];
   /** Text outside the page body: [where, text]. */
   elsewhere: [where: string, text: string][];
+  /** What the Word copy still holds and the page does not show. Missing when it holds neither. */
+  keeps?: ('comments' | 'tracked changes')[];
 }
 
 export type Hue = 'red' | 'orange' | 'brown' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink' | 'grey';
@@ -44,6 +46,8 @@ export interface TextBlock {
   title: boolean;
   /** It sat in a floating text box. */
   box?: true;
+  /** How many empty lines stand right under it on the paper: room to write with a pen. */
+  space?: number;
   /** Lines of answer space the student gets after this block. 0 or missing means none. */
   answer?: 0 | 1 | 3;
   /** What the teacher said the lines a), b), c) under this question are. */

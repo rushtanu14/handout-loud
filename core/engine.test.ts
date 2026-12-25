@@ -108,6 +108,24 @@ test('nothing is dropped quietly: whatever cannot be read is reported', () => {
   assert.deepEqual(review(doc).file.map((f) => f.code), ['not-read', 'not-read', 'not-read', 'not-read', 'outside-page', 'outside-page']);
 });
 
+test('the empty lines under a line are counted, also in a cell and above a list, and a new page is none', () => {
+  const item = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
+  const br = (type = '') => `<w:r><w:br${type && ` w:type="${type}"`}/></w:r>`;
+  const under = (...blocks: Block[]) => blocks.map((b) => (b.kind === 'table' ? undefined : b.space));
+  const { blocks } = read(p('') + p(run('What do you know about rivers?')) + p('').repeat(4) + p(run('Name a river.'), item) + p(br() + br()) + p(run('Where does it end?'), item) + p(br('page')) + tbl([cell(p(run('Why?')) + p('') + p(''))]) + p(''));
+  assert.deepEqual([under(...blocks), under(...(blocks[3] as TableBlock).rows[0][0])], [[4, 3, undefined, undefined], [2]]);
+});
+
+test('the worksheet says whether comments and tracked changes are still in the Word copy', () => {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const comments = (inner: string): Parameters<typeof makeDocx> => [p(run('Why?')), [['rId9', 'comments', 'comments.xml']], { 'word/comments.xml': `<w:comments ${W}>${inner}</w:comments>` }];
+  const deleted = '<w:del w:id="1" w:author="A"><w:r><w:delText>three quarters</w:delText></w:r></w:del>';
+  assert.deepEqual(read(...comments(`<w:comment w:id="0">${p(run('three quarters'))}</w:comment>`)).keeps, ['comments']);
+  assert.deepEqual(read(p(run('Why?') + deleted)).keeps, ['tracked changes']);
+  assert.deepEqual(read(p(run('Why?')), [['rId9', 'footer', 'footer1.xml']], { 'word/footer1.xml': `<w:ftr ${W}>${p(deleted)}</w:ftr>` }).keeps, ['tracked changes']);
+  for (const none of [read(...comments('')), read(p(run('Why?')))]) assert.equal('keeps' in none, false);
+});
+
 test('what is heard comes in pieces, each with the letters it stands for, and what is lost on the listener is a silent piece', () => {
   const link = (inner: string) => `<w:hyperlink r:id="rId9">${inner}</w:hyperlink>`;
   const doc = readDocx(makeDocx(

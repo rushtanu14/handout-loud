@@ -147,8 +147,8 @@ function withEquation(block: TextBlock, at: number, equation: Part, found?: stri
  * place between those, and only when it is there as often as before. Words for one graph must never land under another.
  */
 export function sameBlocks(was: Block[], now: Block[]): Map<number, number> {
-  // Numbers and answer space depend on the lines around a block, and `id` and `checked` on how it was fixed, so they do not count as a change.
-  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'number', 'sub', 'part', 'id', 'checked'].includes(key) ? undefined : key === 'list' ? value?.level : value));
+  // Numbers and room to write depend on the lines around a block, and `id` and `checked` on how it was fixed, so they do not count as a change.
+  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'space', 'number', 'sub', 'part', 'id', 'checked'].includes(key) ? undefined : key === 'list' ? value?.level : value));
   const [before, after] = [was.map(text), now.map(text)];
   const places = new Map<number, number>();
   const between = (lines: string[], from: number, to: number) => Map.groupBy(Array.from(lines.slice(from + 1, to).keys(), (k) => from + 1 + k), (i) => lines[i]);
