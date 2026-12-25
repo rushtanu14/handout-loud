@@ -66,6 +66,8 @@ export interface TableBlock {
   rows: Block[][][];
   /** How many columns and rows each cell covers, same order as rows. 0 rows: it belongs to the joined cell above. */
   spans?: [wide: number, high: number][][];
+  /** All its cells are empty, and so many of them are shaded: a drawing, as of 3/4, and no place to write. */
+  shaded?: number;
   box?: true;
   /** The teacher said that no box is missing in it. */
   answer?: 0;

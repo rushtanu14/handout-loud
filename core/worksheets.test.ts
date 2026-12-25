@@ -1372,6 +1372,21 @@ test('a place next to a picture goes by that picture, on whichever side it stand
   assert.deepEqual(outcome('Name each animal.', table([[cell(p(cat)), cell(p(dog))], [cell(p(line)), cell(p(line))]])), [['A cat, table 1, row 2', 'A dog, table 1, row 2'], []]);
 });
 
+test('an empty table with some cells shaded is a drawing: no boxes in it, and the teacher hears that the shading is lost', () => {
+  const tinted = (fill: string, text = '') => cell(p(text && run(text)), `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`);
+  const [grey, white] = [tinted('808080'), tinted('auto')];
+  const question = '1. What fraction of the bar is shaded?';
+  const spots = (w: Worksheet) => review(w).blocks[1].problems.map(({ code, why }) => [code, why]);
+  const sheet = typedLines(question, table([[grey, grey, grey, white]]), '2. What is 1/2 of 10?');
+  assert.deepEqual([labels(sheet), withoutSpace(sheet.blocks)], [['Answer to 1. What fraction of the bar is shaded?', 'Answer to 2. What is 1/2 of 10?'], []]);
+  assert.deepEqual(spots(sheet), [['needs-colour', 'The student hears an empty table, and not that 3 of its 4 cells are shaded.']]);
+  // One look for all of it, or shaded cells with words in them, is only how the table looks.
+  for (const [rows, boxes] of [[[[grey], [grey]], 2], [[[white], [white]], 2], [[[tinted('808080', 'Part'), tinted('808080', 'Job')], [cell(p(run('Root'))), white], [tinted('d9d9d9', 'Stem'), tinted('d9d9d9')]], 2]] as [string[][], number][]) {
+    const plain = typedLines('1. Complete the table.', table(rows));
+    assert.deepEqual([labels(plain).length, spots(plain)], [boxes, []]);
+  }
+});
+
 test('a picture with a long description goes by its number, as it did before somebody described it', () => {
   const sheet = (alt: string) => labels(typedLines('4. Write the name of each part.', p(image(1, 'Picture 1', 4, 3, alt)), 'A. ____', 'B. ____', 'What is this?', p(run('5. ') + image(2, 'Picture 2', 4, 3, alt)), '____'));
   const long = 'An animal cell. Arrow A points to the outer edge, arrow B to the large round part in the middle.';

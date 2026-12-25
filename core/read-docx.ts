@@ -407,6 +407,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     const rows = rowsOf(t);
     const spans: [number, number][][] = [];
     const content = rows.map(() => [] as Block[][]);
+    const fills: string[] = [];
     trail.tables.set(content, { t, rows });
     let above = new Map<number, [number, number]>();
     rows.forEach((r, y) => {
@@ -418,6 +419,8 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
         const merge = kid(pr, 'vMerge');
         const blocks = blocksOf(c);
         content[y].push(blocks);
+        const look = ['val', 'fill'].map((name) => (attr(kid(pr, 'shd'), name) ?? '').toLowerCase()).join(' ');
+        fills.push(/^(?:clear|nil)? (?:auto|f{6})?$/.test(look) ? '' : look);
         const owner = merge && val(merge) !== 'restart' && !blocks.length ? above.get(column) : undefined;
         const span: [number, number] = [wide, 1];
         if (owner?.[0] === wide) owner[1]++, here.set(column, owner), (span[1] = 0);
@@ -446,7 +449,8 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       return lone(cell) && (!next || sort(next) === sort(cell)) && (!under || [under, over].some((other) => sort(other) === sort(cell)));
     })));
     for (const [b] of rooms) (b as TextBlock).parts.push({ type: 'blank', raw: FULL_LINE, n: 0 });
-    return { kind: 'table', header: plain !== 0, ...(names > 0 && { names }), merged, rows: content, ...(merged && { spans }) };
+    const drawn = new Set(fills).size > 1 && content.flat(2).length === 0;
+    return { kind: 'table', header: plain !== 0, ...(names > 0 && { names }), merged, rows: content, ...(merged && { spans }), ...(drawn && { shaded: fills.filter(Boolean).length }) };
   }
   function blocksOf(container: Element): Block[] {
     const out: Block[] = [];

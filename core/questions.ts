@@ -91,7 +91,7 @@ export const ANSWER = /^(?:your )?answers?\W*$/i;
 export const isLine = (b: Block) => hasBlank(b) && isRoom(b);
 const isPlace = (b: Block) => isLine(b) || (b.kind !== 'table' && ANSWER.test(words(b)));
 /** A table that only sets out places to write: "1. ____ | 2. ____" */
-export const isLines = (b: Block) => b.kind === 'table' && b.rows.flat(2).every(isLine);
+export const isLines = (b: Block) => b.kind === 'table' && !b.shaded && b.rows.flat(2).every(isLine);
 export const sectionTitle = (b: Block) => b.kind === 'heading' || (b.kind === 'paragraph' && b.parts.every((p) => p.type === 'text' && (p.bold || !p.text.trim())) && !label(b));
 
 export const startsNew = (b: Block) => sectionTitle(b) || (b.kind === 'paragraph' && !label(b) && NEW.test(words(b)));
@@ -223,7 +223,8 @@ function isByLetters({ rows }: TableBlock, row: number, column: number): boolean
 }
 /** A cell a student is meant to fill in: nothing in it, not the leftover of a joined cell, of a grid or of lettered lines, not the corner between the names of the rows and the columns. */
 export function isEmptyCell(table: TableBlock, row: number, column: number): boolean {
-  const { rows, names = 0, spans } = table;
+  const { rows, names = 0, spans, shaded } = table;
+  if (shaded) return false;
   // Where every row starts empty before a question or a sentence, the first cell is a place like the others.
   const placeFirst = () => rows.slice(names).every((cells) => !cells[0]?.length && cells.some((cell) => isProblem(cell) || isSentence(cell)));
   const corner = column === 0 && row <= names && rows.length > 1 && rows[row].some((cell) => cell.length) && !placeFirst();

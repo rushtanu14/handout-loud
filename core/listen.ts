@@ -247,10 +247,11 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks 
   if (block.box) flag('text-box', 'A floating box starts here, so the student may hear it at the wrong moment, after the paragraph it is attached to.');
   if (block.kind === 'table') {
     // Word takes the names of the columns from the first row, also when a title stands there.
-    const { names = 0, spans = [] } = block;
+    const { names = 0, spans = [], shaded } = block;
     const title = names && !block.header && block.rows.length > names + 1 && !isGrid(block) && block.rows[0][0].map((b) => say(b)).join(' ');
     if (title) flag('table-no-header', `The student hears the title "${clip(title)}" as the name of every column, because it stands in the first row.`);
     if (spans.slice(names).some((row) => row.some(([wide, high]) => wide > 1 || high !== 1))) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
+    if (shaded) flag('needs-colour', `The student hears an empty table, and not that ${shaded} of its ${block.rows.flat().length} cells are shaded.`);
     const lists = listsOf(block);
     for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
     return out;
