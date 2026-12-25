@@ -93,8 +93,8 @@ export const sentence: Scene = {
 
     // Nobody has seen the graph yet, so the sheet stays covered and the camera stays with the column.
     add(app.el, `<div class="cover" style="right:auto;width:916px;background:${app.el.parentElement!.style.background}"></div>`);
-    /** How close, and how far below the top of the text box or the headline the middle of the picture is, so that its edges cut no line. */
-    const looks = { graph: [2.4, 36], files: [2.2, 124], question: [2.4, 23], column: [2.55, 155] };
+    /** How close, and how far below the top of the text box or the headline the picture ends, so that its edges cut no line. */
+    const looks = { graph: [2.42, 222], files: [2.2, 318], question: [2.86, 152], column: [2.55, 335] };
     let [filmed, since] = ["graph" as keyof typeof looks, 0];
     /** The form while one is open, and else the head of the column. Between them the picture is cut, as the app does it too. */
     const shot = (t: number) => {
@@ -103,16 +103,15 @@ export const sentence: Scene = {
       const now = writes ? (t < WRITE.next ? "graph" : "question") : t < WRITE.usedToo ? "files" : "column";
       if (filmed !== now) [filmed, since] = [now, t];
       const s = looks[now][0] * (1 + 0.003 * (t - since));
-      return { x: now === "files" ? left - 41 + 960 / s : left + width / 2, y: top + looks[now][1], s };
+      return { x: now === "files" ? left - 41 + 960 / s : left + width / 2, y: top + looks[now][1] - 448 / s, s };
     };
     const texts = rewritten("Use the red line in the graph on the right to find the speed of the cart.");
     if (texts.at(-1) !== QUESTION) throw new Error("The new question is another one now.");
     const cursor = mouse(stage, { x: 1500, y: 1130 }, [
       { at: 5.8, over: 1, to: () => middle(app.frame, button(app, /^Use this description/)), click: true },
       { at: 9.6, over: 0.9, to: () => middle(app.frame, button(app, /^Next spot/)), click: true },
-      { at: 11.2, over: 0.8, to: () => ({ x: 1180, y: 800 }) },
       { at: 13.2, over: 1, to: () => middle(app.frame, button(app, /^Use these words/)), click: true },
-      { at: 14.7, over: 1, to: () => ({ x: 1990, y: 760 }) },
+      { at: 14.45, over: 0.8, to: () => ({ x: -60, y: 800 }) },
     ]);
     return (t) => {
       app.camera(shot(t));
@@ -125,7 +124,7 @@ export const sentence: Scene = {
         const text = texts[typing(WRITE.question, texts.length - 1)];
         if (t >= WRITE.question[0] && box.value !== text) type(box, text);
       }
-      const here = ramp(t, WRITE.files, 0.5) - ramp(t, WRITE.next - 0.1, 0.4);
+      const here = ramp(t, WRITE.files, 0.5) - ramp(t, WRITE.next - 0.3, 0.3);
       look(first, { x: 60 * (1 - ramp(t, WRITE.files, 0.7)), o: here });
       look(second, { x: 60 * (1 - ramp(t, WRITE.files + 0.35, 0.7)), o: Math.min(here, ramp(t, WRITE.files + 0.35, 0.5)) });
       app.words(t);
