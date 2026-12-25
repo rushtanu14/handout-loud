@@ -28,7 +28,7 @@ function bare(wide: number) {
     const isFoot = strip.classList.contains("foot");
     const deep = isFoot ? 1.5 : height * unit;
     const rows = isFoot ? 1 : strip.classList.contains("whole") ? Math.max(3, Math.round(deep / 4.6)) : 2;
-    const z = isFoot ? (bottom - corner.top) * unit - 1.1 : (top - corner.top) * unit;
+    const z = isFoot ? (bottom - corner.top) * unit - 0.65 : (top - corner.top) * unit;
     return [strip.getAttribute("aria-label")!, { x: (left - corner.left) * unit, z, wide: width * unit, deep, rows, many: Math.max(1, Math.round((width * unit * rows) / deep / 1.16 - 0.4)) }];
   });
   for (const part of sheet.querySelectorAll<HTMLElement>(":scope > ol, :scope > ol *")) part.style.visibility = part.matches(".box") ? "visible" : "hidden";
