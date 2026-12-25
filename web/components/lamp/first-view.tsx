@@ -144,10 +144,10 @@ export function FirstView({ light = "first", still, at = -1, over, reading, trie
   );
 }
 
-/** Both are taken from the same place, so one lies exactly on the other. */
+/** Both are taken from the same place, so one lies exactly on the other. The lit one waits, so the one that is seen first has the line for itself. */
 const Picture = ({ light }: { light: "paper" | "loud" }) => (
   <picture>
     <source media={WIDE} srcSet={[1800, 2880, 3780].map((width) => `/lamp/wide-${light}-${width}.avif ${width}w`).join(", ")} sizes="max(108vw, (100vh - 7rem) * 2.093)" />
-    <img srcSet={[1170, 1560].map((width) => `/lamp/tall-${light}-${width}.avif ${width}w`).join(", ")} sizes="100vw" src={`/lamp/tall-${light}-1560.avif`} alt="" decoding="sync" fetchPriority={light === "paper" ? "high" : "low"} />
+    <img loading={light === "loud" ? "lazy" : "eager"} srcSet={[1170, 1560].map((width) => `/lamp/tall-${light}-${width}.avif ${width}w`).join(", ")} sizes="100vw" src={`/lamp/tall-${light}-1560.avif`} alt="" decoding="sync" fetchPriority={light === "paper" ? "high" : "low"} />
   </picture>
 );
