@@ -39,8 +39,9 @@ test('names, typed subscripts, pauses and spaces that lay out the page are no ga
   ]) assert.deepEqual(asked(read(sheet('Quiz', line))), [], line);
   // The box after a line is the place for a gap at its end.
   assert.deepEqual(asked(read(sheet('True or false?', '1. The sun is a star. ( )', '2. The capital of France is …'))), []);
-  // A sheet about words has no such names.
-  assert.deepEqual([asked(read(sheet('Quiz', 'umb_ella'))), asked(read(sheet('Write the missing letters.', 'umb_ella')))], [[], [[1, 'umb_ella']]]);
+  // What stands beside a math sign in one line is a name in every line, but a sheet about words has no names.
+  assert.deepEqual(asked(read(sheet('What is v_f?', 'v_f = v_i + 9', 'Count the vowels in my_str.', 'my_str = "abc"'))), []);
+  assert.deepEqual([asked(read(sheet('Quiz', 'umb_ella'))), asked(read(sheet('Write the missing letters.', 'umb_ella', 'c_t = cat')))], [[], [[1, 'umb_ella'], [2, 'c_t']]]);
 });
 
 test('"Yes, a blank" makes every gap of the line a blank, also in the Word copy, and takes the box that stood in for them', () => {

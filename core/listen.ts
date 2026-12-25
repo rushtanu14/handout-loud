@@ -3,7 +3,7 @@
 // @ts-ignore the package ships no types
 import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
-import { ABOUT_WORDS, gapsIn } from './gaps.ts';
+import { gapsIn, namesIn } from './gaps.ts';
 import { CHOOSE } from './omml.ts';
 import { ADVICE, ANSWER, columnOf, FORM_WORDS, isFrame, isGrid, label, listsOf, namedBy, namesColumns, numberBlanks, unclearLetters } from './questions.ts';
 import { inWords } from './signs.ts';
@@ -239,12 +239,12 @@ interface Around {
   hues?: string[];
   /** The other looks that words in the worksheet have. */
   looks?: Set<Look>;
-  /** The worksheet is about words, so a "_" in one of them stands for a letter. */
-  aboutWords?: boolean;
+  /** The names with a "_" that the worksheet uses, or null when it is about words and such a "_" stands for a letter. */
+  usedNames?: Set<string> | null;
 }
 
 /** What goes wrong in one block. */
-export function problems(block: Block, { level = 2, path = [], hues = [], looks, aboutWords }: Around = {}): Problem[] {
+export function problems(block: Block, { level = 2, path = [], hues = [], looks, usedNames }: Around = {}): Problem[] {
   const out: Problem[] = [];
   const flag = (code: ProblemCode, why: string, more?: Partial<Problem>) => out.push({ code, why, ...(path.length > 1 && { at: path }), ...more });
   if (block.box) flag('text-box', 'A floating box starts here, so the student may hear it at the wrong moment, after the paragraph it is attached to.');
@@ -256,7 +256,7 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
     if (spans.slice(names).some((row) => row.some(([wide, high]) => wide > 1 || high !== 1))) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
     if (shaded) flag('needs-colour', `The student hears an empty table, and not that ${shaded} of its ${block.rows.flat().length} cells are shaded.`);
     const lists = listsOf(block);
-    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks, aboutWords }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
+    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks, usedNames }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
     return out;
   }
   const { parts } = block;
@@ -308,7 +308,7 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
   for (const { text: found, from } of typed)
     flag('typed-math', `The student hears "${clip(sayWords(found))}", because this math is typed as plain text and ${/\|/.test(found) ? 'its bars are silent' : /√/.test(found) ? 'nobody hears where the root ends' : 'its powers or roots are lost'}.`, { part: from[0], found });
   for (const { why, ...more } of lostWords(block, typed)) flag('sign', why, more);
-  const gap = gapsIn(block, aboutWords, typed);
+  const gap = gapsIn(block, usedNames, typed);
   if (gap) flag('gap', `The student hears "${clip(sayWords(clipAround(text, gap.at).replaceAll('\uFFFC', ' ')))}", and not that there may be a gap.`, { part: gap.part, found: gap.found, blanks: gap.blanks });
   return out;
 }
@@ -362,7 +362,7 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
   const parts = Array.from(textBlocks(worksheet.blocks), ({ block }) => block.parts).flat();
   const hues = [...new Set(parts.flatMap((i) => (i.type === 'text' ? [i.colour, i.mark] : [])))].filter((hue) => hue !== undefined);
   const looks = new Set((['line', 'bold', 'italic', 'struck'] as const).filter((look) => parts.some((i) => i.type === 'text' && i[look] && i.text.trim())));
-  const aboutWords = ABOUT_WORDS.test(parts.map((i) => (i.type === 'text' ? i.text : '')).join(' '));
+  const usedNames = namesIn(Array.from(textBlocks(worksheet.blocks), ({ block }) => flatText(block.parts)));
   // With no title, the first line that looks like a heading is most likely the title. "Part B" goes on the level of "Part A".
   let above = worksheet.blocks.some((b) => b.kind === 'heading' && b.level <= 1) ? 1 : 0;
   const levels = new Map(worksheet.blocks.flatMap((b) => (b.kind === 'heading' && partOf(b) ? [[partOf(b), b.level]] : [])));
@@ -370,7 +370,7 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
     if (block.kind === 'heading') above = block.level;
     const level = Math.min(levels.get(partOf(block)) ?? (above ? Math.max(2, above) : 1), 6);
     // Floating boxes in a row are one question to the teacher, not one for each line in them.
-    const found = problems(block, { level, path: [i], hues, looks, aboutWords }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
+    const found = problems(block, { level, path: [i], hues, looks, usedNames }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
     return { block, path: [i], problems: [...found, ...lettersProblem(worksheet.blocks, i)] };
   });
