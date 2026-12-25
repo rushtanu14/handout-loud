@@ -1,6 +1,6 @@
 // Draws the Word copy as a page and remembers where every line, letter, picture and cell of it came to stand.
 import { renderAsync } from "docx-preview";
-import { strToU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { attr, flat, kid, kids, tag as nameOf } from "../../core/omml.ts";
 import { MATH_BLANK } from "../../core/questions.ts";
 import { readDocx, type Trace } from "../../core/read-docx.ts";
@@ -72,6 +72,9 @@ function lighten(of: Open["bytes"]) {
     photos.set(btoa(`${n}`), URL.createObjectURL(new Blob([zip[name]])));
     zip[name] = strToU8(`${n}`);
   }
+  // Word's own bullet is a letter that only its font Symbol has, and a Mac draws an empty box for it.
+  const lists = zip["word/numbering.xml"];
+  if (lists) zip["word/numbering.xml"] = strToU8(strFromU8(lists).replace(/(<w:lvlText\b[^>]*w:val=")[\uF000-\uF0FF](?=")/g, "$1•"));
   return (light = { of, bytes: zipSync(zip, { level: 0 }), photos });
 }
 

@@ -15,7 +15,7 @@ const THEN_WRITE = new RegExp(`\\b(?:and|then)\\s+(?:${TELL})\\b`, 'i');
 /** "Explain why it floods." or "Draw a cell.", but not "Match." or "Conjugate the verb." */
 const TELLS = starts(TELL);
 const HINT = /\?\s+(?:use|refer|look|think|remember|hint|be|see|check|support|include|cite|pick|try|make sure|do not|don['’]t)\b[^?]*$/i; // "What do you notice? Use the graph."
-const LONG = /\b(?:explain|describe|why|discuss|justify|compare|contrast|(?:an?|one|two|three|\d)(?: [\w-]+){0,2} paragraphs?|paragraph form|(?<!\b(?:the|these|each|following) )sentences|reasons|in your own words)\b|\bshow (?:all )?(?:your|all) (?:work|working|steps|reasoning)\b/i;
+const LONG = /\b(?:explain|describe|why|discuss|justify|compare|contrast|(?:an?|one|two|three|\d)(?: [\w-]+){0,2} paragraphs?|(?:an?|your)(?: [\w-]+){0,2} (?:letter (?:to|from)|story|poem|essay|speech|e-?mail|report|article|entry|postcard)|paragraph form|(?<!\b(?:the|these|each|following) )sentences|reasons|in your own words)\b|\bshow (?:all )?(?:your|all) (?:work|working|steps|reasoning)\b/i;
 // Steps to carry out, not questions to answer in writing.
 export const DO = /^(?:copy|read|put|place|add|turn|open|close|cut|light|measure|fill|pour|wait|use|look|listen|watch|take|make|place|remove|stir|heat|repeat|record|complete|colou?r|glue|stick|fold|connect|check|bring|remember|do not|don't|never|always|wear|wash|collect|set up|study|refer|work with|go|start|press|click)\b/i;
 /** "Show your work." and "Write your answer in the space below." ask nothing, but the room under them is for writing. */
@@ -704,12 +704,15 @@ function lineAsks(blocks: Block[], i: number, b: TextBlock, text: string): boole
   return THEN_WRITE.test(text) || (ORDER.test(text) && !DO.test(text) && !/\banswers?\b/i.test(text));
 }
 
+/** What stands over steps to follow or rules to keep: "Procedure", "Lab Safety Rules". "2. Label two cups." is no question there, so the teacher is asked. */
+const STEPS = /^\W*(?:[\p{L}’']+\s+){0,3}(?:procedures?|steps?|methods?|rules?|what to do)\W*$/iu;
 function itemAsks(blocks: Block[], i: number, b: TextBlock, text: string, lead: string): boolean {
   if (lettersBelow(blocks, i)?.are === 'choices' || isOption(blocks, i + 1)) return true;
   if (isStated(b)) return true; // also over "a) Explain why."
   if (hasParts(blocks, i, b)) return false;
   if (!text) return !blocks.slice(i + 1, nextItem(blocks, i)).some((line) => line.kind === 'table' || asks(words(line))); // "4." and its picture, with nothing else asked under it
   const run = lettersAt(blocks, i);
+  if (STEPS.test(lead) && !run && !endsAsking(text)) return false;
   const question = run && (blocks[run.question] as TextBlock);
   if (question?.letters === 'parts' || asks(text) || TRUE_FALSE.test(text)) return true;
   if (DO.test(text)) return false;
@@ -810,6 +813,7 @@ function spaceBelow(blocks: Block[], i: number): 'sure' | 'maybe' | undefined {
   for (let k = i + 1; k < blocks.length && (numbered(b) || k - i < FAR); k++) { // the next number ends the search for a numbered one
     const later = blocks[k];
     if (isLine(later)) return 'sure';
+    if (long && isRoomy(later)) return; // the empty paper under "Dear ____," or "Title: ____" is the place, and no line that comes after it
     if (lettersAt(blocks, k)?.are === 'choices') continue; // "d) other: ____" has no room for the other choices
     if ((startsNew(later) && !(k === i + 1 && /^word (?:bank|box)\b/i.test(words(later as TextBlock)))) || isQuestionItem(blocks, k)) return;
     if (later.kind === 'table' ? !hasBlank(later) : isOption(blocks, k)) continue;

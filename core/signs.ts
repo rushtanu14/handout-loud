@@ -70,6 +70,8 @@ const RULES: [sign: RegExp, words: (found: string, before: string, after: string
   [/(?<=\bP\([^()|]{1,20})\|(?=[^()|]{1,20}\))/gu, () => ['given']], // P(A|B)
   // What people type when a sign is not on their keyboard: "AB || CD", but not "Ana || May 3", then "x != 0", "3 +/- 2", "A -> B" and "A <-> B", but not "-> Start here"
   [/(?<=(?<!\p{L})(?:\p{Lu}{2}|\p{L}\d?)\s*)\|\|(?=\s*(?:(?:line|segment|side|ray)\s+)?(?:\p{Lu}{2}|\p{L}\d?)(?![\p{L}\d]))/gu, () => ['parallel to']],
+  // A formula in words: "Profit = income – cost" and "final level - starting level = volume", but not "S = subject – V = verb" or "1 foot = 12 inches – learn it"
+  [/(?<=\p{L}{3}\)?(?:\s\d+)?\s)[-–—](?=\s\(?\p{L}{3})/gu, (_, before, after) => (/=\s(?:\(?\p{L}{2,}\)?\s(?:\d+\s)?){1,5}$/u.test(before) !== /^\s(?:\(?\p{L}{2,}\)?\s(?:\d+\s)?){1,5}=(?:\s|$)/u.test(after) ? ['minus'] : undefined)],
   [/(?<![\p{L}\d)])!=/gu, () => ['not equal to']],
   [/~=/g, () => ['congruent to', 'about equal to']],
   [/\+\s?\/\s?[-–—](?!\d)/g, () => ['plus or minus']],
@@ -178,7 +180,7 @@ function shapes(text: string): Lost[] {
 /** Every sign in a line that is lost on somebody who listens, from left to right. The dashes come on top, from `lostDashes`. */
 export function lostSigns(text: string): Lost[] {
   const out: Lost[] = [];
-  if (!ANY.test(text)) return out;
+  if (!ANY.test(text) && !(text.includes('=') && /\s[-–—]\s/.test(text))) return out;
   const quotes = new Set(closing(text));
   const taken = new Uint8Array(text.length);
   const add = (one: Lost) => {
@@ -256,16 +258,17 @@ export function lostDashes(line: string, start: number, end: number): Lost[] {
   const before = line.slice(Math.max(0, start - 40), start);
   const asked = TASK.test(before) || VERB.test(before);
   const sure = isSum(math, before, line.slice(end, end + 12), asked);
-  const numbers = math.split(/\s?[-–—]\s?/).map(number);
-  if (/^[-–—]\s.*[-–—]$/.test(math) || (!sure && (LABEL.test(before) || (numbers.length > 2 && numbers[0] && numbers.some((n) => n > numbers[0]))))) return [];
-  const isRow = start < 40 && /^\s*(?:\(?(?:\p{L}|\d{1,3})[.):]\)?\s*)?$/u.test(before); // there is nothing before it but the number of the question
+  const numbers = math.replace(/[-–—\s]+$/, '').split(/\s?[-–—]\s?/).map(number);
+  const isPattern = numbers.filter((n) => !isNaN(n)).length > 2 && numbers.every((n, k) => isNaN(n) || n === numbers[0] + k * (numbers[1] - numbers[0])); // "20 - 18 - 16 - ____" counts down, and "3 – 2 – 1"
+  if (/^[-–—]\s.*[-–—]$/.test(math) || (!sure && (LABEL.test(before) || isPattern || (numbers.length > 2 && numbers[0] && numbers.some((n) => n > numbers[0]))))) return [];
+  const isRow = start < 40 && /^\s*(?:\(?(?:\p{L}|\d{1,3})[.):]\)?\s*)?(?:[-–—+]\s?[$£€]?[\d.,]+(?:\t|\s{2})\s*)*$/u.test(before); // there is nothing before it but the number of the question, or the sums beside it
   return Array.from(math.matchAll(/[-–—]/g)).flatMap(({ 0: sign, index }): Lost[] => {
     const at = start + index;
     const [left, right] = [line.slice(Math.max(start, at - 20), at), line.slice(at + 1, Math.min(end, at + 21))];
     if (!/^\s?[-−–—$£€√∠(|[]*\s?[\p{L}\p{N}.∞?■-◿★☆⬤♡\p{Extended_Pictographic}\uFFFC]/u.test(right)) return [];
     const lost = (words: string[] | undefined, minus = false): Lost[] => (words ? [{ from: at, to: at + 1, words, ...(minus && { minus }) }] : []);
     if (/(?:^|[-−–—+=×÷*·⋅/<>≤≥≠±([{|√,])\s?$/.test(left)) {
-      if (!index && /^\s/.test(right)) return isRow && (MATH.test(math) || /^\s[$£€]?[\d.,]+\s*$/.test(line.slice(at + 1))) ? lost(['minus']) : []; // "- 5 + 3 =" and "- 19" may be lines with a bullet, and "- 5 apples" is one
+      if (!index && /^\s/.test(right)) return isRow && (MATH.test(math) || /^\s[$£€]?[\d.,]+\s*(?:$|(?:\t|\s{2})\s*[-–—+]\s?[\d.])/.test(line.slice(at + 1))) ? lost(['minus']) : []; // "- 5 + 3 =" and "- 19" may be lines with a bullet, and "- 5 apples" is one
       return sure || /[-–—]/.test(math.slice(index + 1)) || /^[$£€]?[.\d]/.test(right) || (asked && /^(?!a\s|[sd])\p{Ll}(?!\p{L})/u.test(line.slice(at + 1, at + 3))) ? lost(['minus'], sure) : []; // "–5 degrees" and "What is -x?", but not "add -s" or "-a pencil"
     }
     if (!sure) return lost(between(left, sign, right, before));

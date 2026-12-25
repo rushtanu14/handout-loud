@@ -695,8 +695,9 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   for (const { where, n } of places) {
     const drawings = ['drawing', 'pict', 'object'].flatMap((name) => all(n, name)).filter((d) => shown(d) && within(d, 'blip').length + within(d, 'imagedata').length && !within(d, 'decorative').some(on) && !/^(?:1|true)$/.test(attr(aboutOf(d), 'hidden') ?? ''));
     for (const d of drawings) lost.push(`picture in the ${where}: ${descriptionOf(aboutOf(d)) || attr(aboutOf(d), 'name') || 'no name'}`);
-    const text = kids(n).flatMap((n) => (tag(n) === 'p' ? [n] : all(n, 'p'))).map((p) => all(p, 't').filter(shown).map((t) => t.textContent).join('')).join(' ').replace(/\s+/g, ' ').trim();
-    if (text) elsewhere.set(`${where} ${text}`, [where, text]);
+    const text = kids(n).flatMap((n) => (tag(n) === 'p' ? [n] : all(n, 'p'))).map((p) => all(p, '*').filter((t) => /^(?:t|tab|br)$/.test(t.localName) && shown(t)).map((t) => (t.localName === 't' ? t.textContent : ' ')).join('')).join(' ').replace(/\s+/g, ' ').trim();
+    // The number of the page means nothing on a page that has no pages: "3", "Page 3 of 4" or "- 3 -".
+    if (text && !/^\W*(?:(?:page|pg?)\W*)?\d{1,3}(?:\W*(?:of|\/)\W*\d{1,3})?\W*$/i.test(text)) elsewhere.set(`${where} ${text}`, [where, text]);
   }
   for (const [where, texts] of [['hidden text', hidden], ['white text', white]] as const) if (texts.join('').trim()) elsewhere.set(where, [where, texts.join('').replace(/\s+/g, ' ').trim()]);
 

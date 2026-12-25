@@ -138,7 +138,10 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
     if (problem && problem.code !== "no-box") return beside(margin(path.join(), line.elements[0]));
     // Room for an answer, which comes after the last word.
     const last = line.elements.at(-1)!;
-    const { right, bottom } = piecesOf(last).findLast(({ width }) => width) ?? last.getBoundingClientRect();
+    // A picture that the words flow around stands beside the next line, so it is not the end of this one.
+    const floats = [...last.querySelectorAll('[style*="float"]')].map((picture) => picture.getBoundingClientRect());
+    const words = piecesOf(last).filter((one) => one.width && !floats.some((picture) => one.left >= picture.left && one.right <= picture.right && one.top >= picture.top && one.bottom <= picture.bottom));
+    const { right, bottom } = words.at(-1) ?? last.getBoundingClientRect();
     const left = Math.min(right + 6, zero.right - 12);
     const end = last.closest("td")?.getBoundingClientRect().right ?? zero.right - 16;
     return beside(given ? at(left, bottom - STRIP - 1 - ROOM, Math.min(Math.max(end - 4 - left, SHORT), 4 * SHORT), STRIP + 2 * ROOM) : at(left, bottom - STRIP - 1, SHORT, STRIP));

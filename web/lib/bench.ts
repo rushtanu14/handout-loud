@@ -145,7 +145,7 @@ export function useBench(open: Open) {
   function moveTo(i: number) {
     const to = Math.min(Math.max(i, 0), stops.length - 1);
     setDone(undefined);
-    if (opened?.problem?.code === "no-place") setOpenKey(undefined); // it asks the teacher to go to a line
+    if (opened && opened.path[0] !== stops[to].line) setOpenKey(undefined); // else the side stays empty beside the new line. What was typed into it is kept
     if (playing) return void playFrom(to);
     setAt(stops[to].id);
   }
