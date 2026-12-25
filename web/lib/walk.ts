@@ -6,6 +6,7 @@ import { numberOf } from "../../core/marks.ts";
 import { FORM_LINE, sectionTitle } from "../../core/questions.ts";
 import { flatText, textBlocks } from "../../core/text.ts";
 import type { Block } from "../../core/types.ts";
+import type { Step } from "./desk.ts";
 import { listen } from "./heard.ts";
 import { spoken, type Stop } from "./line.ts";
 
@@ -14,6 +15,9 @@ export interface Place {
   stop: Stop;
   box?: Box;
 }
+
+/** What was typed, under the name of its box. No two boxes have the same name, and it stays while other lines change. */
+export type Typed = ReadonlyMap<string, string>;
 
 export const boxesIn = ({ pieces }: Stop) => pieces.flatMap(({ box }) => box ?? []);
 
@@ -82,13 +86,19 @@ export function questionsOf(blocks: Block[], boxes: Boxes): Question[] {
 /** The questions that can be done by ear: those without a line where something is still silent. */
 export const inTheDark = (questions: Question[], silent: number[]) => questions.filter(({ from, to }) => !silent.some((line) => line >= from && line <= to));
 
+/** The change in which the teacher wrote words for this question: about its picture, or else instead of a color or a place. Only the last change to a line can be taken back. */
+export function wordsFor({ from, to }: Question, steps: Step[]): Step | undefined {
+  const last = Array.from({ length: to - from + 1 }, (_, i) => steps.findLast(({ path, problem }) => problem && path[0] === from + i));
+  return ["describe", "reword"].flatMap((kind) => last.findLast((step) => step?.fix?.kind === kind) ?? [])[0];
+}
+
 const PICTURE = /\b(?:graph|diagram|chart|map|photo|drawing|figure|picture)\b/i;
 
 /** What can truly be said once the light is on again. Nothing, when nothing was typed. */
-export function whatYouDid(blocks: Block[], questions: Question[], typed: ReadonlyMap<Box, string>): string | undefined {
-  const [question, other] = questions.filter(({ boxes }) => boxes.some((box) => typed.has(box)));
+export function whatYouDid(blocks: Block[], questions: Question[], typed: Typed): string | undefined {
+  const [question, other] = questions.filter(({ boxes }) => boxes.some(({ name }) => typed.has(name)));
   if (!typed.size) return;
-  if (!question || other || !question.boxes.every((box) => typed.has(box))) return `You filled ${typed.size === 1 ? "1 box" : `${typed.size} boxes`} without seeing the page.`;
+  if (!question || other || !question.boxes.every(({ name }) => typed.has(name))) return `You filled ${typed.size === 1 ? "1 box" : `${typed.size} boxes`} without seeing the page.`;
   const lines = Array.from(textBlocks(blocks.slice(question.from, question.to + 1)), ({ block }) => block);
   const shown = lines.some(({ parts }) => parts.some((part) => part.type === "image" && !part.decorative));
   const word = shown && (PICTURE.exec(lines.map(({ parts }) => flatText(parts)).join(" "))?.[0].toLowerCase() ?? "picture");

@@ -6,7 +6,7 @@ import type { Block } from "../../core/types.ts";
 import { spoken } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
 import { play, stop, useReadingAt, useVoiceState } from "@/lib/voice";
-import { echo, lineBefore, nextBox, type Place, questionsOf, readOn, stopsOf } from "@/lib/walk";
+import { echo, lineBefore, nextBox, type Place, questionsOf, readOn, stopsOf, type Typed } from "@/lib/walk";
 
 /** Said and shown before anything else. On a phone the first words have to come with the press itself, or the voice stays silent. */
 const DOOR = "This tests your page. It is not what being blind is like.";
@@ -18,7 +18,7 @@ interface Props {
   /** The line to start at. */
   start: number;
   /** The light is on again. What was typed is handed over, and kept nowhere. */
-  onLight: (typed: ReadonlyMap<Box, string>) => void;
+  onLight: (typed: Typed) => void;
 }
 
 export function Dark({ blocks, boxes, start, onLight }: Props) {
@@ -31,7 +31,7 @@ export function Dark({ blocks, boxes, start, onLight }: Props) {
   const [mute, setMute] = useState(false);
   /** Nowhere yet, as long as the first sentence is said. */
   const [place, setPlace] = useState<Place>();
-  const [typed, setTyped] = useState<ReadonlyMap<Box, string>>(new Map());
+  const [typed, setTyped] = useState<Typed>(new Map());
   const dialog = useRef<HTMLDialogElement>(null);
   const keys = useRef<HTMLDivElement>(null);
 
@@ -45,7 +45,7 @@ export function Dark({ blocks, boxes, start, onLight }: Props) {
     setPlace(to);
     if (silent) return;
     const text = heardAt(to);
-    const answer = to.box && typed.get(to.box);
+    const answer = to.box && typed.get(to.box.name);
     const done = await play(text, answer ? `${text}, ${answer}` : text);
     if (!done || to.box) return;
     const next = readOn(stops, to);
@@ -121,12 +121,12 @@ export function Dark({ blocks, boxes, start, onLight }: Props) {
             <Field
               key={box.name}
               box={box}
-              value={typed.get(box) ?? ""}
+              value={typed.get(box.name) ?? ""}
               placeholder={touch ? "Tap to answer" : undefined}
               enterKeyHint={box.rows ? "enter" : next ? "next" : "done"}
               onType={(value) => {
-                if (!mute) void play("a key", echo(typed.get(box) ?? "", value));
-                setTyped(new Map(typed).set(box, value));
+                if (!mute) void play("a key", echo(typed.get(box.name) ?? "", value));
+                setTyped(new Map(typed).set(box.name, value));
               }}
             />
           )}
