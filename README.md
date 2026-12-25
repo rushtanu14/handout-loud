@@ -124,7 +124,7 @@ everything for it, but it has never run, so there is no result yet. Once the pro
 
 1. On its GitHub page, open **Actions**, choose **NVDA reads along** and press **Run workflow**.
 2. NVDA reads two pages in Chrome: one with school lines, signs and equations, and the finished sample. The run then offers a
-   file, `nvda.json`. Put it into `proof`.
+   file, `nvda.json`. Put it into `proof`. If NVDA could not be heard, the run turns red and offers only its log.
 3. `node proof/compare.ts` prints how many lines are the same, word for word, and shows the others side by side.
 
 Whoever repairs a line after that should give both numbers, the one of the first run and the new one.
@@ -237,6 +237,15 @@ These each do part of this, and may suit you better:
 - [Answerable](https://devpost.com/software/answerable-3uketp) when all there is is a photo of the sheet. It makes a form with a
   named place for each answer out of a clean printed page.
 
+## AI use
+
+The code, the tests, the texts, the film and its music were made with Claude Code. It made every commit of December 24 and
+25, often with several helpers at once, which is where the many merges come from. The testers, readers, reviewers and
+designers in the commit messages were such helpers. The app itself uses no language model.
+
+Work began on December 23, 2026. The first commit, "base", holds the draft of that first night, from before Git
+was used.
+
 ## Credits
 
 Built with [speech-rule-engine](https://github.com/zorkow/speech-rule-engine) and
@@ -252,11 +261,5 @@ NG](https://github.com/espeak-ng/espeak-ng), the open source voice that comes wi
 The idea for the start page, one scene in two lights with one switch, came from [Lumen
 Roof](https://motionsites.ai/?prompt=lumen-roof-hero), a free design on MotionSites. None of its code, texts or pictures is
 in here.
-
-**AI use.** The code, the texts, the film and its music were made with Claude Code. The testers, readers, reviewers and
-designers in the commit messages were AI helpers too. The app itself uses no language model.
-
-**History.** Work began on December 23, 2026. The first commit, "base", holds the draft of that first night, from before Git
-was used.
 
 [MIT license](LICENSE).
