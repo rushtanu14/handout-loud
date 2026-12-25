@@ -85,14 +85,14 @@ export interface Problem {
   why: string;
   /** Which part of the block it is about, when it is about one part. */
   part?: number;
-  /** The `id` of that part. Two signs of one line are told apart by it. */
+  /** The `id` of that part. 'minus': how many dashes stand before it on the line. */
   id?: number;
-  /** How far into that part the words or the sign stand. */
-  from?: number;
   /** Where it is, for problems inside a table cell. Defaults to the block itself. */
   at?: Path;
   /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign' and 'minus': the sign, or the words between two of them. 'link': its words. */
   found?: string;
+  /** 'typed-math', 'sign' and 'minus': how far into its part they start. */
+  from?: number;
   /** 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. */
   ready?: { means: string; line: string }[];
   /** 'fake-heading': the level to suggest. */

@@ -360,15 +360,13 @@ function lostWords(block: TextBlock, counts?: boolean): Problem[] {
       return { code: 'typed-math', why: `The student hears "${clip(sayWords(heard.slice(start, end)))}", because this math is typed as plain text and ${reason}.`, part, from, found };
     }),
     ...lost.filter(({ minus }) => minus).map(({ from }): Problem => ({ code: 'minus', why: why(from, ['-']), ...place(from), found: text[from], id: dashes.indexOf(from) })),
-    ...Array.from(words.values(), (here, id): Problem => {
+    ...Array.from(words.values(), (here): Problem => {
       const [{ from, to }] = here;
       const [start, end] = wordsAround(parts, place(from).part).map((k) => startOf(parts, k));
       const signs = here.flatMap((one) => [...text.slice(one.from, one.to)].filter((sign, k) => sign.trim() && !heard[one.from + k].trim())).map((sign) => sign.replace(/[–—]/, '-'));
       const meanings = here.map(({ words }) => words).reduce((most, words) => (words.length > most.length ? words : most));
-      const found = text.slice(from, to);
       return {
-        code: 'sign', why: why(from, [...new Set(signs)]), ...place(from), found,
-        ...(id && lost.some((other) => other.from < from && !other.minus && text.slice(other.from, other.to) === found) && { id }), // two spots of one line need two names
+        code: 'sign', why: why(from, [...new Set(signs)]), ...place(from), found: text.slice(from, to),
         ready: meanings.map((means, k) => {
           const all = inWords(line, here, k);
           return { means, line: all.slice(start, all.length - (text.length - end)) };
