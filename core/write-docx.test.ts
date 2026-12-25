@@ -195,6 +195,18 @@ test('a typed equation is a real Word equation, in the line or on a line of its 
   assert.equal(fixed(p(math(r('x')) + run(' is x.')), [0, reword('So it is.', 1)], [0, equation(0)]), p(`${V()}${run('So it is.')}`));
 });
 
+test('the equations of three problems on one line go in, and the room between the problems stays', () => {
+  // Such a line is cut at its gaps when it is read. It still has to be found in the file, and to read the same with an equation right before a gap.
+  const raised = run('2', '<w:vertAlign w:val="superscript"/>');
+  for (const gap of ['\t\t\t', '        ']) {
+    const line = [1, 2, 3].map((n) => run(`${n}) x`) + raised + run(` = ${n * n}`)).join(run(gap));
+    const steps = [3, 2, 1].map((n): Step => [1, { kind: 'equation', part: 4 * n - 4, from: 3, found: `x2 = ${n * n}`, mathml: `<msup><mi>x</mi><mn>2</mn></msup><mo>=</mo><mn>${n * n}</mn>` }]);
+    const body = fixed(p(run('Solve each equation.')) + p(line), ...steps);
+    assert.equal(body.split('<m:oMath>').length - 1, 3);
+    assert.equal(body.replaceAll('<w:tab/>', '\t').replace(/<[^>]*>/g, ''), `Solve each equation.1) x2=1${gap}2) x2=4${gap}3) x2=9`);
+  }
+});
+
 test('naming the columns marks every row down to the names, and only those', () => {
   const row = (text: string, pr = '') => `<w:tr>${pr && `<w:trPr>${pr}</w:trPr>`}<w:tc>${p(run(text))}</w:tc><w:tc>${p(run(text))}</w:tc></w:tr>`;
   const table = (...rows: string[]) => `<w:tbl><w:tblPr/>${rows.join('')}</w:tbl>`;
