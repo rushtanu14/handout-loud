@@ -11,7 +11,7 @@ import { Lines } from "@/components/lines";
 import { Sheet } from "@/components/sheet";
 import { SiteHeader } from "@/components/site";
 import { Button } from "@/components/ui/button";
-import { bringUp, useBench } from "@/lib/bench";
+import { bringUp, placeOf, useBench } from "@/lib/bench";
 import { type Open, openFile, setSteps, type Step, useDesk } from "@/lib/desk";
 import { inTheDark, questionsOf, type Typed, wordsFor } from "@/lib/walk";
 import "./index.css";
@@ -86,7 +86,7 @@ function Work({ open }: { open: Open }) {
                         setTyped(new Map());
                         setFinishing(false);
                         undo(words);
-                        bringUp(stops.find(({ line }) => line === words.path[0])!.id); // the form is open there
+                        bringUp(placeOf(`${words.path[0] + 1}`)); // its form is open there, and undo leaves the window where it was
                       })
                     }
                   />

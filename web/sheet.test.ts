@@ -82,7 +82,7 @@ const misplaced = (page: Page) =>
     return [...wrong, ...[...drawn.querySelectorAll("img")].filter(({ naturalWidth }) => !naturalWidth).map(() => "A picture is not shown.")];
   });
 
-const namesOf = (page: Page) => page.locator("[data-spot]").evaluateAll((strips) => strips.map((strip) => strip.ariaLabel));
+const namesOf = (page: Page) => page.locator("[data-spot]").evaluateAll((strips) => strips.map((strip) => strip.ariaLabel ?? strip.textContent!.trim()));
 const NARROW = { width: 320, height: 640 };
 /** The list is there instead of the sheet. */
 const listed = (page: Page) => page.locator("[inert]").waitFor({ state: "detached" });
@@ -164,11 +164,34 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
         do {
           await page.keyboard.press("Tab");
           assert.equal(await hidden(page), "");
-          names.delete(await page.evaluate(() => document.activeElement!.ariaLabel));
+          names.delete(await page.evaluate(() => document.activeElement!.ariaLabel ?? document.activeElement!.textContent!.trim()));
         } while (await page.evaluate(() => document.activeElement !== document.body));
         assert.deepEqual([...names], []);
+
+        // What is opened comes into view from wherever the page stands, and so does its strip when it is closed again.
+        const toTheEnd = () => page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+        await toTheEnd();
+        await button(page, "Fix the first one").evaluate((next: HTMLElement) => next.click()); // the press of the test tool would scroll by itself
+        await hasFocus(button(page, "Leave it as it is"));
+        assert.equal(await hidden(page), "");
+        if (viewport.width >= 900) assert.ok(await page.locator("[data-spot][aria-expanded=true]").evaluate((strip) => strip.getBoundingClientRect().top >= 0));
+        await toTheEnd();
+        await page.keyboard.press("Escape");
+        await hasFocus(button(page, "Not heard, in the file's header"));
+        assert.equal(await hidden(page), "");
       }));
   }
+
+  test("a worksheet that is one tall cell of a table stands still when a strip is pressed", () =>
+    visit({ reducedMotion: "reduce" }, async (page) => {
+      await openFile(page, "Stations.docx", Buffer.from(makeDocx(table([p(run("What do you see? ________")).repeat(60)]))));
+      const strip = page.locator("[data-spot]").nth(40);
+      await strip.scrollIntoViewIfNeeded();
+      const before = await strip.boundingBox();
+      await strip.click();
+      await hasFocus(page.locator("form"));
+      assert.deepEqual(await strip.boundingBox(), before);
+    }));
 
   test("the arrow keys go from line to line, and Tab goes on from there", () =>
     visit({}, async (page) => {
@@ -188,6 +211,9 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       await page.getByText("Line 9 of 15.").waitFor();
       await page.keyboard.press("Enter");
       assert.equal(await page.getByLabel("What does the picture show?").inputValue(), "Two lines ");
+      await page.keyboard.press("Escape");
+      await button(page, "Fix the first one").click(); // and not the first one from here on
+      await page.getByText("Line 2 of 15.").waitFor();
     }));
 
   test("the band shows every line while it is read, and a press on the track goes on from there", () =>

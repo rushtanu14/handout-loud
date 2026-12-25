@@ -32,7 +32,7 @@ While you change the code, use `npm run dev`. It refreshes the page when you sav
 | Command | What it checks |
 | --- | --- |
 | `npm test` | The engine, the server's headers, the voice, the words on the page, the line that the start page plays, and which fixes come back with a file. It skips one test until NVDA has read the pages in [proof](proof). |
-| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, saves a Word file with the fixes in it and opens that again, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. It also fills in the student page inside a sealed frame, and hands it out again after a correction to see every answer at its own question. One to three minutes. Without Chrome it says so and checks nothing. |
+| `npm run e2e` | Builds the page, starts the server and drives the Chrome that is already on your computer. It goes from the sample to a finished student page with the keyboard alone, saves a Word file with the fixes in it and opens that again, fails if anything is asked of another site, runs axe in light and dark, and checks that nothing runs off the side from 320 to 1280 pixels. It also fills in the student page inside a sealed frame, and hands it out again after a correction to see every answer at its own question. It takes a few minutes. Without Chrome it says so and checks nothing. |
 | `npm run typecheck` | The types. |
 
 ## Put it online
