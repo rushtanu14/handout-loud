@@ -202,23 +202,32 @@
     }
   }
 
-  /* From 1200 pixels the form of a spot hangs from a line of ink that starts at its strip. The sheet knows the place of the strip, so both scroll with it. */
-  .ink-line {
+  /* From 1200 pixels the form of a spot hangs from a line of ink that starts at its strip. The sheet knows the place of the strip, so both scroll with it.
+     The line is drawn in one go: over the paper, and then on over the form, in the color that shows there. */
+  .ink-line,
+  .hung::before {
     position: absolute;
     border-top: 2px solid var(--ink);
+    transform-origin: 0 0;
   }
   .ink-line.moves {
-    animation: draw 200ms var(--ease-out) backwards;
-    transform-origin: 0 0;
+    animation: draw 110ms linear backwards;
   }
   .hung {
     position: absolute;
     width: min(408px, 100vw - 837px); /* the gap and the column, and 17 pixels for a bar to scroll with */
-    border-top: 2px solid var(--foreground);
-    padding: 0.625rem 0 var(--under) 2.25rem;
+    padding: 0.75rem 0 var(--under) 2.25rem;
+  }
+  .hung::before {
+    content: "";
+    inset: 0 0 auto;
+    border-color: var(--foreground);
+  }
+  .hung.moves::before {
+    animation: draw 140ms var(--ease-out) 110ms backwards;
   }
   .hung.moves > * {
-    animation: appear 220ms var(--ease-out) backwards;
+    animation: appear 200ms var(--ease-out) 50ms backwards;
   }
   .hung > * {
     scroll-margin-top: 4rem; /* the strip is above the line */
