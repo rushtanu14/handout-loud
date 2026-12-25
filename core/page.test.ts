@@ -11,7 +11,6 @@ import { type Browser, chromium, type Frame, type Page } from 'playwright-core';
 import { build, type Rollup } from 'vite';
 import { applyFix } from './fix.ts';
 import { review, say, startSpeech } from './listen.ts';
-import { fingerprint } from './marks.ts';
 import { esc } from './omml.ts';
 import { shortNames, toPage } from './page.ts';
 import { readDocx } from './read-docx.ts';
@@ -53,8 +52,11 @@ const download = async (page: Page, as: string) => {
   await file.saveAs(join(folder, as));
   return { name: file.suggestedFilename(), url: pathToFileURL(join(folder, as)).href };
 };
-/** A page with these lines. Lines that start with "# " are headings. */
-const pageOf = (lines: string[], id?: string) => toPage(read(lines.map((line) => (line.startsWith('# ') ? p(run(line.slice(2)), style('Heading1')) : p(run(line)))).join('')), 'Practice.docx', id);
+/** A page with these lines. "## Chapter 1" is a heading of level 2. */
+const pageOf = (lines: string[], id?: string) => toPage(read(lines.map((line) => (line.startsWith('#') ? p(run(line.replace(/^#+ /, '')), style(`Heading${line.indexOf(' ')}`)) : p(run(line)))).join('')), 'Practice.docx', id);
+/** Types this into the boxes, from the first one on. */
+const type = async (page: Page, words: string[]) => { for (const [i, box] of (await page.locator('main [data-q]').all()).entries()) await box.fill(words[i]); };
+const clear = async (page: Page, name = 'Clear my answers') => { await press(page, name); await press(page, 'Yes, clear them'); };
 const cell = (t: string) => `<w:tc>${p(t && run(t))}</w:tc>`;
 const BODY = [
   p(run('Living things')), p(run('1. Explain why cells divide.')), p(run('Part B', '<w:b/>')), p(run('Speed: ____ m/s')), p(M.math(M.r('x='), M.frac(M.r('___'), M.r('2')), M.r('+'), M.r('___'))),
@@ -141,6 +143,7 @@ test('answers survive a refresh, come along in a saved file, and nothing but "Cl
   await press(page, 'Yes, clear them');
   await page.reload();
   await has(page, typed.map(() => ''), 'the answers in a file do not come back either');
+  assert.equal(await told(page, '#above'), '', 'and nothing says they did');
   assert.deepEqual([asked, errors], [[], []]);
   await context.close();
   await other.close();
@@ -194,7 +197,39 @@ test('"Hand in" counts the boxes, leads to the empty ones, and gives every answe
 const FIVE = ['1. Solve 2x = 8. x = ____', '2. Solve 3x = 15. x = ____', '3. Solve x + 4 = 10. x = ____', '4. Why do we check an answer?', '5. What does the slope tell you?'];
 const FOUR = ['1. Solve 2x = 8. x = ____', '2. Solve x + 4 = 10. x = ____', '3. Why do we check an answer?', '4. What does the slope tell you?'];
 
-test('in a corrected worksheet every answer is at its own question, and the ones without a question are at the end', async (t: TestContext) => {
+test('answers that are filled in again say so on top, with the name and a button to clear them', async (t: TestContext) => {
+  if (skip) return t.skip(skip);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(save('shared.html', pageOf(['# Slopes', ...FIVE])));
+  const typed = ['Ana', '4', '', '', 'To be sure.', ''];
+  await type(page, typed);
+  assert.equal(await told(page, '#above'), '', 'not while she types');
+  await page.reload();
+  assert.deepEqual([await values(page), await told(page, '#note')], [typed, 'Answers typed here before are filled in (name: Ana).']);
+  assert.deepEqual(await page.evaluate(() => Array.from(document.querySelector('main')!.children, ({ tagName, id }) => id || tagName).slice(0, 2)), ['H1', 'above'], 'it is read right after the title');
+
+  // It is written once, so a screen reader has no reason to say it again.
+  await page.evaluate(() => new MutationObserver(() => { document.title = 'said again'; }).observe(document.getElementById('note')!, { childList: true, characterData: true, subtree: true }));
+  await page.getByLabel('Name', { exact: true }).fill('Bo');
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  assert.equal(await page.title(), 'Slopes');
+
+  // The first Tab goes to its button, and after that button is gone the focus is in the first box.
+  await page.reload();
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(page), 'fresh');
+  await page.keyboard.press('Enter');
+  await press(page, 'Keep them');
+  assert.deepEqual([await values(page), await focused(page)], [typed.with(0, 'Bo'), 'fresh']);
+  await clear(page, 'Clear them');
+  assert.deepEqual([await values(page), await told(page, '#above'), await told(page), await focused(page)], [typed.map(() => ''), '', 'All answers are cleared.', 'name']);
+  await page.reload();
+  assert.deepEqual([await values(page), await told(page, '#above')], [typed.map(() => ''), '']);
+  await context.close();
+});
+
+test('a corrected worksheet offers the answers to the earlier version, and brings each one to its own question', async (t: TestContext) => {
   if (skip) return t.skip(skip);
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -203,15 +238,19 @@ test('in a corrected worksheet every answer is at its own question, and the ones
     const [old, corrected] = [save(`five-${n}.html`, pageOf(FIVE, first)), save(`four-${n}.html`, pageOf(FOUR, second))];
     await page.goto(old);
     const typed = ['Ana', '4', '5', '6', 'To be sure.', 'How steep it is.'];
-    for (const [i, box] of (await page.locator('main [data-q]').all()).entries()) await box.fill(typed[i]);
+    await type(page, typed);
     await page.goto(corrected);
-    await has(page, ['Ana', '4', '6', 'To be sure.', 'How steep it is.', '5']);
+    assert.deepEqual([await values(page), await told(page, '#note')], [['', '', '', '', ''], 'This browser has answers from a worksheet like this one (name: Ana).']);
+    await page.getByLabel('Name', { exact: true }).fill('Ana D');
+    await press(page, 'Bring them in');
+    assert.deepEqual(await values(page), ['Ana D', '4', '6', 'To be sure.', 'How steep it is.', '5'], 'what is typed here already stays');
+    assert.deepEqual([await told(page), await focused(page)], ['The answers are filled in.', 'name']);
     const gone = page.getByLabel('Question 2, "Solve 3x = 15. x = blank"', { exact: true });
     assert.equal(await gone.inputValue(), '5'); // the last one, at the end of the page
-    assert.equal(await page.locator('#note').innerText(), 'This worksheet has changed since you started. Your answers to the questions that changed are at the end of the page.');
+    assert.equal(await told(page, '#above'), 'Answers to questions that changed are at the end of the page.');
     assert.ok((await page.locator('#count').innerText()).startsWith('Answered: 4 of 4.'));
     await press(page, 'Get my answers ready');
-    assert.equal(await page.locator('#answers').inputValue(), 'Practice\n\nName: Ana\nQuestion 1: 4\nQuestion 2: 6\nQuestion 3: To be sure.\nQuestion 4: How steep it is.\n\nFrom an earlier version of this worksheet\nQuestion 2, "Solve 3x = 15. x = blank": 5');
+    assert.equal(await page.locator('#answers').inputValue(), 'Practice\n\nName: Ana D\nQuestion 1: 4\nQuestion 2: 6\nQuestion 3: To be sure.\nQuestion 4: How steep it is.\n\nFrom an earlier version of this worksheet\nQuestion 2, "Solve 3x = 15. x = blank": 5');
 
     // They come along in a file, and what is changed there stays.
     const file = await download(page, `corrected-${n}.html`);
@@ -221,29 +260,62 @@ test('in a corrected worksheet every answer is at its own question, and the ones
     assert.equal(await again.getByLabel('Question 2, "Solve 3x = 15. x = blank"').inputValue(), '5');
     await other.close();
 
-    // The old page still works, and so does the way back.
+    // Each page keeps its own answers, whatever is typed or cleared in the other one.
     await gone.fill('five');
     await page.goto(old);
-    await has(page, typed.with(2, 'five'));
-    assert.equal(await page.locator('#earlier').isVisible(), false);
+    await has(page, typed);
     await page.getByLabel('Name', { exact: true }).fill('Ana Díaz');
     await page.goto(corrected);
-    await has(page, ['Ana Díaz', '4', '6', 'To be sure.', 'How steep it is.', 'five']);
-    assert.equal(await kept(page), 1, 'one worksheet, one set of answers');
-    await press(page, 'Clear my answers');
-    await press(page, 'Yes, clear them');
-    assert.deepEqual([await gone.count(), await page.locator('#earlier').isVisible(), await kept(page)], [0, false, 0]);
+    await has(page, ['Ana D', '4', '6', 'To be sure.', 'How steep it is.', 'five']);
+    assert.equal(await told(page, '#note'), 'Answers typed here before are filled in (name: Ana D). Answers to questions that changed are at the end of the page.');
+    await clear(page);
+    assert.deepEqual([await gone.count(), await page.locator('#earlier').isVisible(), await kept(page)], [0, false, 1]);
+    await page.goto(old);
+    await has(page, typed.with(0, 'Ana Díaz'));
+    await clear(page);
+  }
+  await context.close();
+});
+
+test('another worksheet with the same title opens empty, and each keeps its own answers', async (t: TestContext) => {
+  if (skip) return t.skip(skip);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const ticket = (...questions: string[]) => ['# Exit ticket', 'Name: ____  Date: ____', ...questions];
+  const log = (chapter: string) => ['# Reading log', chapter, 'Who is in this chapter?', 'What happens at the end?'];
+  // Two weeks, with the same file name (and so the same id) or with another one, and whether an answer fits.
+  const weeks: [string, string[], string[], boolean][] = [
+    ['log', log('## Chapter 1'), log('## Chapter 2'), false],
+    ['ticket', ticket('1. Is 7 prime?', '2. Name a gas.'), ticket('1. Is 9 prime?', '2. Name a metal.'), false],
+    ['hard', ticket('1. Is 7 prime?', '2. What was hard today?'), ticket('1. Is 9 prime?', '2. What was hard today?'), true],
+  ];
+  for (const [name, first, second, fits] of weeks) for (const id of [name, `${name} 2`]) {
+    const [one, two] = [save('one.html', pageOf(first, name)), save('two.html', pageOf(second, id))];
+    await page.goto(one);
+    const mine = (await values(page)).map(() => 'mine');
+    await type(page, mine);
+    await page.goto(two);
+    assert.deepEqual(await values(page), mine.map(() => ''), id);
+    assert.equal(await told(page, '#above'), fits ? 'This browser has answers from a worksheet like this one (name: mine). Bring them in' : '', id);
+    await type(page, mine.map(() => 'other'));
+    await page.goto(one);
+    await has(page, mine);
+    await page.goto(two);
+    await has(page, mine.map(() => 'other'));
+    await clear(page);
+    await page.goto(one);
+    await has(page, mine);
+    await clear(page);
   }
 
-  // Two worksheets with one title and one line for the name are still two worksheets.
-  const ticket = (...questions: string[]) => ['# Exit ticket', 'Name: ____  Date: ____  Period: ____', ...questions];
-  const monday = save('monday.html', pageOf(ticket('1. Is 7 prime?', '2. Name a gas.'), 'monday'));
-  await page.goto(monday);
-  for (const box of await page.locator('main [data-q]').all()) await box.fill('mine');
-  await page.goto(save('tuesday.html', pageOf(ticket('1. Is 9 prime?', '2. Name a metal.'), 'tuesday')));
-  assert.deepEqual(await values(page), ['', '', '', '', '']);
-  await page.goto(monday);
-  await has(page, ['mine', 'mine', 'mine', 'mine', 'mine']);
+  // Of several earlier versions the one that was used last is offered.
+  const version = (n: number) => save(`version-${n}.html`, pageOf(FIVE.slice(0, n), 'a'));
+  for (const n of [3, 5, 4]) {
+    await page.goto(version(n));
+    await type(page, Array(n + 1).fill(`from ${n}`));
+  }
+  await page.goto(version(2));
+  assert.match(await told(page, '#note'), /\(name: from 4\)/);
   await context.close();
 });
 
@@ -258,14 +330,47 @@ test('the same worksheet in two tabs keeps what is typed in both', async (t: Tes
   await has(two, ['', '4', '', '', '', '']);
   await box(two, 2).fill('5');
   await has(one, ['', '4', '5', '', '', '']);
-  // The corrected one from another computer takes the answers over when somebody types there, and the old one still shows them.
-  await two.goto(save('tabs-2.html', pageOf(FOUR, 'b')));
-  await has(two, ['', '4', '', '', '', '5']);
-  assert.match(await one.evaluate(() => Object.keys(localStorage).join()), new RegExp(`^worksheet ${fingerprint('a')}$`), 'opening a page changes nothing');
-  await box(two, 0).fill('Ana');
-  await has(one, ['Ana', '4', '5', '', '', '']);
-  assert.match(await one.evaluate(() => Object.keys(localStorage).join()), new RegExp(`^worksheet ${fingerprint('b')}$`));
+  // A corrected one is another page. What it offers stays up to date, and nothing goes back.
+  await two.goto(save('tabs-2.html', pageOf(FOUR, 'a')));
+  await box(one, 0).fill('Ana');
+  await two.getByText('This browser has answers from a worksheet like this one (name: Ana).').waitFor();
+  await box(two, 1).fill('mine');
+  await one.waitForTimeout(200);
+  assert.deepEqual([await values(one), await values(two)], [['Ana', '4', '5', '', '', ''], ['', 'mine', '', '', '']]);
   await context.close();
+});
+
+test('a page from disk that finds nothing kept looks a second time, and never a third', async (t: TestContext) => {
+  if (skip) return t.skip(skip);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const looks: number[] = [];
+  page.on('request', (request) => { if (request.isNavigationRequest()) looks[looks.length - 1]++; });
+  const url = save('look.html', pageOf(FIVE));
+  const name = page.getByLabel('Name', { exact: true });
+  const open = async () => { looks.push(0); await page.goto(url); };
+  await open(); // nothing was ever typed in this browser
+  await name.fill('Ana');
+  await page.waitForTimeout(300);
+  await open();
+  // What Chrome does now and then: the first look finds an empty store, and not the one with the answers.
+  await page.addInitScript(() => {
+    const [{ type }] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+    if (type !== 'reload') Object.defineProperty(window, 'localStorage', { value: sessionStorage });
+  });
+  await open();
+  assert.equal(await name.inputValue(), 'Ana');
+  assert.deepEqual(looks, [2, 1, 2]);
+  await context.close();
+});
+
+test('a saved file has the name of the student in its name, however long the title is', async (t: TestContext) => {
+  if (skip) return t.skip(skip);
+  const page = await browser.newPage();
+  await page.goto(save('title.html', pageOf(['# Unit 4 Review: Right Triangles, Trigonometric Ratios, and Forces on an Inclined Plane, Homework Packet for Period 3', ...FIVE])));
+  await page.getByLabel('Name', { exact: true }).fill('Ana López');
+  assert.match((await download(page, 'title.html')).name, /^Unit 4 Review Right Triangles Trigonometric Ratios .{0,12} Ana López \d\d-\d\d-\d\d\.html$/);
+  await page.close();
 });
 
 test('a browser that keeps nothing says so first, and the answers can still be handed in', async (t: TestContext) => {
@@ -345,7 +450,7 @@ test('with scripts switched off the page says so, and offers no button that does
   await page.goto(save('noscript.html', toPage(read(BODY), 'Cells.docx')));
   assert.equal(await page.getByRole('button').count(), 0);
   assert.equal(await page.getByRole('heading', { name: /Hand in|earlier version/ }).count(), 0);
-  assert.equal(await page.locator('#note').innerText(), 'This view cannot keep your answers. Download this file, then open it in a web browser.');
+  assert.equal(await page.locator('#note').innerText(), 'This view cannot keep your answers. Download this file, then open it in a web browser. If this is already a web browser, type your answers and print the page or save it as a PDF before you close it.');
   await context.close();
 });
 
@@ -471,7 +576,7 @@ test('axe finds nothing in light, dark, forced colours and at 400% zoom, and not
   const axe = readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
   const context = await browser.newContext({ bypassCSP: true }); // only so axe can be put in; the page itself refuses other scripts
   const page = await context.newPage();
-  for (const [name, html] of [['sample', toPage(fixedSample(), 'Sample.docx')], ['cells', toPage(read(BODY), 'Cells.docx')], ['long', toPage(read(LONG), 'Long.docx')]]) {
+  for (const [name, html] of [['sample', toPage(fixedSample(), 'Sample.docx')], ['cells', toPage(read(BODY + p(M.math(M.r('5+'), M.r('___'), M.r('=12')))), 'Cells.docx')], ['long', toPage(read(LONG), 'Long.docx')]]) {
     await page.goto(save(`${name}-axe.html`, html));
     await page.addScriptTag({ content: axe });
     for (const look of [{ colorScheme: 'light' }, { colorScheme: 'dark' }, { forcedColors: 'active' }] as const) {
@@ -481,6 +586,7 @@ test('axe finds nothing in light, dark, forced colours and at 400% zoom, and not
         await page.evaluate(() => new Promise((done) => setTimeout(done, 50))); // the page hears of its new size a moment later
         assert.deepEqual(await page.evaluate(async () => (await (window as any).axe.run()).violations.map((v: any) => `${v.id}: ${v.nodes[0].html}`)), [], `${name} ${JSON.stringify(look)} ${width}`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits ${width}`);
+        assert.deepEqual(await page.$$eval('[data-q]', (all) => (all as HTMLElement[]).filter((b) => Math.min(b.offsetWidth, b.offsetHeight) < 44).map((b) => b.dataset.q)), [], 'every box is large enough for a finger');
         // A black drawing on a see-through background needs its white paper in every theme.
         assert.deepEqual(await page.$$eval('img', (all) => all.filter((picture) => getComputedStyle(picture).backgroundColor !== 'rgb(255, 255, 255)').length), 0);
       }

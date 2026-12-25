@@ -22,9 +22,12 @@ interface Props {
 }
 
 export function Dark({ blocks, boxes, start, onLight }: Props) {
-  const [stops, questions] = useMemo(() => [stopsOf(blocks, boxes), questionsOf(blocks, boxes)], []);
-  const first: Place = { stop: stops.find(({ line }) => line >= start)! };
   const [touch] = useState(() => matchMedia("(pointer: coarse)").matches);
+  const [stops, questions] = useMemo(() => {
+    const end = `End of the worksheet.${touch ? "" : " Escape turns the light on."}`;
+    return [[...stopsOf(blocks, boxes), { id: "end", line: blocks.length, pieces: [{ text: end }] }], questionsOf(blocks, boxes)];
+  }, []);
+  const first: Place = { stop: stops.find(({ line }) => line >= start)! };
   const [fades] = useState(() => !byKeyboard());
   const voice = useVoiceState();
   /** The teacher turned the voice off, because it is late, or because a screen reader is talking as well. */
@@ -36,7 +39,7 @@ export function Dark({ blocks, boxes, start, onLight }: Props) {
   const keys = useRef<HTMLDivElement>(null);
 
   const box = place?.box;
-  const next = box && nextBox(stops, questions, place, 1);
+  const next = nextBox(stops, questions, place ?? first, 1);
   const words = place ? heardAt(place) : DOOR;
   const at = useReadingAt(words);
 
@@ -49,11 +52,14 @@ export function Dark({ blocks, boxes, start, onLight }: Props) {
     const done = await play(text, answer ? `${text}, ${answer}` : text);
     if (!done || to.box) return;
     const next = readOn(stops, to);
-    if (next.box) setPlace(next); // its name was heard with the line
-    else if (next.stop !== to.stop) void go(next);
+    if (next?.box) setPlace(next); // its name was heard with the line
+    else if (next) void go(next);
   }
   const back = () => void go(place ? lineBefore(stops, place) : first);
-  const on = () => void go(place ? readOn(stops, place) : first);
+  const on = () => {
+    const next = place ? readOn(stops, place) : first;
+    if (next) void go(next); // the end is said once
+  };
   const light = () => dialog.current!.close();
 
   useEffect(() => {
@@ -85,8 +91,8 @@ export function Dark({ blocks, boxes, start, onLight }: Props) {
     if (repeat && (key === "Enter" ? !long : key === " " && !box)) return event.preventDefault();
     if (key === "ArrowDown" && !(long && long.selectionEnd < long.value.length)) on();
     else if (key === "ArrowUp" && !(long && long.selectionStart > 0)) back();
-    else if (key === "Tab" && place && !button) {
-      const next = nextBox(stops, questions, place, shiftKey ? -1 : 1);
+    else if (key === "Tab" && !(button && box)) {
+      const next = nextBox(stops, questions, place ?? first, shiftKey ? -1 : 1);
       if (!next) return; // on to the buttons
       void go(next);
     } else if (key === "Enter" && !button && !long) {
@@ -147,7 +153,7 @@ export function Dark({ blocks, boxes, start, onLight }: Props) {
           </div>
           <p className="empty:hidden">
             {voice === "none" && "This browser has no English voice of its own, so the words show without sound. "}
-            {!touch && (!box ? "Down and Up change the line. Tab goes to the next box." : box.rows ? "Type your answer. Escape turns the light on." : `Type your answer. Enter ${next ? "goes to the next box" : "turns the light on"}.`)}
+            {!touch && (!box ? `Down and Up change the line.${next ? " Tab goes to the next box." : ""}` : box.rows ? "Type your answer. Escape turns the light on." : `Type your answer. Enter ${next ? "goes to the next box" : "turns the light on"}.`)}
           </p>
           {voice !== "none" && (
             <button

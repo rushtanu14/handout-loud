@@ -27,11 +27,13 @@ export const stopsOf = (blocks: Block[], boxes: Boxes) => blocks.flatMap((block,
 /** The line before. Before the first one there is nothing, so it leads to itself. */
 export const lineBefore = (stops: Stop[], { stop }: Place): Place => ({ stop: stops[Math.max(stops.indexOf(stop) - 1, 0)] });
 
-/** Reading on: first through the boxes of this line, then to the next line. The last line leads to itself. */
-export function readOn(stops: Stop[], { stop, box }: Place): Place {
+/** Reading on: first through the boxes of this line, then to the next line. Nowhere, when that was the last. */
+export function readOn(stops: Stop[], { stop, box }: Place): Place | undefined {
   const boxes = boxesIn(stop);
   const next = boxes[box ? boxes.indexOf(box) + 1 : 0];
-  return next ? { stop, box: next } : { stop: stops[stops.indexOf(stop) + 1] ?? stop };
+  if (next) return { stop, box: next };
+  const line = stops[stops.indexOf(stop) + 1];
+  return line && { stop: line };
 }
 
 /** Where Tab goes: on a line to the next box there is, and in a box to the next one of its question, or the one before. Nowhere, when that was the last. */
