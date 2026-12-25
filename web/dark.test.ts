@@ -274,9 +274,16 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await hasFocus(field(page, "Question 3, after Speed"));
       await type(page, "2");
       await page.keyboard.press("Enter");
-      await button(page, "Change my words").waitFor();
       await button(page, "It can be answered").click();
       await hasFocus(page.getByRole("heading", { name: "The student page is ready" }));
+
+      // The words can be changed from here as well, and their line is then the one that counts.
+      await button(page, "Turn the light off and try it").click();
+      await hasFocus(field(page, "Question 3, after Speed"));
+      await type(page, "2");
+      await page.keyboard.press("Enter");
+      await button(page, "Change my words").click();
+      await page.locator('[data-stop="9"][aria-current]').waitFor();
     }));
 
   test("the finish says what is still missing, with the way there", () =>
