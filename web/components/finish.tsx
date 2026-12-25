@@ -97,9 +97,12 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
       setSaved({
         word: (
           <>
-            {same
-              ? "No Word file was made, because it would be the same as yours."
-              : `${download(new Blob([copy.bytes], { type: WORD_TYPES[ending.toLowerCase()] }), `${plain} fixed${ending}`)}. The new file was read again. ${right} of ${lines} lines say what you fixed. ${kept} of its ${parts} parts are the same as before, byte for byte. Look it over in Word before you pass it on.`}
+            {same ? "No Word file was made, because it would be the same as yours." : `${download(new Blob([copy.bytes], { type: WORD_TYPES[ending.toLowerCase()] }), `${plain} fixed${ending}`)}. `}
+            {!same && (
+              <span className="font-normal">
+                The new file was read again. {right} of {lines} lines say what you fixed. {kept} of its {parts} parts are the same as before, byte for byte. Look it over in Word before you pass it on.
+              </span>
+            )}
             {missed.length > 0 && (
               <>
                 {` The ${missed.length === 1 ? "fix in this line" : "fixes in these lines"} could not be put into it safely: `}
