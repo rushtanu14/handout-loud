@@ -2083,6 +2083,6 @@ test('30 pages are heard and checked well within a second, so the page can do it
     return worked() - start;
   };
   time(); // the first time puts every equation into words
-  // It takes about 50 to 90 ms on the Mac this was written on. The rest is room for slower computers.
+  // It took about 90 ms on a Mac that was busy with other things. The rest is room for slower computers.
   assert.ok(Math.min(...Array.from({ length: 5 }, time)) < 1000);
 });
