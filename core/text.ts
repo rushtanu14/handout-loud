@@ -84,8 +84,11 @@ export function clipAround(text: string, at: number): string {
 
 export const ENGLISH = /^(?:a|i|an|as|at|be|by|do|go|he|if|in|is|it|me|my|no|of|on|or|so|to|up|us|we|am)$/i;
 const LETTER_RUNS = /\p{L}+/gu;
+/** The functions that take a small number, as in "sin² x" and "log₃ 9". */
+export const NAMES = 'sin|cos|tan|cot|sec|csc|log|ln';
+const LONG = new RegExp(`^(?:sqrt|${NAMES})$`);
 const mathy = (word: string) =>
-  word !== '|' && /^[\p{L}\d.,+\-−–*×·⋅÷/=<>≤≥≠±^()[\]{}√°π²³|]+$/u.test(word) && (word.match(LETTER_RUNS) ?? []).every((run) => run.length <= 2 || /^(?:sqrt|sin|cos|tan|log)$/.test(run));
+  word !== '|' && /^[\p{L}\d.,+\-−–*×·⋅÷/=<>≤≥≠±^()[\]{}√°π²³|]+$/u.test(word) && (word.match(LETTER_RUNS) ?? []).every((run) => run.length <= 2 || LONG.test(run));
 
 /** A piece of math typed as plain text: its words, and where they start and end, in the whole line and as a part and a place in it. */
 export interface TypedMath {
@@ -103,15 +106,31 @@ function closes(text: string): boolean {
   return !open;
 }
 
+const SMALL_BESIDE = new RegExp(`(?:(?<!\\p{L})(?:\\p{L}{1,2}|${NAMES}|units?)|[\\d)])$`, 'u'); // "Smith⁴" is a note
+const ELEMENT = String.raw`[A-Z][a-z]?\d*`;
+/** "H₂O", "2Al₂(SO₄)₃", "CO₂(g)" and "O₂" */
+const FORMULA = new RegExp(String.raw`^\(?\d*(?:(?:${ELEMENT}|\((?:${ELEMENT})+\)\d*){2,}|(?:[HNOFI]|Cl|Br)2|O3)(?:\((?:s|l|g|aq)\))?\)?$`);
+/** Where a raised or lowered number or letter starts that makes other math of what stands before it. "9th" and "Ca²⁺" are heard right, and so are "H₂O" and "vitamin B₁₂". */
+function smallMath(parts: Part[]): number[] {
+  const text = flatText(parts);
+  const lowered = (p: Part, what: RegExp) => p.type === 'text' && p.script === 'sub' && what.test(p.text.trim());
+  const chemistry = !parts.some((p) => lowered(p, /^[01]$/)); // but not "P₁V₁"
+  return parts.flatMap((p, k) => {
+    const at = startOf(parts, k);
+    const before = text.slice(0, at);
+    if (p.type !== 'text' || !p.script || !SMALL_BESIDE.test(before)) return [];
+    if (p.script === 'sup') return /^\s*(?:st|nd|rd|th|er|re|e|\d*[+−-])?\s*$/.test(p.text) ? [] : [at];
+    const formula = chemistry && FORMULA.test(/[\p{L}\d()]*$/u.exec(before)![0] + /^[\p{L}\d()]*/u.exec(text.slice(at))![0]);
+    const name = /(?<![\p{L}\d])\p{Lu}$/u.test(before) && !/[=+×÷·<>≤≥]/.test(text); // "R₂" is heard as "R2"
+    return lowered(p, /^(?:\d{1,3}|\p{L}|[\p{L}\d][-−–+][\p{L}\d])$/u) && !formula && !name && !/vitamin/i.test(text) ? [at] : [];
+  });
+}
+
 /** All math typed as plain text in a line, from left to right. "a) x^2 b) x^3" are two pieces. */
 export function typedMath(parts: Part[]): TypedMath[] {
   const text = flatText(parts);
   const math = parts.map((p) => (p.type !== 'text' ? '\uFFFC' : p.script ? p.text.replace(/\p{L}/gu, (letter) => '0'.repeat(letter.length)) : p.text)).join(''); // a raised letter makes no word with the letter before it
-  const hits = [...Array.from(text.matchAll(/(?:sqrt|√)\s?\(/g), (m) => m.index), ...lostSigns(text).flatMap(({ from, words }) => (words.length ? [] : [from]))];
-  for (const [k, p] of parts.entries()) {
-    const raised = p.type === 'text' && p.script === 'sup' && !/^\s*(?:st|nd|rd|th|er|re|e|\d*[+−-])?\s*$/.test(p.text);
-    if (raised && /(?:(?<!\p{L})\p{L}{1,2}|[\d)])$/u.test(text.slice(0, startOf(parts, k)))) hits.push(startOf(parts, k));
-  }
+  const hits = [...Array.from(text.matchAll(/(?:sqrt|√)\s?\(/g), (m) => m.index), ...lostSigns(text).flatMap(({ from, words }) => (words.length ? [] : [from])), ...smallMath(parts)];
   if (!hits.length) return [];
 
   const words = Array.from(math.matchAll(/[^\s\uFFFC]+/g), (m) => ({ word: m[0], start: m.index, end: m.index + m[0].length }));

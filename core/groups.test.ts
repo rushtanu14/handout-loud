@@ -49,6 +49,8 @@ test('typed math becomes an equation without asking only where its small letters
     ['v{2} = v[0]{2} + 2ad', 'v squared equals v sub 0 squared plus 2 a d'], ['2(x + 3){2} - 1', '2 times open paren x plus 3 close paren squared minus 1'], ['AB{2} + BC{2} = AC{2}', 'A B squared plus B C squared equals A C squared'],
     ['x{a+b} = x{a}x{b}', 'x raised to the a plus b power equals x to the a-th power x to the b-th power'], ['Volume (in cm{3})', 'Volume (in cm cubed)'], ['Area = 12 in{2}', 'Area equals 12 in squared'], ['x{2} (or y{2}).', 'x squared (or y squared).'], ['10{-3} m', '10 to the negative 3 power m'],
     ['It speeds up at 9.8 m/s{2}.', 'It speeds up at 9.8 m divided by s squared.'], ['The density is 2.7 g/cm{3}', 'The density is 2.7 g divided by cm cubed'], ['Give it in mol/dm{3}', 'Give it in mol divided by dm cubed'], ['1 N = 1 kg·m/s{2}', '1 N equals 1 kg times m divided by s squared'],
+    ['Convert 101[2] to base ten.', 'Convert 101 sub 2 to base ten.'], ['What is a[5] if a[n] = 3n + 1?', 'What is a sub 5 if a sub n equals 3 n plus 1?'], ['P[1]V[1] = P[2]V[2]', 'P sub 1 V sub 1 equals P sub 2 V sub 2'], ['The point is (x[1], y[1]).', 'The point is ( x sub 1, y sub 1).'],
+    ['Simplify sin{2} x + cos{2} x.', 'Simplify sine squared x plus cosine squared x.'], ['Find tan{-1}(1).', 'Find the inverse tangent of 1.'], ['Evaluate log[3]9.', 'Evaluate the log base 3 of 9.'], ['It is 36 units{2} big.', 'It is 36 units squared big.'],
     ['Solve x{2} + y{2} = 4 and z{2} + 1 = 5 or w{2}.', 'Solve x squared plus y squared equals 4 and z squared plus 1 equals 5 or w squared.'], // the first one takes away what the others were counted from
   ]) {
     const sheet = read(small(line));
@@ -58,11 +60,13 @@ test('typed math becomes an equation without asking only where its small letters
   for (const line of [
     'x^2 - 5x + 6 = 0', '3^x+1 = 27', 'x^1/2', '√(9 + x{2})', 'x{2}/2', 'a/b{2}', 'm/2s{2}', '|x{2}|', // a typed sign leaves open what belongs to it, unless it stands between two units
     'x2 + y{2} = 4', 'x{2} 3', 'x{2} <= 4', 'x{2}--4', '(x + ){2}', '4(x + 1){2}) = 3', '1,000{2}', 'Ca{2+} + x{2}', 'v[avg] = x{2} + 1', // something was lost already, or is no math of this kind
-    '40{0} + x{2}', 'in 1990{2} the war', 'vitamin C{2} is', 'CO{2}', 'Na{2} + x{2}', 'on page 12{3}', 'x{1}', '5 m/s{1}', // degrees, notes and names
+    '40{0} + x{2}', '(2x + 10){0} = 90', 'x{0} + 5', 'x{o}', 'in 1990{2} the war', 'Read Amendment 14{2}.', 'He won 3{2} games', 'vitamin C{2} is', 'CO{2}', 'Na{2} + x{2}', 'on page 12{3}', 'x{1}', '5 m/s{1}', // degrees, notes and names
+    'a[n+1] = 5', // the voice says the same for a[n] + 1
   ]) {
     const { sure, yours } = groups(small(line));
     assert.deepEqual([sure, yours.map(({ problem }) => problem.code)], [[], ['typed-math']], line);
   }
+  for (const line of ['2H[2] + O[2] = 2H[2]O', 'C[6]H[12]O[6]', 'Ca(OH)[2]', 'CO[2](g)', 'Vitamin B[12] = cobalamin', 'the F[1] generation', 'v[avg] = 5']) assert.deepEqual(groups(small(line)), { sure: [], yours: [] }, line); // heard as they are said
   for (const look of ['<w:strike/>', '<w:color w:val="C00000"/>', '<w:u w:val="single"/>', '<w:highlight w:val="yellow"/>']) assert.deepEqual(groups(p(run('3x', look) + run('2', '<w:vertAlign w:val="superscript"/>') + run(' + 1 = 4'))).sure, [], look);
 });
 
