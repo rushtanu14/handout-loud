@@ -56,7 +56,7 @@ export function About() {
       <footer className="border-t-2 border-border">
         <div className="page py-10">
           <p className="max-w-[75ch] text-muted-foreground">
-            The words for equations come from speech-rule-engine and the picture of the page from docx-preview (both Apache 2.0). It also uses MathLive, React, Base UI, Motion, Phosphor Icons, Tailwind CSS, Hono and fflate (all MIT). The
+            The words for equations come from speech-rule-engine and the picture of the page from docx-preview (both Apache 2.0). It also uses MathLive, React, Base UI, Phosphor Icons, Tailwind CSS, Hono and fflate (all MIT). The
             typeface is Atkinson Hyperlegible Next, drawn by the Braille Institute for low-vision readers (SIL Open Font License).
           </p>
         </div>
