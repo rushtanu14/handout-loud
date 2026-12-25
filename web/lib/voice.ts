@@ -45,8 +45,8 @@ if (synth) {
   synth.cancel(); // a line can outlive a refresh
   findVoice();
   synth.addEventListener?.("voiceschanged", findVoice);
-  // Voices load late, and older versions of Safari never say so.
-  let tries = 12;
+  // Voices load late: 5 seconds after a Chrome that has only just started. Older versions of Safari never say so.
+  let tries = 40;
   const retry = setInterval(() => {
     if (state === "waiting") findVoice();
     if (state === "waiting" && --tries > 0) return;
@@ -128,11 +128,12 @@ export function play(id: string, text: string): Promise<boolean> {
       synth!.speak(utterance);
     };
     if (state !== "waiting") return speak();
-    const unwatch = watch(() => {
-      if (state === "waiting" && finish === end) return;
+    const start = () => {
       unwatch();
       if (finish === end) speak();
-    });
+    };
+    const unwatch = watch(() => (state !== "waiting" || finish !== end) && start());
+    later(LATE_MS, start);
   });
 }
 

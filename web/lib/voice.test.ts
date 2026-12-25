@@ -119,6 +119,16 @@ test("a line still ends when the voice fails", async () => {
   assert.equal(await done, true);
 });
 
+test("a line waits for the voices of a Chrome that has only just started", async () => {
+  synth.voices = [];
+  const { play }: typeof import("./voice.ts") = await import(`./voice.ts?${"early"}`);
+  void play("a", "one");
+  await later(3500);
+  assert.equal(synth.spoken.length, 0);
+  arrive(english);
+  assert.equal(synth.spoken.length, 1);
+});
+
 test("without a voice of its own the page goes through the line in silence", async () => {
   synth.voices = [online];
   const { play }: typeof import("./voice.ts") = await import(`./voice.ts?${"alone"}`);
