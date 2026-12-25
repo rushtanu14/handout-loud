@@ -232,8 +232,11 @@ input, textarea { field-sizing: content; }
 input { margin: .25rem .2rem .25rem 0; min-width: min(11rem, 100%); }
 /* A word never stands at the end of one line with its box on the next. */
 .with-box:not(td *) { display: inline-flex; align-items: baseline; max-width: 100%; white-space: pre; }
-.with-box:not(td *) > input { min-width: 11rem; }
-@media (max-width: 30rem) { .with-box:not(td *) { flex-wrap: wrap; } .with-box:not(td *) > input { min-width: 8rem; } }
+/* Nor does a problem that stands beside another one. */
+.problem { display: inline-block; max-width: 100%; margin-right: 1.5rem; }
+.problem:has(textarea) { display: block; margin-right: 0; }
+:is(.with-box, .problem):not(td *) > input { min-width: 11rem; }
+@media (max-width: 30rem) { .with-box:not(td *) { flex-wrap: wrap; } :is(.with-box, .problem):not(td *) > input { min-width: 8rem; } }
 textarea { display: block; width: 100%; margin: .5rem 0; resize: none; }
 ${Array.from({ length: MOST_ROWS - 1 }, (_, i) => `[rows="${i + 2}"] { min-height: ${(i + 2) * 1.8 + 0.85}rem; }`).join('\n')}
 td :is(input, textarea) { min-width: 9rem; margin: 0; }
@@ -298,4 +301,4 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
 export const SCRIPT_HASH = 'LTAko4JhftYRut4KTJ5TtQGYZoSUR/KX7Z1bvJ3vccE=';
-export const STYLE_HASH = 'AU/9LH5G7Pe60SVoySww6WJgO/E9v5Y7sKjU4NN9axc=';
+export const STYLE_HASH = 'cnyhtOCpG2iesiYJyO6L3dImkGjKArVFtQ4QEwhakDg=';

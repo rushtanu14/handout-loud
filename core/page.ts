@@ -5,7 +5,7 @@ import { NO_DESCRIPTION } from './listen.ts';
 import { fingerprint, marksOf } from './marks.ts';
 import { safeMathml } from './mathml.ts';
 import { esc } from './omml.ts';
-import { isFrame, namesColumns, numberBlanks, typedLabel } from './questions.ts';
+import { isFrame, label, namesColumns, numberBlanks, typedLabel } from './questions.ts';
 import { SCRIPT, SCRIPT_HASH, STYLE, STYLE_HASH } from './student.ts';
 import { canShow, flatText } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock, Worksheet } from './types.ts';
@@ -13,7 +13,7 @@ import type { Block, Part, TableBlock, TextBlock, Worksheet } from './types.ts';
 const LIST_TYPE = new Map([['decimal', '1'], ['lowerLetter', 'a'], ['upperLetter', 'A'], ['lowerRoman', 'i'], ['upperRoman', 'I']]);
 
 /** A box with the word before it, or the word and a sign as in "x =", so the page can keep them on one line. */
-const BOX_AND_LABEL = /(?<![^\s<>])([^\s<>]{1,24}(?:\s[^\s<>\p{L}\d]{1,3})?)\s?(<input [^>]*>[.,;:?!)]*)/gu;
+const BOX_AND_LABEL = /(?<![^\s<>])([^\s<>]{1,24}(?:\s[^\s<>\p{L}\d]{1,3})?)\s*(<input [^>]*>[.,;:?!)]*)/gu;
 
 /** What the boxes are called in the list of answers: "Question 2" for "Answer to 2. Find the speed.", or the whole name where two would be the same. */
 export function shortNames(names: string[]): string[] {
@@ -59,9 +59,9 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
   }
 
   function inline(block: TextBlock): string {
-    return block.parts.map((i) => {
+    const html = block.parts.map((i) => {
       if (i.type === 'math') return math(i, block.kind !== 'equation');
-      if (i.type === 'blank') return boxesFor(i).map(box).join('') || ' '; // the words around a blank that is no place to answer stay apart
+      if (i.type === 'blank') return ` ${boxesFor(i).map(box).join('')}`; // a box does not touch the equation before it, and the words around a blank that is no place to answer stay apart
       if (i.type === 'image') {
         const alt = i.decorative ? (i.href ?? '') : i.alt || NO_DESCRIPTION; // a link on a decoration is called by its address
         const shown = canShow(i) ? `<img src="${esc(i.src!)}" alt="${esc(alt)}"${i.inches?.[0] ? ` width="${Math.round(i.inches[0] * 96)}"` : ''}>` : i.decorative ? esc(alt) : `<em>${esc(i.alt ? `Picture: ${i.alt}` : 'Picture not included')}</em>`;
@@ -76,7 +76,15 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
       if (i.colour) html = `<span class="ink ${i.colour}">${html}</span>`;
       if (i.mark) html = `<mark class="${i.mark}">${html}</mark>`;
       return i.href ? `<a href="${esc(i.href)}">${html}</a>` : html;
-    }).join('').replace(BOX_AND_LABEL, '<span class="with-box">$1 $2</span>');
+    });
+    // "1. 5 + 3 = ____   2. 6 + 2 = ____": a row may end between two problems, but not inside one.
+    let number = Number(label(block));
+    const starts = block.parts.flatMap((part, k) => {
+      const next = part.type === 'text' && block.parts[k - 1]?.type === 'blank' && /^\s*\(?(\d{1,3})[.)]\s/.exec(part.text)?.[1];
+      return next && Number(next) === number + 1 ? ((number += 1), [k]) : [];
+    });
+    const problems = [0, ...starts].map((from, n) => html.slice(from, starts[n]).join('').replace(BOX_AND_LABEL, '<span class="with-box">$1 $2</span>'));
+    return starts.length ? problems.map((one) => `<span class="problem">${one.trimStart()}</span>`).join(' ') : problems[0];
   }
   /** The block's own words, then the space for its answer. */
   const answers = (block: TextBlock) => boxesFor(block).map(box).join('');
