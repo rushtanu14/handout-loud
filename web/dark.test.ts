@@ -8,7 +8,7 @@ import { review, startSpeech } from "../core/listen.ts";
 import { readDocx } from "../core/read-docx.ts";
 import { fixes } from "../video/teacher.ts";
 import type { Step } from "./lib/desk.ts";
-import { button, close, finish, hasFocus, openSample, passesAxe, skip, start, tabTo, visit } from "./testing.ts";
+import { button, close, finish, hasFocus, left, openFile, openSample, passesAxe, sheet, skip, start, tabTo, visit } from "./testing.ts";
 
 const PHONE = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true };
 const DOOR = "This tests your page. It is not what being blind is like.";
@@ -372,6 +372,24 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await button(page, "Change my words").click();
       await page.locator('[data-stop="9"][aria-current]').waitFor();
       await hasFocus(page.getByLabel("What does the picture show?"));
+    }));
+
+  test("on the finish every answer box counts as given, so an answer from the dark stands on the sheet", () =>
+    visit({}, async (page) => {
+      await openFile(page, "Rocks.docx", sheet("Rocks", "1. What is a rock?", "2. What is a mineral?"));
+      await left(page, 2).waitFor(); // nobody presses the button for the boxes
+      const yellow = page.locator("[role=slider] .domes");
+      assert.equal(await yellow.count(), 2);
+      await finish(page);
+      await left(page, 0).waitFor();
+      assert.equal(await yellow.count(), 0);
+      await button(page, "Turn the light off and try it").click();
+      await dialog(page).getByRole("textbox").fill("A stone.");
+      await button(page, "Lights on").click();
+      await page.locator('[data-stop="2"][aria-current] .pen', { hasText: "A stone." }).waitFor();
+      await button(page, "It can be answered").click();
+      await button(page, "Back to the sheet").click();
+      await left(page, 2).waitFor();
     }));
 
   test("the finish says what is still missing, with the way there", () =>
