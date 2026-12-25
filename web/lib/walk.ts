@@ -6,6 +6,7 @@ import { numberOf } from "../../core/marks.ts";
 import { FORM_LINE, sectionTitle } from "../../core/questions.ts";
 import { flatText, textBlocks } from "../../core/text.ts";
 import type { Block } from "../../core/types.ts";
+import type { Step } from "./desk.ts";
 import { listen } from "./heard.ts";
 import { spoken, type Stop } from "./line.ts";
 
@@ -81,6 +82,12 @@ export function questionsOf(blocks: Block[], boxes: Boxes): Question[] {
 
 /** The questions that can be done by ear: those without a line where something is still silent. */
 export const inTheDark = (questions: Question[], silent: number[]) => questions.filter(({ from, to }) => !silent.some((line) => line >= from && line <= to));
+
+/** The change in which the teacher wrote words for this question: about its picture, or else instead of a color or a place. Only the last change to a line can be taken back. */
+export function wordsFor({ from, to }: Question, steps: Step[]): Step | undefined {
+  const last = Array.from({ length: to - from + 1 }, (_, i) => steps.findLast(({ path, problem }) => problem && path[0] === from + i));
+  return ["describe", "reword"].flatMap((kind) => last.findLast((step) => step?.fix?.kind === kind) ?? [])[0];
+}
 
 const PICTURE = /\b(?:graph|diagram|chart|map|photo|drawing|figure|picture)\b/i;
 

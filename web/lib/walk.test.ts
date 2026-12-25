@@ -6,7 +6,8 @@ import { applyFix } from "../../core/fix.ts";
 import { startSpeech } from "../../core/listen.ts";
 import { readDocx } from "../../core/read-docx.ts";
 import { image, makeDocx, p, run } from "../../core/sample.ts";
-import { boxesIn, echo, inTheDark, lineBefore, nextBox, type Place, questionsOf, readOn, stopsOf, whatYouDid } from "./walk.ts";
+import type { Step } from "./desk.ts";
+import { boxesIn, echo, inTheDark, lineBefore, nextBox, type Place, questionsOf, readOn, stopsOf, whatYouDid, wordsFor } from "./walk.ts";
 
 before(() => startSpeech());
 
@@ -68,6 +69,17 @@ test("a question with something silent in it is not for the dark", () => {
   const { questions } = open(PICTURE, "1. How fast is it? ____", "2. How far is it? ____");
   const names = (silent: number[]) => inTheDark(questions, silent).map(({ name }) => name);
   assert.deepEqual([names([]), names([0]), names([-1, 2])], [["question 1", "question 2"], ["question 2"], ["question 1"]]);
+});
+
+test("the words to change are the ones about the picture, unless a later change to its line stands on them", () => {
+  const [question] = open(PICTURE, "1. How fast is the red line? ____", "2. How far is it? ____").questions;
+  const step = (line: number, fix: Step["fix"]): Step => ({ path: [line], fix, problem: { code: "needs-colour", why: "" } });
+  const describe = step(0, { kind: "describe", part: 0, text: "Two lines." });
+  const reword = step(1, { kind: "reword", part: 0, text: "1. How fast is the steep line?" });
+  const box: Step = { path: [0], fix: { kind: "answer-space", lines: 1 } }; // not a spot, so it stands on nothing
+  assert.equal(wordsFor(question, [describe, reword, box]), describe);
+  assert.equal(wordsFor(question, [describe, reword, step(0, null)]), reword);
+  assert.equal(wordsFor(question, [step(2, reword.fix), step(1, null)]), undefined); // the words of another question
 });
 
 test("once the light is on, it only says what is true", () => {

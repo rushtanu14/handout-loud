@@ -14,7 +14,7 @@ import { SiteHeader } from "@/components/site";
 import { Button } from "@/components/ui/button";
 import { bringUp, useBench } from "@/lib/bench";
 import { type Open, openFile, setSteps, type Step, useDesk } from "@/lib/desk";
-import { inTheDark, questionsOf } from "@/lib/walk";
+import { inTheDark, questionsOf, wordsFor } from "@/lib/walk";
 import "./index.css";
 
 /** `?file=` another worksheet, `?left=8,9` the lines whose fixes are left out, `?finish` to start at the end. */
@@ -39,10 +39,15 @@ function Work({ open }: { open: Open }) {
 
   const title = useRef<HTMLHeadingElement>(null);
   const questions = questionsOf(sheet.blocks, boxes);
-  const question = questions.find(({ boxes }) => boxes.some((box) => typed.has(box)));
-  /** The words the teacher wrote for it: about its picture, or else instead of its color or its place. */
-  const [mine] = ["describe", "reword"].flatMap((kind) => open.steps.findLast(({ path, fix }) => question && fix?.kind === kind && path[0] >= question.from && path[0] <= question.to) ?? []);
+  /** A change to the worksheet makes new boxes, and then the answers are of no use any more. */
+  const lit = [...boxes.values()].flat().some((box) => typed.has(box));
+  const answered = questions.find(({ boxes }) => boxes.some((box) => typed.has(box)));
+  const words = answered && wordsFor(answered, open.steps);
   const wide = innerWidth >= 900;
+  function finish() {
+    setTyped(new Map());
+    setFinishing(true);
+  }
   return (
     <div id="worksheet">
       <SiteHeader>
@@ -66,7 +71,7 @@ function Work({ open }: { open: Open }) {
         ) : (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-x-9 gap-y-6 min-[1200px]:grid-cols-[760px_minmax(0,1fr)]">
             <div className="grid content-start justify-items-start gap-4 min-[1200px]:sticky min-[1200px]:top-6 min-[1200px]:order-1 min-[1200px]:self-start">
-              {typed.size > 0 ? (
+              {lit ? (
                 <div className="over-sheet">
                   <Light
                     blocks={sheet.blocks}
@@ -77,12 +82,12 @@ function Work({ open }: { open: Open }) {
                       title.current!.focus({ preventScroll: true }); // the button that had the focus goes away
                     }}
                     onWords={
-                      mine &&
+                      words &&
                       (() => {
                         setTyped(new Map());
                         setFinishing(false);
-                        undo(mine);
-                        bringUp(stops.find(({ line }) => line === mine.path[0])!.id); // the form is open there
+                        undo(words);
+                        bringUp(stops.find(({ line }) => line === words.path[0])!.id); // the form is open there
                       })
                     }
                   />
@@ -95,7 +100,7 @@ function Work({ open }: { open: Open }) {
                 ))
               )}
             </div>
-            {wide ? <Sheet bench={bench} typed={typed} onFail={() => {}} /> : <Lines bench={bench} onFinish={() => setFinishing(true)} />}
+            {wide ? <Sheet bench={bench} typed={typed} onFail={() => {}} /> : <Lines bench={bench} onFinish={finish} />}
           </div>
         )}
       </main>
