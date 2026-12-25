@@ -58,9 +58,11 @@ export interface TextBlock {
   part?: true;
   /** It asked for something and had no place to answer when the file was read: "Draw an array." It still does as "Type how an array looks." */
   asks?: true;
-  /** The words above it were about ratios when the file was read, so its "12:16" is no time. Or about clocks, so its "8 : 15" is one. */
-  ratios?: boolean;
+  /** What the words above it were about when the file was read. It tells what its "12:16", its "8 : 15" or its "4)128" is. */
+  about?: About;
 }
+
+export type About = 'ratios' | 'clocks' | 'division';
 
 /** Lines a), b), c) under a question: choices share one answer box, parts get one each. */
 export type Letters = 'choices' | 'parts';
@@ -108,8 +110,8 @@ export interface Problem {
   nth?: number;
   /** 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. */
   ready?: { means: string; line: string }[];
-  /** 'sign': nobody could have meant anything but the first of them, as with "puppy : dog :: kitten : ____". */
-  sure?: true;
+  /** 'sign': nobody could have meant anything but the first of them, as with "puppy : dog :: kitten : ____" and "1. 4)128". */
+  sure?: 'analogy' | 'division';
   /** 'gap': the same line with a blank for every gap, for the fix of that name. */
   blanks?: [part: number, text: string][];
   /** 'fake-heading': the level to suggest. */

@@ -1,6 +1,8 @@
 // Signs that mean something on paper and that a screen reader passes over in silence, and the words that can stand there instead.
 // The meanings are ours. A sign that does no work, such as the brackets of "[3 points]", is left out: nothing is lost with it.
 
+import type { About } from './types.ts';
+
 /** A place with a sign nobody hears. */
 export interface Lost {
   from: number;
@@ -12,7 +14,7 @@ export interface Lost {
   /** The colon of a ratio. One press makes it the real sign, which is said too. */
   ratio?: true;
   /** Its first words are the only ones it can have. */
-  sure?: true;
+  sure?: 'analogy' | 'division';
   /** It stands in a row of dots with no words beside it. They only matter when the words next to the line say to count. */
   alone?: true;
 }
@@ -118,6 +120,8 @@ const RULES: [sign: RegExp, words: (found: string, before: string, after: string
   [/(?<=\p{N})(?:["”]|''|’’)/gu, (_, before, __, closes) => (closes ? undefined : measure(before, ['inch', 'inches', 'seconds']))], // 2", but not "Room 5"
   [/∆(?=\s?\p{L})/gu, (_, __, after) => (/^\s?\p{Lu}{3}/u.test(after) ? ['triangle', 'change in'] : ['change in', 'triangle'])], // ∆ABC, ∆x. The Greek letter Δ is said.
   [/✕/g, (_, before, after) => [/[\d)\]\p{L}]\s*$/u.test(before) && /^\s*[-−$£€]?[\d(√]/.test(after) ? 'times' : 'cross']],
+  // "0.333... as a fraction", "1 + 2 + ... + 100" and "1, 2, 3, ..., 10", but not "What comes next? 2, 4, 6, ..." or "Wait... what?"
+  [/(?<=\d\.\d+\s?)(?:\.{3}(?!\.)|…)|(?<=(?:[+−–×·\uFFFC-]|[\p{L}\d\uFFFC]\s?,)\s?)(?:\.{3}|…)(?=\s?(?:[+−–×·-]|,\s?(?:[$£€]?\d|\p{L}(?!\p{L})|\uFFFC)))|(?<=[+−–×·]\s?)(?:\.{3}|…)(?=\s?\uFFFC)/gu, (_, before) => (/\d\.\d+\s?$/.test(before) || /[+−–×·,-].*[+−–×·,-]/.test(before) ? ['and so on'] : undefined)], // "5 + ... + 2 = 12" may be a gap
   // "puppy : dog :: kitten : ____"
   [/(?<=[:∶][^:∶]{1,40})(?:::|∷)|(?:::|∷)(?=[^:∶]{1,40}[:∶])/gu, () => ['as']],
   [/(?<!:)[:∶](?=[^:∶]{1,40}(?:::|∷))|(?<=(?:::|∷)[^:∶]{1,40})[:∶](?!:)/gu, () => ['is to']],
@@ -182,7 +186,7 @@ function groupings(text: string): Lost[] {
 /** Shapes that a voice passes over, and what to call them. It does say □, ■, △, • and 🍎. */
 const SHAPE: Record<string, string> = { '●': 'dot', '⬤': 'dot', '○': 'circle', '◯': 'circle', '★': 'star', '☆': 'white star', '▲': 'black triangle', '▼': 'black upside-down triangle', '▽': 'upside-down triangle', '◇': 'diamond', '◊': 'diamond', '♡': 'heart', '|': 'tally mark' };
 export const SHAPES = Object.keys(SHAPE).join('');
-const ANY = new RegExp(`[\\^{}[\\]~·(!'’"”∆<>✕\\\\${MEANT}${SHAPES}∷]|::|/\\s?[-–—]`); // most lines have none of them
+const ANY = new RegExp(`[\\^{}[\\]~·(!'’"”∆<>✕\\\\${MEANT}${SHAPES}∷⟌…]|::|\\.{3}|\\d\\s?\\)\\s?[$£€]?\\d|\\w[-–](?!\\w)|/\\s?[-–—]`); // most lines have none of them
 const DRAWN = `[■-◿${SHAPES}]`; // also the shapes that are said, as in "▲ △ ▲ △"
 /** Three of them side by side. */
 export const ROW = new RegExp(`${DRAWN}(?:\\s?${DRAWN}){2}`);
@@ -233,8 +237,21 @@ function shapes(text: string): Lost[] {
 /** What no equation reaches over or has a sign for: a blank, a shape, degrees Celsius, feet and inches. The brackets around it are put in words. */
 const NO_EQUATION = new RegExp(`[\\uFFFC${DOTS}${MEANT}]|\\p{N}\\s?['’"”′″]`, 'u');
 
+/** "4)128", the way long division is typed: under "Divide.", behind the number of its question, or several in a row. "7 ) 84" is never anything else. Not "4) 128 is even", "4)128 + 5 =" or "1)45   2)60". */
+function divisions(text: string, asked: boolean): Lost[] {
+  const all = Array.from(text.matchAll(/(?<![\p{L}\p{N}.,)(])(\d{1,3}(?:\.\d+)?)(?:(\s?)\)\2|\s?⟌\s?)([$£€]?\d[\d,]*(?:\.\d+)?)(?![\p{L}\d%°²³]|[.,:/)]\d|\s?[-−–—+×÷=*·<>/^]|\s+(?!\p{L}[.)])\p{L})/gu));
+  const inOrder = all.every(({ 1: by }, i) => !i || +by === +all[i - 1][1] + 1); // the numbers of questions
+  return all.flatMap(({ 0: found, 1: by, 2: space, 3: what, index: from }) => (
+    asked || space || found.includes('⟌') || /(?:^|\s)\(?(?:\d{1,3}|\p{L})[.)]\s*$/u.test(text.slice(Math.max(0, from - 9), from)) || (all.length > 1 && !inOrder)
+      ? [{ from, to: from + found.length, words: [`${what} ÷ ${by}`], sure: 'division' as const }] : []));
+}
+
+/** "What is the charge of Na+ and Cl-?", but not "an A+ and a B-" */
+const ION = /(?<![\p{L}\d])(?![A-F]\+)(?:\p{Lu}\p{Ll}?\d*){1,6}(?:\s\d)?\+(?=[\s.,;:)?]|$)|\b(?:ions?|anions?|cations?|charges?|electrons?|ionic)\b/u;
+const ION_MINUS = /(?<=(?<![\p{L}\d])(?:(?:\p{Lu}\p{Ll}?\d*){1,6}(?:\s\d)?|e))[-–](?=[\s.,;:)?\uFFFC]|$)/gu;
+
 /** Every sign in a line that is lost on somebody who listens, from left to right. The dashes come on top, from `lostDashes`. */
-export function lostSigns(text: string): Lost[] {
+export function lostSigns(text: string, about?: About): Lost[] {
   const out: Lost[] = [];
   if (!ANY.test(text) && !(text.includes('=') && /\s[-–—]\s/.test(text))) return out;
   const quotes = new Set(closing(text));
@@ -244,7 +261,9 @@ export function lostSigns(text: string): Lost[] {
   };
   const groups = groupings(text);
   for (const one of groups) if (text[one.from] !== '(' || !one.words.length) add(one); // "3 × [4 + 6]" is no interval, "{2 + 3} × 4" no set, and the equation of "(3! + 2) × 4" has the "!" too
-  const sure = ANALOGY.test(text) && { sure: true as const };
+  divisions(text, about === 'division').forEach(add);
+  if (ION.test(text)) for (const { index: from } of text.matchAll(ION_MINUS)) add({ from, to: from + 1, words: ['minus'], minus: true });
+  const sure = ANALOGY.test(text) && { sure: 'analogy' as const };
   for (const [sign, meaning] of RULES) {
     for (const { 0: found, index: from } of text.matchAll(sign)) {
       const to = from + found.length;
@@ -263,6 +282,7 @@ const ANALOGY = new RegExp(String.raw`^\s*(?:\(?\w{1,2}[.)]\s*)?${TERM}(\s?)[:�
 
 /** Words that tell what a colon between two numbers means. */
 export const RATIO = /\b(?:ratios?|proportion(?:s|al)?|scales?|odds|simplify|simplest form|lowest terms)\b/i;
+export const DIVIDE = /\b(?:divi(?:de|ding|sions?|sors?|dends?)|quotients?)\b/i;
 export const CLOCK = /\b(?:time|(?:the|these|each|start|end|bus|train) times|clocks?|o['’]clock)\b/i;
 const SCORE = /\b(?:scores?|scored|won|wins?|lost|beat|tied?|led|games?)\b/i;
 /** "Flour : sugar = 3 : 1" and "3:4 = x:12", but not "Given: x = 5  Find: y" */
@@ -276,12 +296,12 @@ const CHAIN = new RegExp(String.raw`(?:(?<![\p{L}\p{N}.,/:∶])${SIDE}|[)\]])(?:
 const OPENING = /(?:^|[.?!)]\s)\s*(?:Are|Change|Compare|Convert|Divide|Do|Does|Draw|Express|Find|Give|Graph|If|Is|Let|Make|Mix|Reduce|Share|Show|Solve|Split|The|Use|What|Which|Write)\s$/;
 /**
  * The colons of ratios. In "the ratio 12:16", "3:4 = x:12" and "3 : 4" they can be nothing else. "Mix the paint 2:1", "3 cats : 4 dogs" and "the ratio of boys : girls" are for the teacher.
- * Not "at 8:15", "1 : 5 + 3 =", "John 3:16", "x[1:3]", "Final score 3 : 2" or "1:1 with a partner". `about`: the words above are about ratios, or about clocks.
+ * Not "at 8:15", "1 : 5 + 3 =", "John 3:16", "x[1:3]", "Final score 3 : 2" or "1:1 with a partner". `about`: what the words above are about.
  */
-export function lostColons(text: string, about?: boolean): Lost[] {
+export function lostColons(text: string, about?: About): Lost[] {
   if (!text.includes(':')) return [];
   const [equal, told] = [EQUAL.test(text), RATIO.test(text)];
-  const quiet = about === false || CLOCK.test(text) || SCORE.test(text);
+  const quiet = about === 'clocks' || CLOCK.test(text) || SCORE.test(text);
   const numbers = Array.from(text.matchAll(CHAIN)).flatMap(({ 0: found, index }) => {
     const chain = /\d\s\p{Ll}[^:∶]*[:∶]/u.test(found) ? found : found.replace(/(?<=\d)\s\p{Ll}+\.?$/u, ''); // "1 cm : 5 km", but only "2:3" of "2:3 or 5:8"
     const [before, after] = [text.slice(Math.max(0, index - 80), index), text.slice(index + chain.length, index + chain.length + 80)];
@@ -293,14 +313,14 @@ export function lostColons(text: string, about?: boolean): Lost[] {
     const label = LABEL.test(before) || (!equal && spaced && sides.length === 2 && /^\s*\(?$/.test(before) && new RegExp(`\\p{L}|[-−–—+×÷*${EQUATION}]`, 'u').test(after));
     const verse = /^[-–]\d/.test(after) || (/\p{Lu}\p{L}+\.?\s$/u.test(before) && !OPENING.test(before));
     const areNumbers = only(/^(?:[$£€√]?[\d.,/]+%?|\?|\uFFFC)$/) && /\d/.test(chain);
-    const sure = !label && even && (told || equal || (about && (!time || !/\p{L}{2}/u.test(text))) || (spaced && areNumbers && !quiet));
+    const sure = !label && even && (told || equal || (about === 'ratios' && (!time || !/\p{L}{2}/u.test(text))) || (spaced && areNumbers && !quiet));
     const maybe = !label && !quiet && (told || spaced ? only(/^\W?\d/) : areNumbers && !time && even && chain !== '1:1' && !verse);
     return sure || maybe ? gaps.filter(([gap]) => gap.includes(':')).map((gap): Lost => {
       const from = index + gap.index + gap[0].indexOf(':');
       return { from, to: from + 1, words: ['to'], ...(sure && { ratio: true }) };
     }) : [];
   });
-  if (!told && !equal && !(about && ONLY_TWO.test(text))) return numbers;
+  if (!told && !equal && !(about === 'ratios' && ONLY_TWO.test(text))) return numbers;
   const words = Array.from(text.matchAll(equal ? /(?<=(\p{L}{2,})(\s?)):(?!:)(?=\2(?:\p{L}{2}|\uFFFC))/gu : /(?<=(\p{L}{2,})(\s?)):(?!:)(?=\2\p{L}{2})/gu));
   return [...numbers, ...words.flatMap(({ index, 1: word }) => (RATIO.test(word) || numbers.some(({ from }) => from === index) ? [] : [{ from: index, to: index + 1, words: ['to'] }]))];
 }

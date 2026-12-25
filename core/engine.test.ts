@@ -748,7 +748,7 @@ test('files made to be slow or huge are read quickly or refused', () => {
     toPage(w, 'Test.docx');
     withoutSpace(w.blocks);
   }
-  assert.ok(worked() - long < 4000, `${worked() - long} ms`);
+  assert.ok(worked() - long < 10_000, `${worked() - long} ms`); // 2 seconds alone, 4 with all other tests beside it, and minutes if a pattern goes back over the line
 
   // Thousands of lines of one kind under each other: each may look at its neighbors, not at all of them.
   const many = worked();

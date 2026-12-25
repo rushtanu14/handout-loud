@@ -157,6 +157,18 @@ test('a ratio gets its real sign and an analogy its words, with the one press', 
   ]) assert.deepEqual(groups(p(run(line))).yours.filter(({ problem }) => problem.code !== 'no-place').map(({ problem }) => [problem.code, problem.ready![0].line]), [['sign', ready]], line);
 });
 
+test('long division as it is typed gets its words, and an ion its minus, with the one press', () => {
+  const press = (...all: string[]) => groups(all.map((line) => p(run(line))).join('')).sure.flatMap(({ kind, spots, now }) => (kind === 'boxes' ? [] : [[kind, spots.length, now]]));
+  for (const [lines, kind, count, now] of [
+    [['1. 4)128'], 'division', 1, '1. 128 divide by 4'], [['7 ) 84'], 'division', 1, '84 divide by 7'], [['a) 5)65   b) 3)27'], 'division', 1, 'a) 65 divide by 5 b) 27 divide by 3'],
+    [['Divide.', '12)144'], 'division', 1, '144 divide by 12'], [['6)72', '8)56', '9)81'], 'division', 3, '72 divide by 6'], [['Which is an anion, K+ or Br-?'], 'minus', 1, 'Which is an anion, K plus or Br minus?'],
+  ] as const) assert.deepEqual(press(...lines), [[kind, count, now]], lines[0]);
+  for (const lines of [['4) 128 is even'], ['4)128 + 5 = 133'], ['1)45', '2)67', '3)81'], ['12)144'], ['(3)(4)'], ['Did you get an A+ or a B-?'], ['Blood type O-'], ['What does un- mean?'], ['Wait... what?'], ['2, 4, 6, ...']]) {
+    const { sure, yours } = groups(lines.map((line) => p(run(line))).join(''));
+    assert.deepEqual([sure.filter(({ kind }) => !/^(?:boxes|math)$/.test(kind)), yours.filter(({ problem }) => problem.code !== 'no-place')], [[], []], lines[0]);
+  }
+});
+
 test('a bold line becomes a heading without asking only where it can be nothing else', () => {
   const bold = (text: string) => p(run(text, '<w:b/>'));
   const real = (line: string, level: number) => p(run(line), `<w:pStyle w:val="Heading${level}"/>`);

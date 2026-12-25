@@ -415,7 +415,7 @@ const open = (bytes: Uint8Array, DOMParser: Parser): Reading => {
 /** Taken from the two files alone, not from anything the writer below believes. */
 function proofOf(before: Uint8Array, after: Uint8Array, steps: { path: Path; fix: Fix | null }[], DOMParser: Parser): Proof {
   const [old, now] = [before, after].map((bytes) => open(bytes, DOMParser));
-  for (const { worksheet } of [old, now]) for (const { block } of textBlocks(worksheet.blocks)) delete block.ratios; // other words above a "12:16" change nothing in its own line
+  for (const { worksheet } of [old, now]) for (const { block } of textBlocks(worksheet.blocks)) delete block.about; // other words above a "12:16" change nothing in its own line
   const fixed = steps.reduce((sheet, { path, fix }) => (fix ? applyFix(sheet, path, fix) : sheet), old.worksheet);
   const [was, is, wanted] = [old.worksheet, now.worksheet, fixed].map(({ blocks }) => blocks.map((block) => say(block)));
   const parts = Object.entries(now.trace.zip).filter(([name]) => !name.endsWith('/')); // a folder is not a part
@@ -455,7 +455,7 @@ function copyOf(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; fix: Fix | 
   /** Everything a worksheet says, without the ids and what only the student page has, such as what the number of a line makes of it. A dead link may go with the words it was on. */
   const essence = ({ lang, blocks, lost, elsewhere }: Worksheet, gone: Set<string | null>) =>
     JSON.stringify([lang, blocks, lost.filter((words) => !gone.has(words) && !words.startsWith('link to ')), elsewhere], (key, value) => {
-      if (!value || ['id', 'n', 'checked', 'answer', 'part', 'sub', 'asks', 'ratios'].includes(key)) return;
+      if (!value || ['id', 'n', 'checked', 'answer', 'part', 'sub', 'asks', 'about'].includes(key)) return;
       if (key === 'mathml') return asWord(value);
       if (key === 'src') return value.length;
       if (typeof value === 'string') return clean(value);

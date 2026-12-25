@@ -27,7 +27,7 @@ student can complete.
   on color, position, how words look or a pen, a title where the names of the columns should be, lines a), b), c) that may
   be choices or parts, gaps such as "c_t" that may be a place to write.
 - Two piles. What is certain takes one press, and each kind can be heard before and after: the answer boxes, typed math whose
-  raised letters are in the file, minus signs, ratios, analogies, and headings. The rest asks the teacher, one spot at a time, in a form that hangs
+  raised letters are in the file, minus signs, ratios, analogies, long division, and headings. The rest asks the teacher, one spot at a time, in a form that hangs
   from the strip it is about.
 - A line or a table that is no place to answer can lose its boxes, and get them back.
 - One list decides what is missing: the spots, the lines that ask something and have no box, and the parts of the file that could

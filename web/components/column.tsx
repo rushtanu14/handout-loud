@@ -12,7 +12,7 @@ import { kindOf, type Spot, whereOf } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
 import { play, stop, useReadingAt } from "@/lib/voice";
 
-const NAMES = { boxes: ["answer box", "answer boxes"], minus: ["minus sign", "minus signs"], ratio: ["ratio", "ratios"], analogy: ["analogy", "analogies"], math: ["equation", "equations"], heading: ["heading", "headings"] };
+const NAMES = { boxes: ["answer box", "answer boxes"], minus: ["minus sign", "minus signs"], ratio: ["ratio", "ratios"], analogy: ["analogy", "analogies"], division: ["division", "divisions"], math: ["equation", "equations"], heading: ["heading", "headings"] };
 
 interface Props {
   bench: Bench;

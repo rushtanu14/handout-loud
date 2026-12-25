@@ -26,8 +26,8 @@ const SMALL = /[⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉₊₋]/u; // raised and lowered
 // Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
 const PASSED_ON = new Set(['-', '(', ')']);
 /** Signs that the voice passes over, as eSpeak does, which comes with NVDA. */
-const QUIET = new RegExp(`^[-–—()!'’"”:∆✕${MEANT}${SHAPES}]+$`);
-const SIGNS = new RegExp(String.raw`(${SAID.source})|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|.`, 'gsu'); // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
+const QUIET = new RegExp(`^(?:[-–—()!'’"”:…⟌∆✕${MEANT}${SHAPES}]+|\\.{3})$`);
+const SIGNS = new RegExp(String.raw`(${SAID.source})|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|\.{3}|.`, 'gsu'); // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
 
 /** What is said for one letter or sign, or for a row of the same one. Nothing when the voice leaves it out. */
 function saySign(match: string, repeated: string | undefined, level: number): string | undefined {
@@ -112,7 +112,7 @@ export const sayBox = ({ name, rows }: Box, level = DEFAULT) => join(tidy([{ tex
 export function hear(block: Block, { level = DEFAULT, boxes }: Hearing = {}): Sound[] {
   if (block.kind === 'table') return hearTable(block, { level, boxes });
   const boxesAt = (key: object, at?: { part: number }): Sound[] => (boxes?.get(key) ?? []).map((box) => ({ text: ` ${sayBox(box, level)} `, ...at, box }));
-  const lost = new Set(lostIn(block.parts, block.ratios).flatMap(({ from, to }) => Array.from({ length: to - from }, (_, k) => from + k)));
+  const lost = new Set(lostIn(block.parts, block.about).flatMap(({ from, to }) => Array.from({ length: to - from }, (_, k) => from + k)));
   const partOf = (i: Part, part: number): Sound[] => {
     const whole = (text: string): Sound => ({ text, part, ...(!text.trim() && { silent: true }) });
     if (i.type === 'math') return [whole(` ${sayMath(boxes ? numberBlanks(i.mathml) : i.mathml).replace(/ (?=(?:Case|Line) \d+: )/g, LINE_BREAK)} `), ...boxesAt(i, { part })];
@@ -347,7 +347,7 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
 function lostWords(block: TextBlock, counts?: boolean, sums?: boolean): Problem[] {
   const { parts } = block;
   const typed = typedMath(parts);
-  const lost = lostIn(parts, block.ratios).filter(({ from, to, alone }) => (counts || !alone) && !typed.some(({ start, end }) => from >= start && to <= end))
+  const lost = lostIn(parts, block.about).filter(({ from, to, alone }) => (counts || !alone) && !typed.some(({ start, end }) => from >= start && to <= end))
     .map((one) => (sums && one.words.includes('minus') ? { ...one, words: ['minus'], minus: true as const } : one));
   if (!typed.length && !lost.length) return [];
   const text = flatText(parts);
@@ -379,10 +379,10 @@ function lostWords(block: TextBlock, counts?: boolean, sums?: boolean): Problem[
     ...Array.from(words.values(), (here): Problem => {
       const [{ from, to }] = here;
       const [start, end] = wordsAround(parts, place(from).part).map((k) => startOf(parts, k));
-      const signs = here.flatMap((one) => [...text.slice(one.from, one.to)].filter((sign, k) => sign.trim() && !heard[one.from + k].trim())).map((sign) => sign.replace(/[–—]/, '-'));
+      const signs = here.flatMap((one) => (text.startsWith('...', one.from) ? ['...'] : [...text.slice(one.from, one.to)]).filter((sign, k) => sign.trim() && !heard[one.from + k].trim())).map((sign) => sign.replace(/[–—]/, '-'));
       const meanings = here.map(({ words }) => words).reduce((most, words) => (words.length > most.length ? words : most));
       return {
-        code: 'sign', why: why(from, [...new Set(signs)]), ...place(from), found: text.slice(from, to), ...(here.every(({ sure }) => sure) && { sure: true }),
+        code: 'sign', why: why(from, [...new Set(signs)]), ...place(from), found: text.slice(from, to), ...(here.every(({ sure }) => sure && sure === here[0].sure) && { sure: here[0].sure }),
         ready: meanings.map((means, k) => {
           const all = inWords(line, here.map((one) => ({ ...one, words: [one.words.includes(means) ? means : one.words[k] ?? one.words[0]] })));
           return { means, line: all.slice(start, all.length - (text.length - end)) };
