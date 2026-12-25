@@ -242,7 +242,7 @@ button { padding: .3rem 1rem; margin: 0 .5rem .5rem 0; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--paper); }
 [role=status] { font-weight: 700; }
 [role=status]:empty { margin: 0; }
-#note:not(:empty) { margin-right: .25rem; }
+#above button { margin: .5rem 0 0; }
 #earlier label { display: block; margin: 1rem 0; }
 #hand-in { margin-top: 3.5rem; border-top: 2px solid var(--ink); }
 #hand-in h2 { margin-top: 1.5rem; }
@@ -295,4 +295,4 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
 export const SCRIPT_HASH = '+DYrQF1/qqIV+Le08PIX6j4Mqp4gezcWNO7qFhFjWdk=';
-export const STYLE_HASH = 'pCIgnrNtVkvzqOfL2/RLxsYx+QkWMx8Qsq7Ts4d8iRk=';
+export const STYLE_HASH = 'C5qdtxpORpKABk+TRZjntoRhzaMpwCGn3XJ5mn0dQ2w=';
