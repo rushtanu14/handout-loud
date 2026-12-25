@@ -25,6 +25,7 @@ const ADVICE: Partial<Record<ProblemCode, string>> = {
   "needs-colour": "Describe the shading in a line above the table",
   "table-merged": "If you can, split the joined cells",
   "text-box": "Check that the words make sense at this point. If they do not, move them out of the box",
+  "not-read": "If the student needs it, write it out on a line of the page",
   "outside-page": "If the student needs it, move it to a line of the page itself",
 };
 
@@ -368,7 +369,7 @@ function Equation({ block, problem, typed, other, draft, onDraft, onFix, onLeave
 function Picture({ block, part }: { block?: Block; part: number }) {
   const picture = (block as TextBlock).parts[part];
   if (picture.type !== "image") return null;
-  if (!picture.src) return <p className="text-lg">This kind of picture cannot be shown here. Look for it in your Word file.</p>;
+  if (!picture.src) return <p className="text-lg">This kind of picture cannot be shown here or on the student page. Look for it in your Word file.</p>;
   const [wide, high] = picture.inches ?? [];
   return (
     <img

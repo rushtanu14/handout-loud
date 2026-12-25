@@ -13,7 +13,7 @@ interface Props {
 }
 
 export function Lines({ bench, onFinish, offer }: Props) {
-  const { blocks, stops, spots, current, opened, press } = bench;
+  const { blocks, stops, spots, current, opened, playing, press } = bench;
   const outside = spots.filter(({ path }) => !path.length);
   useEffect(() => {
     if (current !== stops[0]) bringUp(placeOf(current.id)); // back from the end, or from a wide window
@@ -32,15 +32,18 @@ export function Lines({ bench, onFinish, offer }: Props) {
       <ol className="grid gap-1 [overflow-anchor:none]" onKeyDown={(event) => event.repeat && event.key === "Enter" && !(event.target instanceof HTMLTextAreaElement) && event.preventDefault()}>
         {blocks.map((_, i) => (
           <li key={i} id={`line-${i + 1}`} tabIndex={-1}>
-            {stops.filter(({ line }) => line === i).map((stop) => (
-              <p key={stop.id} data-stop={stop.id} aria-current={stop === current || undefined} className="border-l-4 border-transparent py-1.5 pl-2.5 text-xl leading-[1.5] break-words aria-[current]:border-foreground">
+            {stops.filter(({ line }) => line === i).flatMap((stop, _, its) => [
+              <p key={stop.id} data-stop={stop.id} aria-current={stop === current || undefined} className="border-l-4 border-transparent py-1.5 pl-2.5 text-xl leading-[1.5] wrap-anywhere aria-[current]:border-foreground">
                 <Heard pieces={stop.pieces} buttons opened={opened?.key} />
-              </p>
-            ))}
-            <div className="pl-3.5 *:mb-5">
-              <LineWork bench={bench} line={i} onFinish={onFinish} />
-              {i === current.line && offer}
-            </div>
+              </p>,
+              // Under the row of a table that somebody went to. A form stays under all of them, because the voice may go on to the next row.
+              stop === (i === current.line && !opened && !playing ? current : its.at(-1)) && (
+                <div key="work" className="pl-3.5 *:mb-5">
+                  <LineWork bench={bench} line={i} onFinish={onFinish} />
+                  {i === current.line && offer}
+                </div>
+              ),
+            ])}
           </li>
         ))}
       </ol>

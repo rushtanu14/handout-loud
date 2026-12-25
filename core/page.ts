@@ -61,7 +61,7 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
   function inline(block: TextBlock): string {
     return block.parts.map((i) => {
       if (i.type === 'math') return math(i, block.kind !== 'equation');
-      if (i.type === 'blank') return boxesFor(i).map(box).join('');
+      if (i.type === 'blank') return boxesFor(i).map(box).join('') || ' '; // the words around a blank that is no place to answer stay apart
       if (i.type === 'image') {
         const alt = i.decorative ? (i.href ?? '') : i.alt || NO_DESCRIPTION; // a link on a decoration is called by its address
         const shown = canShow(i) ? `<img src="${esc(i.src!)}" alt="${esc(alt)}"${i.inches?.[0] ? ` width="${Math.round(i.inches[0] * 96)}"` : ''}>` : i.decorative ? esc(alt) : `<em>${esc(i.alt ? `Picture: ${i.alt}` : 'Picture not included')}</em>`;

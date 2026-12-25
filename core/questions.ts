@@ -110,7 +110,7 @@ export const asksFor = (b: Block) => hasBlank(b) || (b.kind !== 'table' && (QUES
 export const isSign = (cell: Block[]) => cell.length === 1 && numbered(cell[0]) && !bare(cell[0] as TextBlock);
 const QUESTION_MARK = /\?(?:["”’)\]]|\s|$)/;
 export const asks = (text: string) => QUESTION_MARK.test(text) || STARTS.test(text) || LATER.test(text);
-export const hasBlank = (b: Block): boolean =>
+export const hasBlank = (b: Block): boolean => b.answer === null ? false :
   b.kind === 'table'
     ? b.rows.some((row, r) => row.some((cell, c) => isEmptyCell(b, r, c) || isRoomyCell(b, r, c) || cell.some(hasBlank)))
     : b.parts.some((p) => p.type === 'blank' || (p.type === 'math' && p.mathml.includes(MATH_BLANK)));

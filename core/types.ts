@@ -49,7 +49,7 @@ export interface TextBlock {
   /** How many empty lines stand right under it on the paper: room to write with a pen. */
   space?: number;
   /** Lines of answer space the student gets after this block. 0 or missing means none. */
-  answer?: 0 | 1 | 3;
+  answer?: 0 | 1 | 3 | null; // null: the teacher said "No boxes here", so its blanks get none either
   /** What the teacher said the lines a), b), c) under this question are. */
   letters?: Letters;
   /** A number that does the work of a letter: "(1) oxygen" under "3. Which gas is it?" */
@@ -73,13 +73,14 @@ export interface TableBlock {
   /** All its cells are empty, and so many of them are shaded: a drawing, as of 3/4, and no place to write. */
   shaded?: number;
   box?: true;
-  /** The teacher said that no box is missing in it. */
-  answer?: 0;
+  /** The teacher said that no box is missing in it, or with null that there are "No boxes here" at all. */
+  answer?: 0 | null;
 }
 
 export type Block = TextBlock | TableBlock;
 
 export type ProblemCode =
+  | 'no-box' | 'no-place' // only web/lib/missing.ts finds these two
   | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
   | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
   | 'choices-or-parts' | 'sign' | 'gap'
@@ -142,4 +143,5 @@ export type Fix =
   /** A 'reword' of every part of the line that has a gap, in one. */
   | { kind: 'blanks'; blanks: [part: number, text: string][] }
   | { kind: 'letters'; are: Letters }
-  | { kind: 'answer-space'; lines: 0 | 1 | 3 };
+  /** null takes out every box of the block, also the ones of its blanks or empty cells. */
+  | { kind: 'answer-space'; lines: 0 | 1 | 3 | null };

@@ -1,8 +1,8 @@
 // Films the real app one frame at a time, so the picture is the same however busy this computer is.
 //   npm run build                first, because it films the built app
 //   npm run film                 makes film.mp4 and film.srt, in a few minutes
-//   npm run film fix student     films those scenes again and keeps the last version of the others
-//   npm run film look fix        makes a sheet of stills from the scene called "fix"
+//   npm run film lamp light      films those scenes again and keeps the last version of the others
+//   npm run film look light      makes a sheet of stills from the scene called "light"
 // To add your voice, record yourself reading film.srt, save it here as voice.m4a, and make the film again.
 // VITE_DIVISION="High school division" prints that line at the start, VITE_ADDRESS="..." prints a web address at the end.
 import { serve } from "@hono/node-server";

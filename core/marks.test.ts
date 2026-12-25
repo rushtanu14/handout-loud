@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { boxesOf } from './boxes.ts';
+import { applyFix } from './fix.ts';
 import { startSpeech } from './listen.ts';
 import { marksOf } from './marks.ts';
 import { readDocx } from './read-docx.ts';
@@ -76,6 +77,13 @@ test('a question that is on the page twice only gets its answer when nothing abo
   assert.equal(back(twice, twice.with(2, '3. Is 11 prime?')), '1, 2');
   assert.equal(back(twice, twice.slice(0, 3)), '1, 3');
   assert.equal(back(twice.slice(0, 3), twice), '1, 3');
+});
+
+test('"No boxes here" moves no answer into the next box', () => {
+  const sheet = readDocx(makeDocx(['1. Draw the cell, then name it.', table(['']), table([''])].map(line).join('')), DOMParser);
+  const marks = (blocks: typeof sheet.blocks) => Array.from(marksOf(blocks, boxesOf(blocks)).values(), ({ mark }) => mark);
+  const [, second] = marks(sheet.blocks);
+  assert.deepEqual(marks(applyFix(sheet, [1], { kind: 'answer-space', lines: null }).blocks), [second]);
 });
 
 test('in a table the row and the names of its columns decide', () => {

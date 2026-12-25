@@ -41,8 +41,6 @@ export function Forget({ id, onGone, ...props }: { id?: string; onGone: () => vo
   );
 }
 
-const count = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
-
 /** The way back to every worksheet that is kept, newest first. */
 export function KeptList() {
   const { open, unkept, kept } = useDesk();
@@ -62,10 +60,9 @@ export function KeptList() {
           <h2 id={about} className="text-2xl font-bold">
             Go back to a worksheet
           </h2>
-          {!unkept && kept.length < MOST && <p className="mt-1">Each one stays in this browser, with your fixes, until you forget it.</p>}
+          {!unkept && kept.length < MOST && <p className="mt-1">Each one stays in this browser, with your fixes, until you forget it or your browser clears it.</p>}
           <ul className="mt-4 border-t-2 border-border">
-            {kept.map(({ id, name, at, steps }, i) => {
-              const done = steps.filter(({ problem }) => problem).length;
+            {kept.map(({ id, name, at, left }, i) => {
               const last = `last open ${new Date(at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`;
               return (
                 <li key={id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b-2 border-border py-3">
@@ -75,7 +72,7 @@ export function KeptList() {
                       {name}
                     </PageLink>
                     <p id={`${about}${i}`} className="text-muted-foreground">
-                      {unkept && id === open?.id ? "Not kept by this browser" : done ? `${count(done, "spot")} done, ${last}` : last.replace("l", "L")}
+                      {unkept && id === open?.id ? "Not kept by this browser" : left === undefined ? last.replace("l", "L") : `${left === 1 ? "1 spot" : `${left || "No"} spots`} left, ${last}`}
                     </p>
                   </div>
                   <Forget id={id} aria-label={`Forget ${name}`} aria-describedby={`${about}${i}`} onGone={() => setGone({ what: `${name} is` })}>

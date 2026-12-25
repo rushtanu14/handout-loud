@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { strFromU8, unzipSync } from 'fflate';
-import { type Box, boxesOf } from './boxes.ts';
+import { type Box, type Boxes, boxesOf } from './boxes.ts';
 import { applyFix, blockAt } from './fix.ts';
 import { groupsOf } from './groups.ts';
 import { hear, problems, review, say, sayBox, sayMath, startSpeech } from './listen.ts';
@@ -310,6 +310,30 @@ test(`${RUNS} random worksheets: when one line changes, an answer comes back to 
     }
   });
   assert.ok(back > boxes / 2, `${back} of ${boxes} come back`);
+});
+
+test(`${RUNS} random worksheets: "No boxes here" takes out the boxes of one line or table, and an answer in another box still finds it`, () => {
+  let [taken, others, back] = [0, 0, 0];
+  each(({ worksheet, below }) => {
+    const inIt = (b: Block): object[] => (b.kind === 'table' ? b.rows.flat().flatMap((cell) => [cell, ...cell.flatMap(inIt)]) : [b, ...b.parts]);
+    const was = boxesOf(worksheet.blocks);
+    const line = below(worksheet.blocks.length);
+    const gone = new Set(inIt(worksheet.blocks[line]));
+    const { blocks } = applyFix(worksheet, [line], { kind: 'answer-space', lines: null });
+    const boxes = boxesOf(blocks);
+    assert.deepEqual([...boxes.keys()], [...was.keys()].filter((key) => !gone.has(key)));
+    taken += was.size - boxes.size;
+    const places = (blocks: Block[], boxes: Boxes) => new Map(Array.from(marksOf(blocks, boxes), ([box, { mark }]) => [mark, [...boxes].find(([, list]) => list.includes(box))![0]]));
+    const before = places(worksheet.blocks, was);
+    for (const [mark, place] of places(blocks, boxes)) {
+      others++;
+      if (before.has(mark)) back++, assert.equal(place, before.get(mark));
+    }
+    const heard = blocks.map((block) => say(block, { boxes })).join('\n');
+    const names = Array.from(toPage({ ...worksheet, blocks }, 'Test.docx').matchAll(/<(?:input|textarea)[^>]* aria-label=/g));
+    assert.deepEqual([heard.match(/\bedit\b/g)?.length ?? 0, names.length], [Array.from(boxes.values()).flat().length, Array.from(boxes.values()).flat().length]);
+  });
+  assert.ok(taken > RUNS / 2 && back > others * 0.9, `${taken} boxes were taken out, and ${back} of the ${others} others keep their answers`);
 });
 
 test(`${RUNS} random equations: every one passes the page's gate unchanged and has words`, () => {

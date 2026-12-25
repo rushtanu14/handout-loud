@@ -67,7 +67,7 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
   const boxesOfCell = (cell: Block[]): Box[] => boxes.get(cell) ?? cell.flatMap(boxesIn);
   const boxesIn = (b: Block): Box[] => (b.kind === 'table' ? b.rows.flat().flatMap(boxesOfCell) : [...b.parts, b].flatMap((key) => boxes.get(key) ?? []));
   const wordsOf = (b: Block): string => (b.kind === 'table' ? b.rows.map(rowWords).join('\n') : withoutNumber(b.parts.map(inFile).join('').replace(/\s+/g, ' ').trim()) + (b.answer ? ' _' : ''));
-  const rowWords = (row: Block[][]): string => row.map((cell) => (boxes.has(cell) ? '_' : cell.map(wordsOf).join(' '))).join(' | ');
+  const rowWords = (row: Block[][]): string => row.map((cell) => (cell.length ? cell.map(wordsOf).join(' ') : '_')).join(' | '); // an empty cell counts the same without its box, so "No boxes here" moves no answer
 
   // 1. Cut the worksheet into questions.
   const page: string[] = [];

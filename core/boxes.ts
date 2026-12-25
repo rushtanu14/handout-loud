@@ -85,7 +85,10 @@ export function boxesOf(blocks: Block[]): Boxes {
   }
   const wordsIn = (b: TextBlock, parts = withList(b)) => (isRoom({ ...b, parts }) ? pieces(parts).join(', ') : written(parts));
 
+  /** The teacher said "No boxes here" about this line, or about the table it is in. */
+  let closed = false;
   const add = (key: object, name: string | Name, rows: number, before = '') => {
+    if (closed) return;
     const who = !named && IS_NAME.test(before.trim().replace(/(?<![\s:.,])[\s:.,]+$/, ''));
     named ||= who;
     found.push({ key, name: typeof name === 'string' ? { of: {}, say: () => name } : name, rows, who, place: cell?.place ?? title });
@@ -240,7 +243,9 @@ export function boxesOf(blocks: Block[]): Boxes {
   }
 
   function visit(siblings: Block[]): void {
+    const outer = closed;
     for (const [i, b] of siblings.entries()) {
+      closed = outer || b.answer === null;
       if (b.kind === 'table') {
         const [only] = b.rows[0];
         if (!isFrame(b)) table(b);
@@ -279,6 +284,7 @@ export function boxesOf(blocks: Block[]): Boxes {
       if (sheet) above = undefined;
       else if (isShown(b) ? questionFor(siblings, i) === b || isNumberOnly(siblings, i - 1) : says && !HOUSEKEEPING.test(text) && !FORM_LINE.test(text)) above = { line: b, number: number && at.number };
     }
+    closed = outer;
   }
   visit(blocks);
 

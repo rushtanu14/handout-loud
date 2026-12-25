@@ -127,7 +127,7 @@ function stopsOf(line: number, block: Block, problems: Problem[], boxes: Boxes, 
     if (place !== here) {
       if (here && !("rows" in here.thing)) addSilent(here.missing);
       here = place;
-      if ("parts" in thing) addSilent(missing, ({ problem, part, letters }) => !!problem && part === undefined && !letters);
+      if ("parts" in thing) addSilent(missing, ({ problem, part, letters }) => !!problem && problem.code !== "no-box" && part === undefined && !letters); // a missing box comes after the words
     }
     if ("rows" in thing && sound.text.startsWith("\n")) {
       addSilent(missing);

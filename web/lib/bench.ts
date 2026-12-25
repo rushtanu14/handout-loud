@@ -5,13 +5,13 @@ import { boxesOf } from "../../core/boxes.ts";
 import { blockAt } from "../../core/fix.ts";
 import { groupsOf } from "../../core/groups.ts";
 import { review, say } from "../../core/listen.ts";
-import { withoutSpace } from "../../core/questions.ts";
 import { clip } from "../../core/text.ts";
 import type { Fix, Path, Problem } from "../../core/types.ts";
-import { type Open, setSteps, type Step } from "./desk.ts";
+import { type Open, setLeft, setSteps, type Step } from "./desk.ts";
 import { withSteps } from "./engine.ts";
 import { keyOf, listen, numbered } from "./heard.ts";
 import { type Spot, spoken, spotsIn } from "./line.ts";
+import { isBare, type Missing, missingIn } from "./missing.ts";
 import { byKeyboard } from "./motion.ts";
 import { play, stop } from "./voice.ts";
 import { questionsOf } from "./walk.ts";
@@ -58,34 +58,51 @@ export function bringUpOpen() {
   bringUp(document.querySelector<HTMLElement>(".hung > *") ?? (strip && (strip.closest<HTMLElement>("[data-stop]") ?? strip)), true);
 }
 
+/** Whether it is about the box of a line. That goes with every other fix of the line, before it or after it. */
+export const isBox = ({ fix }: Step) => fix?.kind === "answer-space";
+/** What stands in no line, or stands there no more. */
+const spotOf = ({ line, problem }: Missing): Spot => ({ key: keyOf(line, problem), path: line < 0 ? [] : [line], problem, said: "" });
+
 export function useBench(open: Open) {
   const { worksheet, steps, note } = open;
   const sheet = useMemo(() => withSteps(worksheet, steps), [worksheet, steps]);
   const { blocks, file } = useMemo(() => numbered(review(sheet), steps), [sheet]);
   const boxes = useMemo(() => boxesOf(sheet.blocks), [sheet]);
-  const count = [...boxes.values()].flat().length;
-  /** The rules that find the questions miss some, so this never says that every question has a box. */
-  const boxNews = count === 1 ? "1 answer box is in." : `${count} answer boxes are in.`;
-  const given = steps.some((step) => step.boxes);
-  /** The questions that no rule found a place to answer for. */
-  const noSpace = useMemo(() => withoutSpace(sheet.blocks), [sheet]);
   const questions = useMemo(() => questionsOf(sheet.blocks, boxes), [sheet]);
 
   /** What is read, line by line, everything a blind student would miss in it, in two piles, and what else there is to know about the file. */
-  const { stops, spots, sure, yours, outside, notes } = useMemo(() => {
-    const line = (step: Step) => step.path[0] ?? -1;
-    const left = new Set(steps.flatMap((step) => (step.problem && !step.fix ? [keyOf(line(step), step.problem)] : [])));
+  const { stops, spots, sure, yours, asIs, notes, waiting, given, bare } = useMemo(() => {
+    const { missing, asIs, notes } = missingIn(sheet, { blocks, file }, steps);
+    const left = new Set(asIs.map(({ line, problem }) => keyOf(line, problem)));
     const isLeft = (i: number, problem: Problem) => left.has(keyOf(i, problem));
-    const open = (i: number, problems: Problem[]) => problems.filter((problem) => problem.code !== "blank" && !isLeft(i, problem));
-    const stops = blocks.flatMap(({ block, problems }, i) => listen(i, block, open(i, problems), boxes, given));
-    // Headers, footers and notes are on the page and in no line. Hidden and white text is not even on the page.
-    const outside = file.filter(({ code }) => code === "outside-page").filter((_, k) => !/text$/.test(sheet.elsewhere[k][0]));
-    const notes = file.filter((problem) => !outside.includes(problem));
-    const spots = [...open(-1, outside).map((problem): Spot => ({ key: keyOf(-1, problem), path: [], problem, said: "" })), ...spotsIn(stops)];
-    const sure = groupsOf(sheet, boxes, isLeft, { blocks, file }).sure.filter(({ kind }) => kind !== "boxes" || !given);
+    // A box that the teacher gave to a line is in at once. The others wait for the one press.
+    const byHand = steps.filter(({ fix }) => fix?.kind === "answer-space" && fix.lines);
+    const given = steps.some((step) => step.boxes);
+    const its = Map.groupBy(missing, ({ line }) => line);
+    const stops = blocks.flatMap(({ block }, i) => listen(i, block, (its.get(i) ?? []).map(({ problem }) => problem), boxes, given || byHand.some(({ path }) => path[0] === i)));
+    const spots = [...(its.get(-1) ?? []).map(spotOf), ...spotsIn(stops)];
+    const lines = new Set<object>(byHand.map(({ path }) => blockAt(sheet, path)));
+    const waiting = new Map([...boxes].filter(([key]) => !lines.has(key)));
+    const sure = groupsOf(sheet, waiting, isLeft, { blocks, file }).sure.filter(({ kind }) => kind !== "boxes" || !given);
     const certain = new Set(sure.flatMap(({ spots }) => spots.flatMap(({ path, problem }) => (problem ? [keyOf(path[0], problem)] : []))));
-    return { stops, spots, sure, yours: spots.filter(({ key, problem }) => problem && !certain.has(key)), outside, notes };
+    return {
+      stops,
+      spots,
+      sure,
+      yours: spots.filter(({ key, problem }) => problem && !certain.has(key)),
+      asIs: asIs.map(spotOf),
+      notes,
+      /** The boxes that one press puts in. */
+      waiting: [...waiting.values()].flat(),
+      given,
+      /** The file has no place to answer, so the teacher can give a box to any line, and goes on doing that after the first one. */
+      bare: isBare((byHand.length ? withSteps(worksheet, steps.filter((step) => !byHand.includes(step))) : sheet).blocks),
+    };
   }, [sheet, steps]);
+  const count = waiting.length;
+  /** The rules that find the questions miss some, so this never says that every question has a box. */
+  const boxNews = count === 1 ? "1 answer box is in." : `${count} answer boxes are in.`;
+  useEffect(() => setLeft(spots.length), [spots.length]);
 
   /** The line that is read, or that would be read next. It is the first one until somebody goes somewhere, and until then `at` is empty. */
   const [at, setAt] = useState("");
@@ -128,6 +145,7 @@ export function useBench(open: Open) {
   function moveTo(i: number) {
     const to = Math.min(Math.max(i, 0), stops.length - 1);
     setDone(undefined);
+    if (opened?.problem?.code === "no-place") setOpenKey(undefined); // it asks the teacher to go to a line
     if (playing) return void playFrom(to);
     setAt(stops[to].id);
   }
@@ -154,7 +172,9 @@ export function useBench(open: Open) {
     const [spotKey, id] = ["spot", "stop"].map((what) => (target as Element).closest<HTMLElement>(`[data-${what}]`)?.dataset[what]);
     const spot = spots.find(({ key }) => key === spotKey);
     if (spot) return spot === opened ? close() : openSpot(spot);
-    if (id) inPlace(id, () => moveTo(stops.findIndex((stop) => stop.id === id)));
+    if (!id) return;
+    inPlace(id, () => moveTo(stops.findIndex((stop) => stop.id === id)));
+    document.querySelector("li > [aria-current] + div")?.scrollIntoView({ block: "nearest" }); // in the list, what can be done at a line stands right under it
   }
 
   /** What to say once the words have changed. */
@@ -166,6 +186,7 @@ export function useBench(open: Open) {
 
   /** What the student has from a fix. */
   function gain(fix: Fix, path: Path, problem?: Problem): string {
+    if (fix.kind === "answer-space") return fix.lines ? "The student can answer here now." : `The student gets no box ${sheet.blocks[path[0]].kind === "table" ? "in this table" : "here"}.`;
     if (fix.kind === "decorative") return "A screen reader skips this picture now.";
     if (fix.kind === "letters") return `The student gets ${fix.are === "choices" ? "one box" : "a box each"} for ${problem!.letters!.range}.`;
     if (fix.kind === "blanks") return "The student gets a box for each gap.";
@@ -189,17 +210,20 @@ export function useBench(open: Open) {
   }
   /** Takes steps back, and opens the form of what was done with one of them at a line. A step that a later one on the same line stands on has to stay. */
   function undo(line: number | undefined, ...these: Step[]) {
-    const back = these.filter((step) => !steps.slice(steps.indexOf(step) + 1).some((later) => !these.includes(later) && later.problem && later.path[0] === step.path[0]));
+    const back = these.filter((step) => isBox(step) || !steps.slice(steps.indexOf(step) + 1).some((later) => !these.includes(later) && later.problem && !isBox(later) && later.path[0] === step.path[0]));
     const [{ path, problem, boxes: all }, more] = these;
-    const place = all && [...stops.slice(stops.indexOf(current)), ...stops].flatMap(({ pieces }) => pieces).find(({ box }) => box)?.spot;
+    const place = all && [...stops.slice(stops.indexOf(current)), ...stops].flatMap(({ pieces }) => pieces).find(({ box }) => box && waiting.includes(box))?.spot;
+    const again = more || line === undefined ? undefined : place ? place.key : problem && keyOf(path[0] ?? -1, problem);
     stop();
     said.current = "Undone.";
     inPlace(line === undefined ? undefined : current.id, () => {
       setSteps(steps.filter((step) => !back.includes(step)));
       setDone(undefined);
-      setOpenKey(more || line === undefined ? undefined : place ? place.key : problem && keyOf(path[0] ?? -1, problem));
+      setOpenKey(again);
     });
-    if (line === undefined) document.getElementById("standing")!.focus(); // the button that had the focus is gone
+    // Where no form opens, the button that had the focus may be gone.
+    if (line === undefined) document.getElementById("standing")!.focus();
+    else if (!again && document.activeElement === document.body) document.getElementById(`line-${line + 1}`)?.focus({ preventScroll: true });
   }
   /** One answer can go for all the lines that look the same: a worksheet may have twenty questions with a), b), c) under them, or twenty words like "c_t". */
   const alike = ({ fix, problem }: Step): Step[] => {
@@ -207,5 +231,5 @@ export function useBench(open: Open) {
     return !sort ? [] : spots.flatMap((spot) => (sortOf(spot.problem) === sort ? [{ path: spot.path, fix: fix?.kind === "blanks" ? { ...fix, blanks: spot.problem!.blanks! } : fix, problem: spot.problem }] : []));
   };
 
-  return { open, sheet, blocks, boxes, count, given, noSpace, questions, stops, spots, sure, yours, outside, notes, at, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
+  return { open, sheet, blocks, boxes, count, given, bare, questions, stops, spots, sure, yours, asIs, notes, at, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
 }
