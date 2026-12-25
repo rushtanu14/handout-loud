@@ -161,7 +161,7 @@ test('"Hand in" counts the boxes, leads to the empty ones, and gives every answe
   assert.equal(await page.evaluate(() => document.activeElement!.getAttribute('aria-label')), 'Answer to 2. Find the value of the fraction with numerator x squared plus...');
   await page.keyboard.type('5/3');
   await press(page, 'Get my answers ready');
-  const text = 'Motion and Quadratics Practice\n\nName: Ana\nDate: Monday\nQuestion 1, blank 1 of 2: 2\nQuestion 1, blank 2 of 2: (empty)\nQuestion 2: 5/3\nQuestion 3: (empty)\nDistance (m) where Time (s) is 1: 1.5\nDistance (m) where Time (s) is 2: 3\nor so';
+  const text = 'Motion Practice\n\nName: Ana\nDate: Monday\nQuestion 1, blank 1 of 2: 2\nQuestion 1, blank 2 of 2: (empty)\nQuestion 2: 5/3\nQuestion 3: (empty)\nDistance (m) where Time (s) is 1: 1.5\nDistance (m) where Time (s) is 2: 3\nor so';
   const answers = page.getByLabel('Your answers as text');
   assert.deepEqual(await answers.evaluate((field: HTMLTextAreaElement) => [field.value, field.readOnly, document.activeElement === field, field.value.slice(field.selectionStart, field.selectionEnd) === field.value]), [text, true, true, true]);
   assert.match(await page.locator('#how').innerText(), /^Press (?:Control|Command) C, then paste it into Classroom or an email\.$/);
@@ -621,7 +621,7 @@ test('Chrome gives assistive technology the labels, headings, column names and m
   const cells = ['Distance (m) where Time (s) is 1, table 1, row 3', 'Distance (m) where Time (s) is 2, table 1, row 4'];
   assert.deepEqual(named('textbox').toSorted(), [...boxes, ...cells].toSorted()); // Chrome lists the tree level by level; the Tab key below checks the order
   assert.deepEqual(named('columnheader'), ['Time (s)', 'Distance (m)']);
-  assert.deepEqual(named('heading'), ['Motion and Quadratics Practice', 'Part A: Solve', 'Part B: Reading a graph', 'Hand in']);
+  assert.deepEqual(named('heading'), ['Motion Practice', 'Part A: Math warm-up', 'Part B: Reading a graph', 'Hand in']);
   assert.deepEqual(['MathMLMath', 'MathMLFraction', 'MathMLSquareRoot'].map((role) => named(role).length), [3, 3, 1]);
   // With the keyboard alone: through the page, an answer in every box, then hand in.
   const stops: (string | null)[] = [];

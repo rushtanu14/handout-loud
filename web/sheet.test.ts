@@ -376,7 +376,7 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       await page.mouse.click(x + width - 2, y + height / 2);
       await button(page, /^Play from line 15/).waitFor();
       const spoken = await page.evaluate(() => window.spoken);
-      assert.equal(spoken[0], "heading level 1, Motion and Quadratics Practice");
+      assert.equal(spoken[0], "heading level 1, Motion Practice");
       assert.equal(spoken.at(-1), "row 4, Time (s), column 1, 2, Distance (m), column 2, blank");
       assert.equal(await track.getAttribute("aria-valuetext"), "Line 15, row 4: row 4, Time (s), column 1, 2, Distance (m), column 2, blank");
       await strip(page, "red line, Needs color to follow").click();

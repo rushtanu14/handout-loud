@@ -1,4 +1,4 @@
-// Builds a one-page physics/algebra worksheet as a real .docx, with the mistakes teachers actually make.
+// Builds a one-page physics worksheet, with a math warm-up, as a real .docx, with the mistakes teachers actually make.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { strToU8, zipSync } from 'fflate';
 
@@ -39,9 +39,9 @@ const table = (rows: string[][]) =>
 
 const BOLD = '<w:b/>';
 const BODY = [
-  p(run('Motion and Quadratics Practice'), style('Heading1')),
+  p(run('Motion Practice'), style('Heading1')),
   p(run('Name: ____________________  Date: __________')),
-  p(run('Part A: Solve'), style('Heading2')),
+  p(run('Part A: Math warm-up'), style('Heading2')),
   p(run('Use the formula below to solve x'), item()).replace('</w:p>', `${run('2', '<w:vertAlign w:val="superscript"/>')}${run(' - 5x + 6 = 0.')}</w:p>`),
   p(`<m:oMathPara>${QUADRATIC}</m:oMathPara>`),
   p(run('x = ________ or x = ________')),
