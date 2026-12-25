@@ -11,5 +11,6 @@
   "door": {"text":"This tests your page. It is not what being blind is like.","seconds":4.17,"marks":[0.01,0.41,0.86,1.07,1.54,2.22,2.46,2.69,2.95,3.23,3.66,3.85]},
   "speedbox": {"text":"Speed: Question 3, after Speed, edit m slash s","seconds":4.46,"marks":[0.01,0.45,1.42,1.74,2.44,2.82,3.45,3.8,4.2]},
   "mathnow": {"text":"to solve x2 - 5x plus 6 equals 0.","seconds":4.04,"marks":[0.04,0.37,0.7,1.36,1.36,2.28,2.7,3.12,3.63]},
-  "maththen": {"text":"to solve x squared minus 5 x plus 6 equals 0.","seconds":4.58,"marks":[0.04,0.37,0.7,1.03,1.61,2.04,2.48,2.81,3.23,3.66,4.17]}
+  "maththen": {"text":"to solve x squared minus 5 x plus 6 equals 0.","seconds":4.58,"marks":[0.04,0.37,0.7,1.03,1.61,2.04,2.48,2.81,3.23,3.66,4.17]},
+  "honest": {"text":"Nobody blind has tried this yet. If you use a screen reader, please tell me what it gets wrong.","seconds":7.08,"marks":[0,0.62,1.06,1.46,1.77,2.11,2.39,3.09,3.35,3.58,3.81,4.16,4.5,5.27,5.58,5.79,6.1,6.27,6.6]}
 }

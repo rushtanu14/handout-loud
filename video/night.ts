@@ -1,5 +1,4 @@
-// The scenes without the app: a question in the dark, the lamp over the paper, the light at the end, and the name.
-import icon from "../public/icon.svg?raw";
+// The scenes without the app: a question in the dark, the lamp over the paper, what is still missing, the light at the end, and the name.
 import type { Light, Mat } from "../scripts/lamp-stage.ts";
 import { add, captions, heard, inOut, linear, look, path, platform, ramp, type Scene, table } from "./kit.ts";
 import { paper } from "./paper.ts";
@@ -126,18 +125,16 @@ export const light: Scene = {
   },
 };
 
-// ---- The name ----
-
-/** The domes of the mark come up one after another. */
-function mark(holder: Element) {
-  const el = add(holder, icon);
-  const domes = [...el.querySelectorAll("circle")].map((circle) => ({ circle, order: (Number(circle.getAttribute("cx")) + Number(circle.getAttribute("cy"))) / 12 }));
-  for (const { circle } of domes) circle.style.transformBox = "fill-box", circle.style.transformOrigin = "center";
-  return (t: number) => {
-    el.style.opacity = String(ramp(t, 0, 0.25));
-    for (const { circle, order } of domes) circle.style.transform = `scale(${ramp(t, 0.15 + order * 0.09, 0.45)})`;
-  };
-}
+/** What this film cannot show yet, in the voice of those it is about. */
+export const honest: Scene = {
+  name: "honest",
+  length: 9,
+  async build(stage) {
+    stage.className = "night";
+    if (ADDRESS) add(stage, `<p class="address">${ADDRESS}</p>`);
+    return heard(stage, "honest", 0.8, 8.8);
+  },
+};
 
 /** When the light goes off again. */
 export const OFF = 6.3;
@@ -147,18 +144,15 @@ export const end: Scene = {
   length: 9,
   async build(stage) {
     stage.className = "";
-    const el = add(stage, `<div class="title"><p class="name"><span></span></p><p class="line">Hear your Word worksheet before a student does.</p>${ADDRESS && `<p class="address">${ADDRESS}</p>`}</div>`);
-    const [name, line, address] = el.children as unknown as (HTMLElement | undefined)[];
-    const draw = mark(name!.firstElementChild!);
-    const words = add(name!, `<span>Handout Loud</span>`);
+    const el = add(stage, `<div class="title"><p class="name">Handout<i class="strip"></i>Loud</p><p class="line">Hear your Word worksheet before a student does.</p>${ADDRESS && `<p class="address">${ADDRESS}</p>`}<p class="made">Made with Claude Code.</p></div>`);
+    const strip = el.querySelector<HTMLElement>(".strip")!;
+    const lines = [...el.children].slice(1) as HTMLElement[];
     const night = add(stage, `<div class="fill dark"></div>`);
-    const yours = captions(stage, [[OFF + 0.3, 8.9, "Question 1 is yours."]], "middle light");
+    const yours = captions(stage, [[OFF + 0.3, 8.9, "Now try one of your own."]], "middle light");
     const blink = cursor(stage, OFF + 0.9, 9);
     return (t) => {
-      draw(t + 0.3); // the mark is there from the first picture on
-      look(words, { x: -40 * (1 - ramp(t, 0.3, 0.7)), o: ramp(t, 0.3, 0.4) });
-      look(line!, { y: 24 * (1 - ramp(t, 0.8, 0.6)), o: ramp(t, 0.8, 0.4) });
-      if (address) look(address, { y: 24 * (1 - ramp(t, 1.3, 0.6)), o: ramp(t, 1.3, 0.4) });
+      strip.style.clipPath = `inset(0 ${100 - 100 * ramp(t, 0.2, 0.5, inOut)}% 0 0)`;
+      lines.forEach((line, i) => look(line, { y: 24 * (1 - ramp(t, 0.8 + i * 0.4, 0.6)), o: ramp(t, 0.8 + i * 0.4, 0.4) }));
       look(el, { s: 1 + t * 0.004 });
       night.style.visibility = t >= OFF ? "visible" : "hidden";
       yours(t);

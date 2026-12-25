@@ -9,16 +9,16 @@ import { fixes } from "./teacher.ts";
 import { add, captions, linear, look, mix, ramp, type Scene } from "./kit.ts";
 
 /** When the three pieces of the line come, and when each part of the copy has been checked. The sounds use these too. */
-export const PIECES = [5.4, 6.9, 8.4];
-export const CHECKED = Array.from({ length: 8 }, (_, i) => 13 + i * 0.32);
+export const PIECES = [4.4, 5.8, 7.2];
+export const CHECKED = Array.from({ length: 8 }, (_, i) => 11 + i * 0.3);
 /** From the line back to the list. */
-const BACK = 11.9;
+const BACK = 9.9;
 
 const code = (text: string) => text.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export const built: Scene = {
   name: "built",
-  length: 24,
+  length: 15,
   async build(stage) {
     stage.className = "";
     await ready; // the words for equations
@@ -35,7 +35,7 @@ export const built: Scene = {
     // The receipt the app gives with the copy. The part with the text says how many of its lines are right, the others that nothing touched them.
     const { proof } = writeDocx(bytes, fixes(bytes));
     const rows = [...list.children] as HTMLElement[];
-    rows.forEach((row, i) => add(row, i === chosen ? `<em class="lines">${proof.right} of ${proof.lines} lines say what was fixed</em>` : `<em>the same, byte for byte</em>`));
+    rows.forEach((row, i) => add(row, i === chosen ? `<em class="lines">${proof.right} of ${proof.lines} lines say what was fixed</em>` : `<em>not touched</em>`));
     // The other parts are checked first, the one with the text last.
     const turn = rows.map((_, i) => CHECKED[i === chosen ? files.length - 1 : i < chosen ? i : i - 1]);
     if (files.length !== CHECKED.length || proof.same !== files.length - 1) throw new Error("The receipt does not fit this scene any more.");
@@ -43,17 +43,14 @@ export const built: Scene = {
     const table = add(stage, `<div class="pieces">${hear(line).map((sound, i) => `<p><code>${code(runs[i])}</code><b>${sound.silent ? `<i class="strip"></i>` : sound.text.trim()}</b></p>`).join("")}</div>`);
     const pieces = [...table.children] as HTMLElement[];
     const words = captions(stage, [
-      [0.5, 3.7, "A Word file is a zip full of text."],
-      [4.3, 7.7, "Your browser reads it. Nothing is uploaded."],
-      [8, 11.8, "Where the file has something and the voice has nothing, it lays domes."],
-      [12.1, 13.8, "Every fix goes into a copy."],
-      [14, 16.6, "Then the copy is read again to check it."],
-      [16.8, 18.7, "Built with Claude Code, in TypeScript."],
-      [19, 23.7, "Nobody blind has tried it yet. If you use a screen reader, tell us what is wrong."],
+      [0.3, 3.1, "A Word file is a zip full of text."],
+      [3.4, 5.9, "Your browser reads it. Nothing is uploaded."],
+      [6.1, 9.8, "Where the file has something and the voice has nothing, it lays domes."],
+      [10.2, 14.7, "Every fix goes into a copy, and the copy is read again to check it."],
     ]);
     return (t) => {
-      const open = ramp(t, 4, 0.8) - ramp(t, BACK, 0.8);
-      const away = ramp(t, 3.9, 0.4, linear) - ramp(t, BACK + 0.3, 0.4, linear);
+      const open = ramp(t, 3.1, 0.8) - ramp(t, BACK, 0.8);
+      const away = ramp(t, 3, 0.4, linear) - ramp(t, BACK + 0.3, 0.4, linear);
       title.textContent = t < 8 ? FILE : "The copy";
       look(title, { y: 24 * (1 - ramp(t, 0.1, 0.5)), o: ramp(t, 0.1, 0.4) - away });
       rows.forEach((row, i) => {
@@ -65,7 +62,7 @@ export const built: Scene = {
         look(size, { o: 1 - ramp(t, BACK, 0.3, linear) });
         look(receipt, { x: -26 * (1 - ramp(t, turn[i], 0.45)), o: ramp(t, turn[i], 0.25) });
       });
-      look(table, { o: ramp(t, 4.4, 0.3) - ramp(t, BACK - 0.3, 0.3, linear) });
+      look(table, { o: ramp(t, 3.5, 0.3) - ramp(t, BACK - 0.3, 0.3, linear) });
       pieces.forEach((piece, i) => {
         const [left, right] = piece.children as unknown as HTMLElement[];
         look(left, { y: 20 * (1 - ramp(t, PIECES[i] - 0.5, 0.5)), o: ramp(t, PIECES[i] - 0.5, 0.4) });

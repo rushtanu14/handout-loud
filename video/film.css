@@ -44,10 +44,13 @@ iframe { display: block; border: 0; }
 .file i::after { width: 60%; }
 
 .title { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; }
-.title .name { display: flex; align-items: center; gap: 52px; font-size: 196px; line-height: 1; font-weight: 700; letter-spacing: -0.04em; }
-.title svg { width: 196px; height: 196px; overflow: visible; }
+/* The name as the app writes it, with a strip where a voice would say nothing. */
+.title .name { display: flex; align-items: center; gap: 46px; font-size: 168px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; }
+.title .strip { width: 360px; height: 124px; background-size: auto 50%; }
 .title .line { margin-top: 56px; font-size: 62px; font-weight: 500; letter-spacing: -0.015em; }
 .title .address { margin-top: 34px; font-size: 40px; font-weight: 500; }
+.title .made { position: absolute; left: 0; right: 0; bottom: 72px; text-align: center; font-size: 34px; color: var(--soft); }
+.night > .address { position: absolute; left: 0; right: 0; bottom: 130px; text-align: center; font-size: 56px; font-weight: 600; }
 
 .key { position: absolute; right: 74px; top: 706px; z-index: 20; min-width: 158px; height: 118px; padding: 0 34px; display: grid; place-content: center; border: 3px solid var(--ink); border-radius: 18px; background: #fff; font-size: 44px; font-weight: 600; box-shadow: 0 var(--up, 12px) 0 var(--ink); }
 
