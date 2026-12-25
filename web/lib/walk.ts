@@ -94,6 +94,16 @@ export function wordsFor({ from, to }: Question, steps: Step[]): Step | undefine
 
 const PICTURE = /\b(?:graph|diagram|chart|map|photo|drawing|figure|picture)\b/i;
 
+const SHOWS = new RegExp(`${PICTURE.source}|\\b(?:image|shape|shown|below|above)\\b`, "i");
+
+/** The question to think of while a picture is described: the nearest line around it that speaks of a picture, or else the next question with a number. */
+export function questionFor(blocks: Block[], questions: Question[], picture: number): string | undefined {
+  const lines = questions.flatMap(({ name, from, to }) => blocks.slice(from, to + 1).flatMap((block, i) => (block.kind === "table" || block.kind === "picture" ? [] : [{ name, line: from + i, words: say(block) }])));
+  const far = ({ line }: { line: number }) => Math.abs(line - picture);
+  const near = lines.filter((line) => far(line) < 4 && SHOWS.test(line.words)).sort((a, b) => far(a) - far(b));
+  return (near[0] ?? lines.find(({ name, line }) => line > picture && name.includes("question")))?.words;
+}
+
 /** What can truly be said once the light is on again. Nothing, when nothing was typed. */
 export function whatYouDid(blocks: Block[], questions: Question[], typed: Typed): string | undefined {
   const [question, other] = questions.filter(({ boxes }) => boxes.some(({ name }) => typed.has(name)));

@@ -1,13 +1,13 @@
 // The page of the open worksheet: which of its parts are there, and where they stand. What they show and do is in web/lib/bench.ts.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Band } from "@/components/band";
-import { Summary } from "@/components/column";
+import { Column } from "@/components/column";
 import { Dark } from "@/components/dark";
 import { Drop } from "@/components/drop";
 import { Finish } from "@/components/finish";
 import { KeptList } from "@/components/kept";
 import { Light } from "@/components/light";
-import { LineWork } from "@/components/line-work";
+import { LineWork, OpenSpot } from "@/components/line-work";
 import { Lines } from "@/components/lines";
 import { Sheet } from "@/components/sheet";
 import { PageLink, SiteHeader } from "@/components/site";
@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { bringUp, placeOf, useBench } from "@/lib/bench";
 import { drawn, type Open, restore, SAMPLE, useDesk } from "@/lib/desk";
 import { stop } from "@/lib/voice";
-import { inTheDark, questionsOf, type Typed, wordsFor } from "@/lib/walk";
+import { inTheDark, type Typed, wordsFor } from "@/lib/walk";
 
 export function Workspace() {
   const { open, reading } = useDesk();
@@ -44,18 +44,24 @@ export function Workspace() {
   );
 }
 
-/** The drawn page needs room for its words and for the band. web/index.css asks the same question under the name `sheet`. */
-const roomy = matchMedia("(min-width: 900px) and (min-height: 30rem)");
-const watch = (changed: () => void) => {
-  roomy.addEventListener("change", changed);
-  return () => roomy.removeEventListener("change", changed);
-};
+/** Whether the window is like this now. */
+function useMedia(query: string) {
+  const media = matchMedia(query);
+  const watch = (changed: () => void) => {
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  };
+  return useSyncExternalStore(watch, () => media.matches);
+}
 
 /** One open worksheet. On a wide screen it is the drawn page with a column beside it, and otherwise the list of its lines. */
 function Work(open: Open) {
   const bench = useBench(open);
-  const { sheet, blocks, boxes, stops, spots, outside, opened, done, playing, current, news, openSpot, moveTo, undo } = bench;
-  const wide = useSyncExternalStore(watch, () => roomy.matches);
+  const { sheet, blocks, boxes, questions, stops, spots, outside, opened, done, playing, current, news, openSpot, moveTo, undo } = bench;
+  /** The drawn page needs room for its words and for the band. web/index.css asks the same question under the name `sheet`. */
+  const wide = useMedia("(min-width: 900px) and (min-height: 30rem)");
+  /** From here on a column fits beside it. */
+  const wider = useMedia("(min-width: 1200px)");
   const [failed, setFailed] = useState(false);
   const [finishing, setFinishing] = useState(false);
   /** The line where the light went off. */
@@ -85,7 +91,6 @@ function Work(open: Open) {
     if (line !== undefined) moveTo(stops.findIndex((stop) => stop.line === line));
   }
 
-  const questions = useMemo(() => questionsOf(sheet.blocks, boxes), [sheet]);
   /** After a change to the worksheet the box of an answer can be gone. */
   const lit = !opened && [...boxes.values()].flat().some(({ name }) => typed.has(name));
   const answered = questions.find(({ boxes }) => boxes.some(({ name }) => typed.has(name)));
@@ -105,7 +110,7 @@ function Work(open: Open) {
           setTyped(new Map());
           setFinishing(false);
           moveTo(stops.findIndex(({ line }) => line === words.path[0]));
-          undo(words);
+          undo(words.path[0], words);
           bringUp(placeOf(`${words.path[0] + 1}`)); // its form is open there, and undo leaves the window where it was
         })
       }
@@ -116,6 +121,7 @@ function Work(open: Open) {
   const offer = ready && (
     <Button onClick={() => setDark(ready.from)}>Do {ready.name} with the light off</Button>
   );
+  const work = line !== undefined && <LineWork bench={bench} line={line} onFinish={finish} />;
 
   return (
     <div id="worksheet">
@@ -156,24 +162,29 @@ function Work(open: Open) {
             onDark={setDark}
           />
         ) : onDrawing ? (
-          // The column stands beside the sheet where there is room. On a narrower screen it stands above, and the work on a line lies over the sheet.
+          // The column stands beside the sheet where there is room, and the form of a spot takes its place there. On a narrower screen it stands above, and the work on a line lies over the side of the sheet.
           <div className="grid grid-cols-[760px] gap-x-9 gap-y-6 min-[1200px]:grid-cols-[760px_minmax(0,1fr)]">
-            <div className="grid content-start gap-4 min-[1200px]:sticky min-[1200px]:top-6 min-[1200px]:order-1 min-[1200px]:self-start">
-              {/* The picture can be seen on the sheet itself, so its form needs no second one. */}
-              <div className="over-sheet space-y-4 empty:hidden min-[1200px]:[&_img]:hidden">
-                {light || (line !== undefined && <LineWork bench={bench} line={line} onFinish={finish} />)}
-                {offer}
-              </div>
-              <div className={opened || lit ? "min-[1200px]:hidden" : ""}>
-                <Summary bench={bench} onFinish={finish} />
+            <div className="column">
+              {wider && light}
+              {/* Hidden and not taken away, so the ticks stay as they are. */}
+              <div className={wider && (opened || lit) ? "hidden" : ""}>
+                <Column bench={bench} offer={wider && offer} onFinish={finish}>
+                  {wider && !opened && work}
+                </Column>
               </div>
             </div>
-            <Sheet bench={bench} typed={typed} onFail={() => setFailed(true)} />
+            {!wider && (
+              <div className="over-sheet space-y-4 empty:hidden">
+                {light || work}
+                {offer}
+              </div>
+            )}
+            <Sheet bench={bench} typed={typed} form={wider && opened && <OpenSpot key={opened.key} bench={bench} spot={opened} />} onFail={() => setFailed(true)} />
           </div>
         ) : (
           <div className="grid max-w-[760px] gap-6">
             {failed && wide && <p className="text-lg font-semibold">The page could not be drawn. Every line that could be read is still in the list.</p>}
-            {light || <Summary bench={bench} onFinish={finish} />}
+            {light || <Column bench={bench} onFinish={finish} />}
             <Lines bench={bench} onFinish={finish} offer={offer} />
           </div>
         )}

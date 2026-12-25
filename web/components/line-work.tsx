@@ -1,16 +1,18 @@
-// What can be done with one line: the form of its open spot, what was done to it with the way back, and its answer box. The list shows this under the line, the column beside the sheet.
-import { ArrowUUpLeftIcon } from "@phosphor-icons/react";
+// What can be done with one line: the form of its open spot, what was done to it with the way back, and its answer box. The list shows this under the line, the drawn page at its side.
+import { ArrowUUpLeftIcon, XIcon } from "@phosphor-icons/react";
+import { useEffect } from "react";
 import { blockAt } from "../../core/fix.ts";
 import { flatText } from "../../core/text.ts";
 import type { Block, TextBlock } from "../../core/types.ts";
 import { FixForm } from "@/components/fix";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
-import type { Bench } from "@/lib/bench";
-import { keep, setSteps } from "@/lib/desk";
+import { type Bench, bringUpOpen } from "@/lib/bench";
+import { keep, setSteps, type Step } from "@/lib/desk";
 import { sayWords } from "@/lib/heard";
-import type { Spot } from "@/lib/line";
+import { kindOf, type Spot } from "@/lib/line";
 import { stop } from "@/lib/voice";
+import { questionFor } from "@/lib/walk";
 
 interface Props {
   bench: Bench;
@@ -20,32 +22,50 @@ interface Props {
 }
 
 export function LineWork({ bench, line, onFinish }: Props) {
-  const { open, sheet, given, noSpace, spots, opened, done, add, undo, openNext } = bench;
+  const { open, sheet, given, noSpace, opened, done } = bench;
   if (opened && (opened.path[0] ?? -1) === line) return <OpenSpot key={opened.key} bench={bench} spot={opened} />;
-  const now = done?.line === line ? done.steps : [];
-  const last = now[0] ?? open.steps.findLast(({ path, problem }) => path[0] === line && problem);
-  const same = last && now.length < 2 ? bench.alike(last) : [];
+  const before = open.steps.findLast(({ path, problem }) => path[0] === line && problem);
   const block = sheet.blocks[line];
-  const askable = (given || noSpace.includes(line)) && mayAsk(block);
-  if (!last && !askable) return null;
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-lg">
-      {last && (
-        <>
-          <p>{last.boxes ? bench.boxNews : !last.fix ? "Left as it is." : now.length > 1 ? `${now.length} lines are fixed.` : last.path[0] === line ? "Fixed." : `Line ${last.path[0] + 1} is fixed too.`}</p>
-          {now.length > 0 && (
-            <Button key={now.map(({ path }) => path).join(" ")} autoFocus variant="primary" onClick={spots.length ? openNext : onFinish}>
-              {spots.length ? "Next spot" : "Finish"}
-            </Button>
-          )}
-          {same.length > 0 && <Button onClick={() => add(...same)}>Same for {same.length === 1 ? "the other one" : `the ${same.length} others`} like it</Button>}
-          <Button variant="link" aria-label={now.length > 1 || last.boxes ? undefined : `Undo the last change to line ${last.path[0] + 1}`} onClick={() => undo(...(now.length ? now : [last]))}>
-            <ArrowUUpLeftIcon aria-hidden />
-            Undo
-          </Button>
-        </>
+    <>
+      {done?.line === line ? (
+        <Report bench={bench} {...done} onFinish={onFinish} />
+      ) : (
+        before && <Report bench={bench} line={line} steps={[before]} says={`Line ${line + 1} is ${before.fix ? "fixed" : "left as it is"}.`} />
       )}
-      {askable && <AnswerBox bench={bench} line={line} block={block} />}
+      {(given || noSpace.includes(line)) && mayAsk(block) && <AnswerBox bench={bench} line={line} block={block} />}
+    </>
+  );
+}
+
+interface ReportProps {
+  bench: Bench;
+  /** Where it was done. A whole pile is done at no line. */
+  line?: number;
+  /** What was done with one press. */
+  steps: Step[];
+  says: string;
+  /** Missing for what was done a while ago. */
+  onFinish?: () => void;
+}
+
+/** What was done, with the way on and the way back. */
+export function Report({ bench: { spots, add, undo, alike, openNext }, line, steps, says, onFinish }: ReportProps) {
+  const [{ path }, more] = steps;
+  const same = more ? [] : alike(steps[0]);
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg">
+      <p>{says}</p>
+      {onFinish && (
+        <Button key={steps.map(({ path }) => path).join(" ")} autoFocus variant="primary" onClick={spots.length ? openNext : onFinish}>
+          {spots.length ? "Next spot" : "Finish"}
+        </Button>
+      )}
+      {same.length > 0 && <Button onClick={() => add(line, ...same)}>Same for {same.length === 1 ? "the other one" : `the ${same.length} others`} like it</Button>}
+      <Button variant="link" aria-label={more || !path.length ? undefined : `Undo the last change to line ${path[0] + 1}`} onClick={() => undo(line, ...steps)}>
+        <ArrowUUpLeftIcon aria-hidden />
+        Undo
+      </Button>
     </div>
   );
 }
@@ -56,10 +76,9 @@ const mayAsk = (block?: Block): block is TextBlock =>
 
 function AnswerBox({ bench: { open }, line, block }: { bench: Bench; line: number; block: TextBlock }) {
   return (
-    <label className="flex items-center gap-2">
-      Answer box
+    <label className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 text-lg">
+      Answer box for line {line + 1}
       <Select
-        aria-label={`Answer box for line ${line + 1}`}
         value={block.answer ?? 0}
         onChange={(event) => {
           const lines = Number(event.target.value) as 0 | 1 | 3;
@@ -76,34 +95,43 @@ function AnswerBox({ bench: { open }, line, block }: { bench: Bench; line: numbe
 }
 
 /** The form of the spot that is open. Escape closes it, and what was typed is kept. */
-function OpenSpot({ bench, spot }: { bench: Bench; spot: Spot }) {
-  const { open, sheet, count, add, close } = bench;
-  const { key, path, problem, box, said } = spot;
+export function OpenSpot({ bench, spot }: { bench: Bench; spot: Spot }) {
+  const { open, sheet, count, questions, add, close } = bench;
+  const { key, path, problem, box, said, part } = spot;
+  const line = path[0] ?? -1;
+  useEffect(bringUpOpen, []);
   return (
-    <div onKeyDown={(event) => event.key === "Escape" && !event.defaultPrevented && close()}>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 text-lg" onKeyDown={(event) => event.key === "Escape" && !event.defaultPrevented && close()}>
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="py-1 text-xl font-bold">{kindOf(spot)}</h3>
+        <button type="button" aria-label="Close" onClick={close} className="-mt-1 -mr-2.5 grid size-11 shrink-0 place-items-center hover:bg-muted">
+          <XIcon weight="bold" className="size-5" />
+        </button>
+      </div>
       {problem ? (
         <FixForm
           block={path.length ? blockAt(sheet, path) : undefined}
           problem={problem}
+          asked={questionFor(sheet.blocks, questions, line)}
           draft={open.drafts.get(key)}
           onDraft={(draft) => {
             if (draft.text.trim()) open.drafts.set(key, draft);
             else open.drafts.delete(key);
             void keep();
           }}
-          onFix={(fix) => add({ path, fix, problem })}
-          onLeave={() => add({ path, fix: null, problem })}
+          onFix={(fix) => add(line, { path, fix, problem })}
+          onLeave={() => add(line, { path, fix: null, problem })}
         />
       ) : (
         <form
-          className="mt-3 grid max-w-[62ch] justify-items-start gap-4 text-lg"
+          className="grid max-w-[62ch] justify-items-start gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            add({ path: [], fix: null, boxes: true });
+            add(line, { path: [], fix: null, boxes: true });
           }}
         >
           <p id="box-why">
-            {said ? `The student hears "${said.trim()}" and has nowhere to type.` : spot.part === undefined ? "There is nowhere to type the answer." : "The student hears nothing here, so nobody knows that there is something to fill in."} Its box will be heard as "{sayWords(box!.name)}".
+            {said ? `The student hears "${said.trim()}" and has nowhere to type.` : part === undefined ? "There is nowhere to type the answer." : "The student hears nothing here, so nobody knows that there is something to fill in."} Its box will be heard as "{sayWords(box!.name)}".
           </p>
           <Button type="submit" variant="primary" autoFocus aria-describedby="box-why">
             {count === 1 ? "Put in the box" : `Put in all ${count} boxes`}

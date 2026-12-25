@@ -1,3 +1,4 @@
+// The forms, one for each kind of spot: what the student hears, and the way to mend it.
 import { WarningIcon } from "@phosphor-icons/react";
 import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from "react";
 import { ownWords, say } from "../../core/listen.ts";
@@ -39,6 +40,8 @@ interface FormProps {
   /** Missing for what is in no line, such as the header of the file. */
   block?: Block;
   problem: Problem;
+  /** The question to think of while a picture is described. */
+  asked?: string;
   draft?: Draft;
   onDraft: (draft: Draft) => void;
   onFix: (fix: Fix) => void;
@@ -98,7 +101,7 @@ function Form({ problem, children, action, other, asks = "", onSubmit, onLeave }
     <form
       ref={form}
       aria-labelledby={id}
-      className="mt-3 grid max-w-[62ch] grid-cols-[minmax(0,1fr)] gap-4"
+      className="grid max-w-[62ch] grid-cols-[minmax(0,1fr)] gap-4"
       onInput={() => setWrong(undefined)}
       onSubmit={(event) => {
         event.preventDefault();
@@ -200,7 +203,8 @@ function ChoicesOrParts({ problem, onFix }: FormProps) {
   );
 }
 
-function Describe({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
+function Describe({ block, problem, asked, draft, onDraft, onFix, onLeave }: FormProps) {
+  const id = useId();
   const part = problem.part!;
   const [text, setText] = useState(() => draft?.text ?? ownWords(((block as TextBlock).parts[part] as PicturePart).alt));
   return (
@@ -214,20 +218,30 @@ function Describe({ block, problem, draft, onDraft, onFix, onLeave }: FormProps)
       {(wrong) => (
         <>
           <Picture block={block} part={part} />
-          <label className="block text-lg font-semibold">
-            What does the picture show?
-            <span className="block text-base font-normal text-muted-foreground">Say what a student needs to answer the question: labels, units, values.</span>
-            <Textarea
-              value={text}
-              aria-invalid={!!wrong}
-              aria-describedby={wrong}
-              className="mt-2 font-normal"
-              onChange={({ target }) => {
-                setText(target.value);
-                onDraft({ text: target.value, describing: true });
-              }}
-            />
-          </label>
+          {asked && (
+            <p id={`${id}asked`} className="text-lg">
+              <strong className="block font-semibold">The question next to it</strong>
+              {clip(asked, 40)}
+            </p>
+          )}
+          <div>
+            <label className="block text-lg font-semibold">
+              What does the picture show?
+              <Textarea
+                value={text}
+                aria-invalid={!!wrong}
+                aria-describedby={`${asked ? `${id}asked ` : ""}${id} ${wrong ?? ""}`}
+                className="mt-2 font-normal"
+                onChange={({ target }) => {
+                  setText(target.value);
+                  onDraft({ text: target.value, describing: true });
+                }}
+              />
+            </label>
+            <p id={id} className="mt-2 text-base text-muted-foreground">
+              Say what the picture shows, not the answer. Labels, units and values help.
+            </p>
+          </div>
         </>
       )}
     </Form>
