@@ -46,12 +46,30 @@ const TOLD = Buffer.from(
       table([p(run("Metal"))], [p(run("Iron, ") + run("Fe", '<w:color w:val="FFFFFF"/>'))]).replace("TableGrid", "Dark").replace("</w:tblPr>", '<w:tblLook w:val="0420"/></w:tblPr>'),
       p(run("Show your work in the box.") + floating("").replace("<wps:wsp>", '<wps:wsp><wps:spPr><a:prstGeom xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" prst="rect"/></wps:spPr>')),
       p(run("Look at the red dot.")),
+      p(run("Wear goggles."), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr>'),
     ].join(""),
     [["rIdN", "numbering", "numbering.xml"]],
     {
-      "word/numbering.xml": `<w:numbering ${W}><w:abstractNum w:abstractNumId="0">${level(0, "upperLetter", "Section %1")}${level(1, "decimal", "%2.", '<w:lvlRestart w:val="0"/>')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`,
+      "word/numbering.xml": `<w:numbering ${W}><w:abstractNum w:abstractNumId="0">${level(0, "upperLetter", "Section %1")}${level(1, "decimal", "%2.", '<w:lvlRestart w:val="0"/>')}</w:abstractNum><w:abstractNum w:abstractNumId="1">${level(0, "bullet", "\uF0B7")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>`,
       "word/styles.xml": `<w:styles ${W}><w:style w:type="table" w:styleId="Dark"><w:tblStylePr w:type="firstRow"><w:rPr><w:color w:val="FFFFFF"/></w:rPr><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="1F3864"/></w:tcPr></w:tblStylePr></w:style></w:styles>`,
     },
+  ),
+);
+
+/** A picture that the words of two questions flow around. It ends beside the second one, so it is not the end of the first. */
+const FLOWS = Buffer.from(
+  makeDocx(
+    [
+      p(
+        run("7. What does the ramp tell you about the cart?") +
+          image(1, "Picture 1", 2.6, 0.5)
+          .replace("<wp:inline ", '<wp:anchor simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1" ')
+          .replace("<wp:extent", '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent')
+          .replace("<wp:docPr", '<wp:wrapSquare wrapText="bothSides"/><wp:docPr')
+          .replace("</wp:inline>", "</wp:anchor>"),
+      ),
+      p(run("8. Maria says, “A big cart always rolls faster.” Do you agree?")),
+    ].join(""),
   ),
 );
 
@@ -140,7 +158,7 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
   before(start);
   after(close);
 
-  for (const [name, file, count] of [["Motion.docx", SAMPLE, 14], ["Forces.docx", HARD, 29], ["Sums.docx", REST, 7], ["Told.docx", TOLD, 8]] as const) {
+  for (const [name, file, count] of [["Motion.docx", SAMPLE, 14], ["Forces.docx", HARD, 29], ["Sums.docx", REST, 7], ["Told.docx", TOLD, 8], ["Ramp.docx", FLOWS, 3]] as const) {
     test(`every strip lies on what it is about, from the first to the last fix in ${name}`, () =>
       visit({}, async (page) => {
         await openFile(page, name, file);
@@ -292,11 +310,14 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       const seen = await page.evaluate(() => {
         const drawn = document.querySelector("[inert]")!.firstElementChild!.shadowRoot!;
         const last = (list: string) => Number(list.split(" ").at(-1));
-        const numbers = [...drawn.querySelectorAll("p[class*=docx-num]")].map((p) => last(getComputedStyle(p).counterSet) + last(getComputedStyle(p, "::before").counterIncrement));
+        const items = [...drawn.querySelectorAll("p[class*=docx-num]")];
+        const bullet = getComputedStyle(items.pop()!, "::before").content;
+        const numbers = items.map((p) => last(getComputedStyle(p).counterSet) + last(getComputedStyle(p, "::before").counterIncrement));
         const colors = [...drawn.querySelectorAll("td")].slice(0, 2).map((cell) => [getComputedStyle(cell).backgroundColor, getComputedStyle([...cell.querySelectorAll("span")].at(-1)!).color]);
-        return { numbers, colors };
+        return { numbers, colors, bullet };
       });
       assert.deepEqual(seen.numbers, [1, 1, 2, 2, 3]);
+      assert.match(seen.bullet, /•/); // the letter that Word uses is only in its font Symbol
       assert.deepEqual(seen.colors, [["rgb(31, 56, 100)", "rgb(255, 255, 255)"], ["rgba(0, 0, 0, 0)", "rgb(255, 255, 255)"]]);
     }));
 

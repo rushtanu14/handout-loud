@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { boxesOf } from './boxes.ts';
 import { review, say, startSpeech } from './listen.ts';
 import { toPage } from './page.ts';
 import { readDocx } from './read-docx.ts';
 import { image, makeDocx, p, run } from './sample.ts';
-import type { Worksheet } from './types.ts';
+import type { TextBlock, Worksheet } from './types.ts';
 import { writeDocx } from './write-docx.ts';
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
@@ -22,6 +22,9 @@ before(() => startSpeech());
 
 const ink = (hex: string, more = '') => `<w:color w:val="${hex}"${more}/>`;
 const shade = (hex: string) => `<w:shd w:val="clear" w:color="auto" w:fill="${hex}"/>`;
+/** The Text Fill of Word's text effects. */
+const filled = (inner: string) => `<w14:textFill xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">${inner}</w14:textFill>`;
+const solid = (hex: string, alpha = '') => filled(`<w14:solidFill><w14:srgbClr w14:val="${hex}">${alpha && `<w14:alpha w14:val="${alpha}"/>`}</w14:srgbClr></w14:solidFill>`);
 const marker = (name: string) => `<w:highlight w:val="${name}"/>`;
 const cell = (inner: string, pr = '') => `<w:tc>${pr && `<w:tcPr>${pr}</w:tcPr>`}${inner}</w:tc>`;
 /** One column under a dark head row, as in Word's "Grid Table 4". */
@@ -51,6 +54,9 @@ test('words in the colour of what is behind them stay with the teacher, wherever
     ['under a dark head row', darkHead(p(run('Metal')), p(run('TWELVE', ink('FFFFFF')))), white],
     ['a white text box', p(run('Sum') + drawing(wsp(words(p(run('TWELVE', ink('FFFFFF')))), 'rect', 'FFFFFF'))), white],
     ['a clear text box', p(run('Sum') + drawing(wsp(words(p(run('TWELVE', ink('FFFFFF')))), 'rect', 'none'))), white],
+    ['a white Text Fill', line(ink('000000') + solid('FFFFFF')), white],
+    ['no Text Fill at all', line(filled('<w14:noFill/>')), white],
+    ['a Text Fill that is all clear', line(solid('000000', '100000')), white],
     ['black under a black marker', line(ink('000000') + marker('black')), hidden],
     ['the usual black under a black marker', line(marker('black')), hidden],
     ['black on a black shade', line(ink('000000') + shade('000000')), hidden],
@@ -69,6 +75,8 @@ test('words in the colour of what is behind them stay with the teacher, wherever
     ['white under a blue marker', line(ink('FFFFFF') + marker('blue'))],
     ['white in a dark text box', p(run('Sum') + drawing(wsp(words(p(run('TWELVE', ink('FFFFFF')))), 'rect', '1F3864')))],
     ['white in a clear box on a picture', p(image(1, 'Map', 4, 3, 'A map') + drawing(wsp(words(p(run('TWELVE', ink('FFFFFF')))), 'rect', 'none')))],
+    ['a black Text Fill on white letters', line(ink('FFFFFF') + solid('000000'))],
+    ['a Text Fill that is half clear', line(solid('000000', '50000'))],
     ['grey letters to trace', line(ink('D9D9D9'))],
     ['white letters with a line around them', line(ink('FFFFFF') + '<w:outline/>')],
   ];
@@ -77,6 +85,33 @@ test('words in the colour of what is behind them stay with the teacher, wherever
     assert.match(main(w), /TWELVE/, name);
     assert.deepEqual(w.elsewhere, [], name);
   }
+});
+
+test('the colour of the page counts where Word shows it', () => {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const on = (hex: string, body: string, shown = '<w:displayBackgroundShape/>') => {
+    const files = unzipSync(makeDocx(p(run('1. What is 5 + 7?')) + body, [['rIdSet', 'settings', 'settings.xml']], { 'word/settings.xml': `<w:settings ${W}>${shown}</w:settings>` }));
+    const w = readDocx(zipSync({ ...files, 'word/document.xml': strToU8(strFromU8(files['word/document.xml']).replace('<w:body>', `<w:background w:color="${hex}"/><w:body>`)) }), DOMParser);
+    return [/TWELVE/.test(main(w)), w.elsewhere.length];
+  };
+  const answer = (hex: string) => p(run('TWELVE', ink(hex)));
+  assert.deepEqual([on('C6E0B4', answer('C6E0B4')), on('C6E0B4', answer('C6E0B4'), ''), on('1F3864', answer('FFFFFF')), on('FFFFFF', answer('FFFFFF'))], [[false, 1], [true, 0], [true, 0], [false, 1]]);
+});
+
+test('letters that sit higher or lower are powers and indices, whichever way Word was told', () => {
+  const moved = (points: number) => `<w:position w:val="${points}"/>`;
+  assert.deepEqual(codes(read(p(run('Solve x') + run('2', moved(6)) + run(' - 5x = 0.')) + p(run('Name the gas CO') + run('2', moved(-6)) + run('.')) + p(run('Read the ') + run('note', moved(6)) + run(' first.')))).map((all) => all.includes('typed-math')), [true, false, false]);
+  assert.equal(heard(read(p(run('CO') + run('2', moved(-6)) + run(' and O') + run('2', '<w:vertAlign w:val="subscript"/>'))))[0], 'CO2 and O2');
+  const { blocks } = read(p(run('H') + run('2', moved(-6)) + run('O and x') + run('2', moved(6))));
+  assert.deepEqual((blocks[0] as TextBlock).parts.flatMap((q) => (q.type === 'text' && q.script ? [q.script] : [])), ['sub', 'sup']);
+});
+
+test('what stands in the header is told, with its words apart, and the number of the page is not', () => {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const told = (inner: string) => read(p(run('Look')), [['rId9', 'footer', 'footer1.xml']], { 'word/footer1.xml': `<w:ftr ${W}>${inner}</w:ftr>` }).elsewhere.map(([, text]) => text);
+  assert.deepEqual(told(p(run('Ms. Raman') + '<w:r><w:tab/></w:r>' + run('Room 12')) + p(run('Unit') + '<w:r><w:br/></w:r>' + run('3'))), ['Ms. Raman Room 12 Unit 3']);
+  assert.deepEqual(['3', 'Page 3', 'Page 3 of 4', '- 3 -', 'p. 3', '3/4'].flatMap((number) => told(p(run(number)))), []);
+  assert.deepEqual(told(p(run('Page 3: Rivers'))), ['Page 3: Rivers']);
 });
 
 test('words that nobody can see leave their place: a line to write on, a number with room, and the picture next to them', () => {

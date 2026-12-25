@@ -274,6 +274,11 @@ test('a dash that is not said: a minus for certain, a question where it may be s
   assert.equal(why('It is 9 ft. long. It grew 3 in. - 5 in. in May.'), 'The student hears "It grew 3 in. 5 in. in May." The sign - is not said.');
 });
 
+test('the ready words leave a dash alone that may stand after the number of the question', () => {
+  const [{ ready }] = review(read(p(run('4 - 3 · 2 = ____')) + p(run('5 - 4 · 2 = ____')))).blocks[0].problems.filter(({ code }) => code === 'sign');
+  assert.equal(ready![0].line.trim(), '4 - 3 times 2 =');
+});
+
 test('brackets without which the words say another sum: the line gets its equation, or words where a blank is in the way', () => {
   for (const [line, ...math] of [
     ['2. 2 × (4 + 3) = ____', '2 × (4 + 3) ='], ['14 - (3 + 2) = ____', '14 - (3 + 2) ='], ['(8 - 3) × 2 = ____', '(8 - 3) × 2 ='], ['24 ÷ (4 × 2) = ____', '24 ÷ (4 × 2) ='], ['2 x (4 + 3) = ____', '2 x (4 + 3) ='], ['(-2)(-3) = ____', '(-2)(-3) ='], ['5(3) = ____', '5(3) ='],

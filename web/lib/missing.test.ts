@@ -63,6 +63,20 @@ test("a line that asks something and has no box is missing, also when its box wa
   assert.deepEqual([list(apart), list(apart, box([1], null)), list(apart, box([2], null))], [[], ["1 no-box"], []]);
 });
 
+test("in other words a line still asks for what it asked, until the teacher gives it a box or wants none", () => {
+  const sheet = lines("Draw an array.", "2. What is iron? ____");
+  const { problem } = missing(sheet).missing[0];
+  const reworded: Step = { path: [0], fix: { kind: "reword", part: 0, text: "Type how an array looks." }, problem };
+  assert.deepEqual([list(sheet), list(sheet, reworded), list(sheet, reworded, box([0], 3)), list(sheet, reworded, box([0], 0))], [["1 needs-pen", "1 no-box"], ["1 no-box"], [], []]);
+});
+
+test("a dash that the teacher left as it is stays left when the one before it is mended", () => {
+  const sheet = lines("8 - 3 = ____    9 - 4 = ____    7 - 2 = ____");
+  const [first, second, third] = missing(sheet).missing.map(({ problem }) => problem);
+  const { missing: left, asIs } = missing(sheet, { path: [0], fix: null, problem: second }, { path: [0], fix: { kind: "minus", part: first.part!, from: first.from! }, problem: first });
+  assert.deepEqual([left, asIs].map((all) => all.map(({ problem }) => problem.part)), [[third.part], [second.part]]);
+});
+
 test("every thing in the list has one place on the sheet, and one press leaves what the teacher has to do", () => {
   // In the second one "b) go" looks like an order and gets no box, and the third has no place to answer.
   for (const [sheet, all, left] of [[read(), 6, 4], [lines("1. What is the past tense?", "a) run", "b) go", "c) see"), 2, 2], [lines("Use the red line."), 2, 2]] as const) {

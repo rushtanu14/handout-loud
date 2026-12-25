@@ -28,6 +28,11 @@ test("units and the x that means times are read as such", () => {
   assert.deepEqual(["12 in^2", "3 x 10^8", "3x + 2"].map(heard), ["12 in squared", "3 times 10 to the eighth power", "3 x plus 2"]);
 });
 
+test("only f(x) and g(3) are functions, and two amounts with their units are one fraction", () => {
+  for (const [plain, words] of [["45 g / 15 cm^3", "45 g over 15 cm cubed"], ["120 mi / 2 h", "120 mi over 2 h"], ["d = 45 g ÷ 15", "d equals 45 g divided by 15"], ["g/2", "g over 2"], ["mgh = 5", "m g h equals 5"], ["1/2 g t^2", "one half g t squared"], ["f(x) = x^2", "f of x equals x squared"], ["g(3) = 9", "g of 3 equals 9"]])
+    assert.equal(heard(plain), words, plain);
+});
+
 test("a raised 0 or o is offered as degrees, and as a power where nothing speaks of an angle", () => {
   const raised = (before: string, small: string, after = "") => typedPlain([{ type: "text", text: before }, { type: "text", text: small, script: "sup" }, { type: "text", text: after }]);
   assert.deepEqual([raised("Angle A is (2x + 10)", "0"), raised("angle B is x", "0", ". Find x."), raised("Turn it 90", "0", " left."), raised("It is x", "o")], ["(2x + 10)°", "x°", "90°", "x°"]);
