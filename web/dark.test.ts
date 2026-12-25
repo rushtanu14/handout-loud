@@ -392,6 +392,17 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await left(page, 2).waitFor();
     }));
 
+  test("on the finish the second half of a double click presses no button", () =>
+    visit({}, async (page) => {
+      const saved: string[] = [];
+      page.on("download", (file) => saved.push(file.suggestedFilename().replace(/^.*\./, "")));
+      await open(page);
+      await finish(page);
+      await button(page, "Save the page for the student").dblclick();
+      await Promise.all([page.waitForEvent("download", (file) => file.suggestedFilename().endsWith(".docx")), button(page, "Save the Word file").click()]);
+      assert.deepEqual(saved, ["html", "docx"]);
+    }));
+
   test("the finish says what is still missing, with the way there", () =>
     visit({}, async (page) => {
       await open(page, 9, 10);
