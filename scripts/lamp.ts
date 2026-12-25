@@ -91,10 +91,11 @@ const fixed = await app.screenshot({ path: join(work, "fixed.png"), clip: { x: a
 await app.close();
 
 const unit = WIDE / 760;
-/** A mat for every strip of the app. Words that do not help stand on one row, a blank gets two, and a picture as many as fit. */
+/** A mat for every strip of the app. Words that do not help stand on one row, a blank gets two, and a picture as many as fit. In the
+ * app the tails of the letters show through that one row. Here they would be hidden, so it lies just below them. */
 const mats = strips.map(({ look, x, y, w, h }): Mat => {
   const [deep, rows] = look === "foot" ? [1.5, 1] : [h * unit, look === "whole" ? Math.max(3, Math.round((h * unit) / 4.6)) : 2];
-  return { x: x * unit, z: look === "foot" ? (y + h) * unit - 1.1 : y * unit, wide: w * unit, deep, rows, many: Math.max(1, Math.round((w * unit * rows) / deep / 1.16 - 0.4)) };
+  return { x: x * unit, z: look === "foot" ? (y + h) * unit - 0.65 : y * unit, wide: w * unit, deep, rows, many: Math.max(1, Math.round((w * unit * rows) / deep / 1.16 - 0.4)) };
 });
 
 /** Where a point of the page is in the picture, from 0 to 1. */
