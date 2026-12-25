@@ -267,6 +267,18 @@ const VALUE = /^(?!\p{L}\()(?:\p{L}\s*=\s*)?[^=+×*÷]*[\d\uFFFC][^=+×*÷]*$/u;
 const EQUATION = /^(?!\p{L}\s*=)[^=]*[^\s=]\s*=\s*[^\s=]/u; // "2x = 10" is a task, "x = 5" an answer
 const TWO_WAY = /(?:^|[.:]\s+)(?:is|are|am|was|were|do|does|did|can|could|will|would|should|has|have|had)\b[^.?]*\?$/i;
 
+// Questions that do not say what they ask about: "What is the plural?", "What does the word mean?", "Who said it?" Then "a) child" may be that, one line after the other.
+const OF_NUMBER = 'square root|reciprocal|opposite|inverse|absolute value|percent(?:age)?|decimal|fraction|number|digit|(?:word|expanded|standard) form|place value|kind|type';
+const OF_WHAT = new RegExp(`^what (?:is|are|was|were) the (?:\\w+ )?(?:${OF_NUMBER}|plurals?|singular|(?:past|present|future) tense|participle|contractions?|abbreviations?|antonyms?|synonyms?|root word|base word|prefix|suffix|definitions?|meanings?|capitals?|symbols?|formulas?|atomic number|charge|functions?|area|perimeter|volume|circumference|mean|median|mode|range|slope|sum|product|quotient)\\?`, 'i');
+const THE_WORD = /\bthe (?:word|number|sentence|statement|expression|phrase|prefix|suffix|abbreviation|symbol|fraction|organ|part|shape|object|item|angle|equation|letter)(?=\?| (?:mean|stand|have|belong|an?|even|odd|prime|true|correct|living)\b)/i;
+const IT = /^(?!Why\b)(?!.*\bit (?:\S+ ){0,3}(?:to|that|for|if|when|from|in the|at the) )\S+ (?:(?!(?:if|when|because|as|while|until|after|before|that|and|but|an?|the|this)\b|\p{Lu})\S+ ){0,4}it\b/u;
+const saysNoMore = (sentence: string) => [OF_WHAT, THE_WORD, IT].some((open) => open.test(sentence));
+const ASKS_OF_NUMBERS = new RegExp(`^(?:is|are|does|do)\\b|\\b(?:${OF_NUMBER})\\b`, 'i'); // "What is the slope?" has numbers for answers
+const SAYS_WHERE = /^(?:in|on|at|by|to|from|with|under|near|inside|during|after|before|through|into|because)\b/i;
+/** Lines that are small questions themselves: "3/4 or 2/3", "2, 4, 6" to go on with, "Shape 1" or a picture. */
+const EITHER_OR = /\S\s+or\s+\S/i;
+const ITEM = /^\W*-?[\d.]+(?:\s*,\s*-?[\d.]+){2,}\W*$|^(?:shape|figure|picture|graph|diagram|table|set|clock|object)\s+\w{1,2}\W*$|^\uFFFC$/i;
+
 /** "Select one:" or "2 points" on a line between a question and its choices */
 const NOTE = /^\W*(?:(?:choose|select|pick|tick|check|circle|mark|underline)(?:\W+(?:only|one|two|three|\d|all|any|that|apply|of|the|following|best|correct|right|answers?|options?|choices?|letters?|box(?:es)?|ovals?))+|\d+\s*(?:marks?|points?|pts?))\W*$/i;
 const ALL_IN_ONE_LINE = /^\s*\(?(?:a[.)].*?\s\(?b|1[.)].*?\s\(?2)[.)]\s/i;
@@ -369,11 +381,11 @@ function lettersAt(blocks: Block[], i: number): Run | undefined {
   const question = blocks[at];
   if (!leads(question)) return;
   const options = lines.flatMap((b) => bare(b).split(NEXT_IN_LINE));
-  return { question: at, from, to, lines, count: options.length, ...whatAre(lines, options, question, blocks[to + 1], blocks.slice(at + 1, from)) };
+  return { question: at, from, to, lines, count: options.length, ...whatAre(lines, options, question, blocks[to + 1], blocks.slice(at + 1, from), blocks[at - 1]?.kind === 'picture' || question.parts.some(({ type }) => type === 'image')) };
 }
 
 /** Rules of thumb again. They only decide when the signs all point one way. */
-function whatAre(lines: TextBlock[], options: string[], question: TextBlock, next: Block | undefined, between: Block[]): { are: Letters; sure: boolean } {
+function whatAre(lines: TextBlock[], options: string[], question: TextBlock, next: Block | undefined, between: Block[], pictured: boolean): { are: Letters; sure: boolean } {
   const sure = (are: Letters) => ({ are, sure: true });
   const text = bare(question);
   if (question.letters) return sure(question.letters);
@@ -398,9 +410,16 @@ function whatAre(lines: TextBlock[], options: string[], question: TextBlock, nex
     || (OPEN.test(sentence) && order) || TO_FIND.test(sentence) || (NO_OBJECT.test(sentence) && !shown && !GIVEN.test(sentences.slice(0, Math.max(last, 0)).join(' ')))
     || (one ? options.every(task) : options.some(task))
     || (options.every((o) => EQUATION.test(o)) && !/\bequations?\b/i.test(sentence)) || options.every((o) => /\p{L}{2}\s*\/\s*\p{L}{2}/u.test(o));
+  const values = options.every((o) => VALUE.test(o) && o.split(/\s+/).length < 6) && !lines.some((b) => b.parts.some((p) => p.type === 'image'));
+  if (endsAsking(sentence) && !parts && !oneAnswer) {
+    const own = (item: RegExp) => options.every((o) => item.test(o));
+    const says = sentence.toLowerCase();
+    const twoWay = TWO_WAY.test(sentence) && /\bor\b/i.test(sentence) && !options.some((o) => says.includes(o.toLowerCase().replace(/\W+$/, ''))); // "Is it a noun or a verb?" over "a) run"
+    const open = saysNoMore(sentence) && last < 1 && !shown && !pictured && !own(SAYS_WHERE) && (!values || ASKS_OF_NUMBERS.test(sentence));
+    if (own(EITHER_OR) || (own(ITEM) && !/\bwhich\b|\border\b/i.test(sentence)) || twoWay || open) return { are: 'parts', sure: false };
+  }
   if ((one || oneAnswer) !== parts) return sure(parts ? 'parts' : 'choices');
 
-  const values = options.every((o) => VALUE.test(o) && o.split(/\s+/).length < 6) && !lines.some((b) => b.parts.some((p) => p.type === 'image'));
   const answers = !LONG.test(sentence) && (values || (order ? (shown || GIVEN.test(asked)) && !/:$/.test(asked) : !/[.!:]["”’)]*$/.test(asked)) || (MARKS.test(sentence) && !options.some((o) => /[.!?]["”’)]*$/.test(o))));
   return { are: answers && !parts ? 'choices' : 'parts', sure: false };
 }

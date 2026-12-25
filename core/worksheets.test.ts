@@ -1242,3 +1242,40 @@ test('"Explain how you know." under a question gets a box that goes by its numbe
   assert.deepEqual(outcome('1. What is iron?', 'Write the plural.', '2. dog', '3. box'), [['Answer to 1. What is iron?', 'Answer to 2. dog', 'Answer to 3. box'], []]);
   assert.deepEqual(outcome('1. What is 5 x 3?', 'Draw an array.', '2. What is 4 x 2?')[1], [1]);
 });
+
+test('a question that does not say what it asks about may have parts under it, so the teacher is asked', () => {
+  const under = (question: string, options: string[]) => { const w = typedLines(`1. ${question}`, ...options.map((o, i) => `${'abc'[i]}) ${o}`)); return [questions(w)[0]?.split('? ')[0].split(': ')[1], labels(w).length]; };
+  for (const [question, ...options] of [
+    ['Which is greater?', '3/4 or 2/3', '1/2 or 5/8', '0.4 or 0.35'],
+    ['What is the plural?', 'child', 'mouse', 'foot'],
+    ['What is the chemical symbol?', 'iron', 'gold', 'sodium'],
+    ['What is the area?', 'a square with sides of 4 cm', 'a circle with a radius of 3 cm', 'a triangle with a base of 5 cm'],
+    ['What does the word mean?', 'brave', 'quiet', 'ancient'],
+    ['What is 10% of the number?', '50', '200', '75'],
+    ['What is the subject of the sentence?', 'The dog ran home.', 'My sister sings.', 'Paris is beautiful.'],
+    ['Who said it?', '“I have a dream.”', '“Give me liberty!”', '“Four score and seven years ago”'],
+    ['How many sides does it have?', 'triangle', 'square', 'hexagon'],
+    ['Is it a noun or a verb?', 'run', 'dog', 'sing'],
+    ['What are the next two numbers?', '2, 4, 6', '5, 10, 15', '1, 4, 9'],
+    ['What fraction is shaded?', 'Shape 1', 'Shape 2', 'Shape 3'],
+  ]) assert.deepEqual(under(question, options), ['parts?', 3], question);
+  const clocks = typedLines('1. What time is it?', p(run('a) ') + image(1, 'Picture 1', 4, 3)), p(run('b) ') + image(2, 'Picture 2', 4, 3)));
+  assert.deepEqual([questions(clocks), labels(clocks)], [['a) and b): parts?'], ['Answer to 1a) picture 1', 'Answer to 1b) picture 2']]);
+  // These say it, or look for one of the lines, so nobody has to be asked.
+  for (const [question, ...options] of [
+    ['What is the plural of child?', 'childs', 'children', 'childes'],
+    ['What does the word brave mean?', 'afraid', 'courageous', 'quiet'],
+    ['What is the setting?', 'a farm', 'a city', 'a ship'],
+    ['What is the slope?', '2', '3', '-1'],
+    ['Which list is in order from least to greatest?', '3, 5, 7', '7, 5, 3', '5, 3, 7'],
+    ['Which shape has four sides?', 'Shape 1', 'Shape 2', 'Shape 3'],
+    ['Why is it cold in winter?', 'The Earth is tilted.', 'The sun is smaller.', 'The days are longer.'],
+    ['What happens to water when it freezes?', 'It expands.', 'It shrinks.', 'It boils.'],
+    ['Where is it found?', 'in the nucleus', 'in the cell wall', 'on the outside'],
+    ['Is iron a metal or a gas?', 'a metal', 'a gas', 'both'],
+    ['What should you do first?', 'Read the directions.', 'Turn on the burner.', 'Clean up.'],
+  ]) {
+    assert.deepEqual(under(question, options), [undefined, 1], question);
+    assert.deepEqual(outcome(`1. ${question}`, ...options.map((o, i) => `${'abc'[i]}) ${o}`)), [[`Answer to 1. ${question}`], []]);
+  }
+});
