@@ -1,6 +1,9 @@
 import { SCRIPT_HASH } from "../core/student.ts";
 
-/** What the page may load and run. The server sends it as a header, and the built page carries it too, for a host that sends no headers. */
+/**
+ * What the page may load and run. The server sends it as a header, and the built page carries it too, for a host that sends no
+ * headers.
+ */
 export const POLICY = [
   "default-src 'none'",
   // The end shows the finished page live in a frame, and a page shown that way keeps this policy as well as its own. So its

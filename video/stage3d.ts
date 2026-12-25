@@ -138,7 +138,13 @@ export interface Shot {
 export function stage3d(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, antialias: false })!;
   const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }"], [gl.FRAGMENT_SHADER, SHADER]] as const) {
+  for (const [type, source] of [
+    [
+      gl.VERTEX_SHADER,
+      "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }",
+    ],
+    [gl.FRAGMENT_SHADER, SHADER],
+  ] as const) {
     const shader = gl.createShader(type)!;
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
@@ -152,7 +158,15 @@ export function stage3d(canvas: HTMLCanvasElement) {
   gl.uniform2f(place("size"), canvas.width, canvas.height);
   return (shot: Shot, seed = 0) => {
     for (const [name, value] of Object.entries({ eye: shot.eye, at: shot.at })) gl.uniform3f(place(name), ...value);
-    for (const [name, value] of Object.entries({ train: shot.train, seed, zoom: shot.zoom, blur: shot.blur, focus: shot.focus, lamp: shot.lamp })) gl.uniform1f(place(name), value);
+    for (const [name, value] of Object.entries({
+      train: shot.train,
+      seed,
+      zoom: shot.zoom,
+      blur: shot.blur,
+      focus: shot.focus,
+      lamp: shot.lamp,
+    }))
+      gl.uniform1f(place(name), value);
     // In strips, because the system stops anything that keeps the graphics chip busy for too long.
     const strips = 12;
     for (let i = 0; i < strips; i++) {

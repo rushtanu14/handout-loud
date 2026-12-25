@@ -35,7 +35,11 @@ export let base = "";
 export async function start() {
   const root = new URL("..", import.meta.url).pathname;
   await build({ root, logLevel: "error" });
-  server = spawn(process.execPath, ["server/main.ts"], { cwd: root, env: { ...process.env, PORT: "0" }, stdio: ["ignore", "pipe", "inherit"] });
+  server = spawn(process.execPath, ["server/main.ts"], {
+    cwd: root,
+    env: { ...process.env, PORT: "0" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   const [line] = await once(server.stdout!, "data");
   base = /http:\S+/.exec(String(line))![0];
 }
@@ -78,7 +82,11 @@ function standInVoice() {
 }
 
 /** Opens a fresh browser profile. Any request to another site, blocked or not, and any error on the page fails the test. */
-export async function visit(options: BrowserContextOptions, run: (page: Page) => Promise<void>, prepare: () => void = standInVoice) {
+export async function visit(
+  options: BrowserContextOptions,
+  run: (page: Page) => Promise<void>,
+  prepare: () => void = standInVoice,
+) {
   const context = await browser!.newContext({ viewport: { width: 1280, height: 800 }, ...options });
   context.setDefaultTimeout(10_000);
   const trouble: string[] = [];
@@ -136,8 +144,13 @@ export async function openSample(page: Page) {
 
 export const PICTURE = p(image(1, "Picture 1", 4, 3));
 /** A worksheet with these lines. */
-export const sheet = (...lines: string[]) => Buffer.from(makeDocx(lines.map((line) => (line === PICTURE ? line : p(words(line)))).join("")));
-export const docx = (name: string, buffer: Buffer) => ({ name, buffer, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+export const sheet = (...lines: string[]) =>
+  Buffer.from(makeDocx(lines.map((line) => (line === PICTURE ? line : p(words(line)))).join("")));
+export const docx = (name: string, buffer: Buffer) => ({
+  name,
+  buffer,
+  mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+});
 
 export async function openFile(page: Page, name: string, file: Buffer) {
   await page.goto(base);
@@ -146,11 +159,14 @@ export async function openFile(page: Page, name: string, file: Buffer) {
 }
 
 /** What the band says is left. */
-export const left = (page: Page, count: number) => page.getByText(new RegExp(`(^|\\s)${count === 1 ? "1 spot" : `${count || "No"} spots`} left\\.`));
+export const left = (page: Page, count: number) =>
+  page.getByText(new RegExp(`(^|\\s)${count === 1 ? "1 spot" : `${count || "No"} spots`} left\\.`));
 /** Opens the next spot for the teacher. */
 export const openNext = (page: Page) => button(page, "Next spot").click();
 /** Goes to the end. An open form has the column to itself, so it is closed first. */
 export async function finish(page: Page) {
   await page.keyboard.press("Escape");
-  await button(page, /^Finish/).first().click();
+  await button(page, /^Finish/)
+    .first()
+    .click();
 }

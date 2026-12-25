@@ -1,4 +1,5 @@
-// How it works, shown with the real file: the zip it is, one line of its text, what the voice makes of it, and the receipt of the copy.
+// How it works, shown with the real file: the zip it is, one line of its text, what the voice makes of it, and the receipt of the
+// copy.
 import { strFromU8, unzipSync } from "fflate";
 import { hear } from "../core/listen.ts";
 import { readDocx } from "../core/read-docx.ts";
@@ -26,21 +27,47 @@ export const built: Scene = {
     const files = Object.entries(unzipSync(bytes));
     const main = "word/document.xml";
     const xml = strFromU8(files.find(([name]) => name === main)![1]);
-    const line = readDocx(bytes).blocks.find((b) => b.kind !== "table" && b.parts.some((p) => p.type === "text" && p.text.startsWith("Speed")))!;
+    const line = readDocx(bytes).blocks.find(
+      (b) => b.kind !== "table" && b.parts.some((p) => p.type === "text" && p.text.startsWith("Speed")),
+    )!;
     // The runs of that line as they stand in the file, without what is about spaces.
-    const runs = xml.slice(xml.lastIndexOf("<w:p>", xml.indexOf("Speed:"))).match(/<w:r>.*?<\/w:r>/gs)!.slice(0, 3).map((run) => run.replace(/<\/?w:r>|<\/?w:rPr>| xml:space="preserve"/g, ""));
+    const runs = xml
+      .slice(xml.lastIndexOf("<w:p>", xml.indexOf("Speed:")))
+      .match(/<w:r>.*?<\/w:r>/gs)!
+      .slice(0, 3)
+      .map((run) => run.replace(/<\/?w:r>|<\/?w:rPr>| xml:space="preserve"/g, ""));
 
     const chosen = files.findIndex(([name]) => name === main);
-    const list = add(stage, `<ol class="files">${files.map(([name, data]) => `<li><b>${name}</b><span>${data.length.toLocaleString("en-US")} bytes</span></li>`).join("")}</ol>`);
-    // The receipt the app gives with the copy. The part with the text says how many of its lines are right, the others that nothing touched them.
+    const list = add(
+      stage,
+      `<ol class="files">${files.map(([name, data]) => `<li><b>${name}</b><span>${data.length.toLocaleString("en-US")} bytes</span></li>`).join("")}</ol>`,
+    );
+    // The receipt the app gives with the copy. The part with the text says how many of its lines are right, the others that
+    // nothing touched them.
     const { proof } = writeDocx(bytes, fixes(bytes));
     const rows = [...list.children] as HTMLElement[];
-    rows.forEach((row, i) => add(row, i === chosen ? `<em class="lines">${proof.right} of ${proof.lines} lines say what was fixed</em>` : `<em>not touched</em>`));
+    rows.forEach((row, i) =>
+      add(
+        row,
+        i === chosen
+          ? `<em class="lines">${proof.right} of ${proof.lines} lines say what was fixed</em>`
+          : `<em>not touched</em>`,
+      ),
+    );
     // The other parts are checked first, the one with the text last.
     const turn = rows.map((_, i) => CHECKED[i === chosen ? files.length - 1 : i < chosen ? i : i - 1]);
-    if (files.length !== CHECKED.length || proof.same !== files.length - 1) throw new Error("The receipt does not fit this scene any more.");
+    if (files.length !== CHECKED.length || proof.same !== files.length - 1)
+      throw new Error("The receipt does not fit this scene any more.");
     const title = add(stage, `<p class="file-name">${FILE}</p>`);
-    const table = add(stage, `<div class="pieces">${hear(line).map((sound, i) => `<p><code>${code(runs[i])}</code><b>${sound.silent ? `<i class="strip"></i>` : sound.text.trim()}</b></p>`).join("")}</div>`);
+    const table = add(
+      stage,
+      `<div class="pieces">${hear(line)
+        .map(
+          (sound, i) =>
+            `<p><code>${code(runs[i])}</code><b>${sound.silent ? `<i class="strip"></i>` : sound.text.trim()}</b></p>`,
+        )
+        .join("")}</div>`,
+    );
     const pieces = [...table.children] as HTMLElement[];
     const words = captions(stage, [
       [0.3, 3.1, "A Word file is a zip full of text."],

@@ -1,5 +1,6 @@
 // A worksheet on a kitchen table, by day and under one lamp: for the still pictures of the start page, and for the film.
-// The domes are station paving, as everywhere in the app: a thin mat, low domes with pale flat tops, and every second row half a step along.
+// The domes are station paving, as everywhere in the app: a thin mat, low domes with pale flat tops, and every second row half a
+// step along.
 
 const MATS = 16;
 
@@ -216,7 +217,13 @@ export function deskStage(canvas: HTMLCanvasElement, sheet: { picture: TexImageS
   const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, antialias: false })!;
   if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("This graphics chip cannot count light finely enough.");
   const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }"], [gl.FRAGMENT_SHADER, SHADER]] as const) {
+  for (const [type, source] of [
+    [
+      gl.VERTEX_SHADER,
+      "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }",
+    ],
+    [gl.FRAGMENT_SHADER, SHADER],
+  ] as const) {
     const shader = gl.createShader(type)!;
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
@@ -250,14 +257,32 @@ export function deskStage(canvas: HTMLCanvasElement, sheet: { picture: TexImageS
 
   return (camera: Camera, { lamp, tint, fill, hard, table, pool = [0, 0, 0] }: Light, mats: Mat[], passes: number, seed = 0) => {
     if (mats.length > MATS) throw new Error(`Room for ${MATS} mats, and there are ${mats.length}.`);
-    for (const [name, value] of Object.entries({ eye: eyeOf(camera), at: [camera.x, 0, camera.z] as Three, lamp, tint, fill, pool })) gl.uniform3f(place(name), ...value);
-    for (const [name, value] of Object.entries({ zoom: camera.zoom, blur: camera.blur, focus: camera.focus, hard, table })) gl.uniform1f(place(name), value);
+    for (const [name, value] of Object.entries({
+      eye: eyeOf(camera),
+      at: [camera.x, 0, camera.z] as Three,
+      lamp,
+      tint,
+      fill,
+      pool,
+    }))
+      gl.uniform3f(place(name), ...value);
+    for (const [name, value] of Object.entries({ zoom: camera.zoom, blur: camera.blur, focus: camera.focus, hard, table }))
+      gl.uniform1f(place(name), value);
     gl.uniform2f(place("shift"), ...camera.shift);
     gl.uniform1i(place("count"), mats.length);
     if (mats.length) {
-      gl.uniform4fv(place("mats"), mats.flatMap(({ x, z, wide, deep }) => [x, z, wide, deep]));
-      gl.uniform2fv(place("rows"), mats.flatMap(({ rows, many }) => [rows, many]));
-      gl.uniform1fv(place("ups"), mats.map(({ up = 1 }) => up));
+      gl.uniform4fv(
+        place("mats"),
+        mats.flatMap(({ x, z, wide, deep }) => [x, z, wide, deep]),
+      );
+      gl.uniform2fv(
+        place("rows"),
+        mats.flatMap(({ rows, many }) => [rows, many]),
+      );
+      gl.uniform1fv(
+        place("ups"),
+        mats.map(({ up = 1 }) => up),
+      );
     }
     const sum = new Float32Array(width * height * 4);
     const once = new Float32Array(sum.length);
@@ -279,7 +304,10 @@ export function deskStage(canvas: HTMLCanvasElement, sheet: { picture: TexImageS
   };
 }
 
-/** Light to a picture. The brightest of the three colors is bent below white and takes the others along, so yellow stays the same yellow. */
+/**
+ * Light to a picture. The brightest of the three colors is bent below white and takes the others along, so yellow stays the same
+ * yellow.
+ */
 export function develop(light: Float32Array, width: number, height: number, exposure = 1): ImageData {
   const picture = new ImageData(width, height);
   const bend = (c: number) => (c < 0.6 ? c : 1 - 0.4 * Math.exp((0.6 - c) / 0.4));
@@ -287,7 +315,8 @@ export function develop(light: Float32Array, width: number, height: number, expo
     const [x, y] = [i % width, height - 1 - Math.floor(i / width)]; // the canvas counts from the bottom, a picture from the top
     const most = Math.max(light[4 * i], light[4 * i + 1], light[4 * i + 2], 1e-6) * exposure;
     const scale = (bend(most) / most) * exposure;
-    for (let k = 0; k < 3; k++) picture.data[4 * (y * width + x) + k] = 255 * Math.min(1, light[4 * i + k] * scale) ** (1 / 2.2) + Math.random() - 0.5;
+    for (let k = 0; k < 3; k++)
+      picture.data[4 * (y * width + x) + k] = 255 * Math.min(1, light[4 * i + k] * scale) ** (1 / 2.2) + Math.random() - 0.5;
     picture.data[4 * (y * width + x) + 3] = 255;
   }
   return picture;

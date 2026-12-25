@@ -7,7 +7,10 @@ import type { Fix, Path, Problem, ProblemCode } from "../core/types.ts";
 export const SENTENCE = "Two straight lines start at 0. At 2 seconds, the steep one is at 3 meters and the other at 1 meter.";
 export const QUESTION = "Use the steep line in the graph to find the speed of the cart.";
 
-/** What is written at each kind of spot. "red line" and "graph on the right" are in one sentence, so the first of the two mends both. */
+/**
+ * What is written at each kind of spot. "red line" and "graph on the right" are in one sentence, so the first of the two mends
+ * both.
+ */
 const BY_HAND: Partial<Record<ProblemCode, (part: number) => Fix>> = {
   "picture-no-description": (part) => ({ kind: "describe", part, text: SENTENCE }),
   "needs-colour": (part) => ({ kind: "reword", part, text: QUESTION }),

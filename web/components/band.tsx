@@ -42,12 +42,15 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
 
   // Nothing that has the focus may end up under the band, however high its words make it.
   useLayoutEffect(() => {
-    const watch = new ResizeObserver(() => document.documentElement.style.setProperty("--high", `${band.current!.offsetHeight}px`));
+    const watch = new ResizeObserver(() =>
+      document.documentElement.style.setProperty("--high", `${band.current!.offsetHeight}px`),
+    );
     watch.observe(band.current!);
     return () => watch.disconnect();
   }, []);
 
-  // Turns to the word that is said, like a page, when it is out of sight, or to the spot that is open, with some words before it. The edge goes soft where the line goes on.
+  // Turns to the word that is said, like a page, when it is out of sight, or to the spot that is open, with some words before it.
+  // The edge goes soft where the line goes on.
   useEffect(() => {
     const line = words.current!;
     const said = line.querySelector<HTMLElement>(".reading");
@@ -56,12 +59,24 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
     const wraps = getComputedStyle(line).whiteSpace !== "nowrap"; // on a small screen, in two rows
     const row = Math.floor((2 * (word?.offsetTop ?? 0)) / clientHeight); // it starts 2 pixels lower, under the domes of the row before
     const end = line.lastElementChild as HTMLElement | null;
-    const goesOn = (left: number, top: number) => !!end && (end.offsetLeft + end.offsetWidth > left + clientWidth + 1 || end.offsetTop + end.offsetHeight > top + clientHeight + 4);
+    const goesOn = (left: number, top: number) =>
+      !!end &&
+      (end.offsetLeft + end.offsetWidth > left + clientWidth + 1 || end.offsetTop + end.offsetHeight > top + clientHeight + 4);
     const [x, y] = said ? [line.scrollLeft, line.scrollTop] : [0, 0];
     const clear = clientWidth - (!wraps && goesOn(x, y) ? 112 : 0); // nobody can read what stands in the soft edge
-    const seen = !word || (word.offsetLeft >= x && word.offsetLeft + word.offsetWidth <= x + clear && word.offsetTop >= y && word.offsetTop + word.offsetHeight <= y + clientHeight + 4);
-    const [left, top] = seen ? [x, y] : wraps ? [0, row && (row * clientHeight) / 2 + 2] : [said ? word.offsetLeft : Math.max(0, word.offsetLeft - clientWidth / 3), 0];
-    if (left !== line.scrollLeft || top !== line.scrollTop) line.scrollTo({ left, top, behavior: byKeyboard() ? "instant" : "smooth" });
+    const seen =
+      !word ||
+      (word.offsetLeft >= x &&
+        word.offsetLeft + word.offsetWidth <= x + clear &&
+        word.offsetTop >= y &&
+        word.offsetTop + word.offsetHeight <= y + clientHeight + 4);
+    const [left, top] = seen
+      ? [x, y]
+      : wraps
+        ? [0, row && (row * clientHeight) / 2 + 2]
+        : [said ? word.offsetLeft : Math.max(0, word.offsetLeft - clientWidth / 3), 0];
+    if (left !== line.scrollLeft || top !== line.scrollTop)
+      line.scrollTo({ left, top, behavior: byKeyboard() ? "instant" : "smooth" });
     line.toggleAttribute("data-on", goesOn(left, top));
     line.toggleAttribute("data-since", !said && left > 0);
   }, [at, current, opened]);
@@ -70,12 +85,20 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
     <section ref={band} aria-label="Listen" className="z-10 bg-band text-band-foreground tall:fixed tall:inset-x-0 tall:bottom-0">
       {/* On a wide screen a long line runs off the side of the window, and turns when the voice gets there. The room after its end lets every word start the row. */}
       <div className="page flex items-center gap-4 pt-3 sheet:gap-5.5 sheet:pt-3.5 sheet:pr-0">
-        <button type="button" aria-label={playing ? "Pause" : `Play from line ${current.line + 1}`} onClick={toggle} className="grid size-12 shrink-0 place-items-center rounded-full bg-band-foreground text-ink transition-[scale] duration-150 ease-out active:scale-[0.95] sheet:size-16">
+        <button
+          type="button"
+          aria-label={playing ? "Pause" : `Play from line ${current.line + 1}`}
+          onClick={toggle}
+          className="grid size-12 shrink-0 place-items-center rounded-full bg-band-foreground text-ink transition-[scale] duration-150 ease-out active:scale-[0.95] sheet:size-16"
+        >
           {playing ? <PauseIcon weight="fill" className="size-6" /> : <PlayIcon weight="fill" className="size-6" />}
         </button>
         <div aria-hidden className="min-w-0 flex-1">
           <p className="leading-tight text-band-muted">What a blind student hears</p>
-          <p ref={words} className="relative h-[2lh] content-center-safe overflow-hidden text-[1.625rem] leading-[1.4] font-medium sheet:h-[1lh] sheet:text-[2.625rem] sheet:leading-[3.5rem] data-on:[mask-image:linear-gradient(#000_60%,transparent_115%)] sheet:whitespace-nowrap sheet:after:inline-block sheet:after:w-full sheet:[mask-image:linear-gradient(to_right,transparent,#000_var(--since,0px),#000_calc(100%-var(--on,0px)),transparent)]! sheet:data-on:[--on:7rem] sheet:data-since:[--since:3rem]">
+          <p
+            ref={words}
+            className="relative h-[2lh] content-center-safe overflow-hidden text-[1.625rem] leading-[1.4] font-medium sheet:h-[1lh] sheet:text-[2.625rem] sheet:leading-[3.5rem] data-on:[mask-image:linear-gradient(#000_60%,transparent_115%)] sheet:whitespace-nowrap sheet:after:inline-block sheet:after:w-full sheet:[mask-image:linear-gradient(to_right,transparent,#000_var(--since,0px),#000_calc(100%-var(--on,0px)),transparent)]! sheet:data-on:[--on:7rem] sheet:data-since:[--since:3rem]"
+          >
             <Heard pieces={current.pieces} at={at} opened={opened?.key} />
           </p>
         </div>
@@ -94,7 +117,12 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
               {mute || (keys && " Space plays, the arrow keys change the line.")}
             </p>
           )}
-          <Select aria-label="Speed" defaultValue={rate} onChange={(event) => setRate(Number(event.target.value))} className="field-sizing-content border-transparent bg-transparent text-band-foreground [&>option]:text-ink">
+          <Select
+            aria-label="Speed"
+            defaultValue={rate}
+            onChange={(event) => setRate(Number(event.target.value))}
+            className="field-sizing-content border-transparent bg-transparent text-band-foreground [&>option]:text-ink"
+          >
             {[0.75, 1, 1.5, 2].map((speed) => (
               <option key={speed} value={speed}>
                 {speed}x
@@ -132,7 +160,9 @@ function Track({ stops, i, moveTo }: { stops: Stop[]; i: number; moveTo: (i: num
       }}
       onPointerMove={jump}
       onKeyDown={(event) => {
-        const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: stops.length - 1 }[event.key];
+        const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: stops.length - 1 }[
+          event.key
+        ];
         if (to === undefined) return;
         event.preventDefault();
         moveTo(to);
@@ -146,7 +176,8 @@ function Track({ stops, i, moveTo }: { stops: Stop[]; i: number; moveTo: (i: num
 }
 
 const Bar = memo(function Bar({ pieces, read }: Pick<Stop, "pieces"> & { read: boolean }) {
-  // What is said runs on to the next yellow part. Yellow keeps 3 pixels as long as there is room, so it can still be seen in a packet of thirty pages.
+  // What is said runs on to the next yellow part. Yellow keeps 3 pixels as long as there is room, so it can still be seen in a
+  // packet of thirty pages.
   const parts: { missing: boolean; long: number }[] = [];
   for (const { text, spot, box } of pieces) {
     const missing = !!spot && !box;
@@ -156,9 +187,16 @@ const Bar = memo(function Bar({ pieces, read }: Pick<Stop, "pieces"> & { read: b
   }
   const long = parts.reduce((sum, part) => sum + part.long, 0);
   return (
-    <span className={`flex items-center gap-[min(1px,8%)] ${read ? "text-band-foreground" : "text-to-come"}`} style={{ flex: `${long} 1 ${3 * parts.filter(({ missing }) => missing).length}px` }}>
+    <span
+      className={`flex items-center gap-[min(1px,8%)] ${read ? "text-band-foreground" : "text-to-come"}`}
+      style={{ flex: `${long} 1 ${3 * parts.filter(({ missing }) => missing).length}px` }}
+    >
       {parts.map(({ missing, long }, i) => (
-        <span key={i} className={missing ? "domes h-3.5" : "h-1.5 bg-current forced-color-adjust-none"} style={{ flex: `${long} 1 ${missing ? 3 : 0}px` }} />
+        <span
+          key={i}
+          className={missing ? "domes h-3.5" : "h-1.5 bg-current forced-color-adjust-none"}
+          style={{ flex: `${long} 1 ${missing ? 3 : 0}px` }}
+        />
       ))}
     </span>
   );

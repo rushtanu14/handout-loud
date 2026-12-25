@@ -6,7 +6,9 @@ import type { Path, Problem, ProblemCode } from "../../core/types.ts";
 export interface Spot {
   /** Stays the same whatever else is fixed, so an open form stays open and what was typed into it is found again. */
   key: string;
-  /** The way to the line it is in, or to the empty cell. Empty for something in the file that is in no line, such as its header. */
+  /**
+   * The way to the line it is in, or to the empty cell. Empty for something in the file that is in no line, such as its header.
+   */
   path: Path;
   /** What is wrong there, for the teacher to mend. */
   problem?: Problem;
@@ -43,7 +45,9 @@ export interface Stop {
 }
 
 export const spoken = (pieces: Piece[]) => pieces.map(({ text }) => text).join("");
-export const spotsIn = (stops: Stop[]) => [...new Set(stops.flatMap(({ pieces }) => pieces.flatMap(({ spot, box }) => (spot && !box ? [spot] : []))))];
+export const spotsIn = (stops: Stop[]) => [
+  ...new Set(stops.flatMap(({ pieces }) => pieces.flatMap(({ spot, box }) => (spot && !box ? [spot] : [])))),
+];
 
 /** What each spot is called. */
 const SPOT: Record<Exclude<ProblemCode, "blank">, string> = {
@@ -72,7 +76,17 @@ const SPOT: Record<Exclude<ProblemCode, "blank">, string> = {
   "no-box": "No box to answer in",
   "no-place": "This sheet has no place to answer",
 };
-export const kindOf = ({ problem, part, said }: Spot) => (problem ? SPOT[problem.code as keyof typeof SPOT] : part !== undefined ? "Blank, not heard" : said ? "Empty cell" : "Room for an answer, not heard");
-export const whereOf = ({ path, problem }: Spot) => (path.length ? `line ${path[0] + 1}` : (/in the file's \w+/.exec(problem!.why)?.[0] ?? (problem!.code === "no-place" ? "" : "in your Word file")));
+export const kindOf = ({ problem, part, said }: Spot) =>
+  problem
+    ? SPOT[problem.code as keyof typeof SPOT]
+    : part !== undefined
+      ? "Blank, not heard"
+      : said
+        ? "Empty cell"
+        : "Room for an answer, not heard";
+export const whereOf = ({ path, problem }: Spot) =>
+  path.length
+    ? `line ${path[0] + 1}`
+    : (/in the file's \w+/.exec(problem!.why)?.[0] ?? (problem!.code === "no-place" ? "" : "in your Word file"));
 /** The name of the button that stands there. It starts with the words it covers, if there are any. */
 export const nameOf = (spot: Spot) => [spot.said.trim(), kindOf(spot), whereOf(spot)].filter(Boolean).join(", ");

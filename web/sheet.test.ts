@@ -1,36 +1,74 @@
-// The drawn sheet, the band and the list in the installed Chrome. Every strip has to lie on what it is about, after every fix, and every way to show a worksheet has to have the same spots.
+// The drawn sheet, the band and the list in the installed Chrome. Every strip has to lie on what it is about, after every fix,
+// and every way to show a worksheet has to have the same spots.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import { image, makeDocx, p, run } from "../core/sample.ts";
-import { button, close, finish, hasFocus, inSight, left, openFile, openNext, openSample, passesAxe, PICTURE, sheet, skip, start, strip, visit } from "./testing.ts";
+import {
+  button,
+  close,
+  finish,
+  hasFocus,
+  inSight,
+  left,
+  openFile,
+  openNext,
+  openSample,
+  passesAxe,
+  PICTURE,
+  sheet,
+  skip,
+  start,
+  strip,
+  visit,
+} from "./testing.ts";
 
 const SAMPLE = readFileSync(new URL("../public/sample.docx", import.meta.url));
 
 const cell = (content: string) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${content}</w:tc>`;
-const table = (...rows: string[][]) => `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="12000" w:type="dxa"/></w:tblPr>${rows.map((row) => `<w:tr>${row.map(cell).join("")}</w:tr>`).join("")}</w:tbl>`;
-const floating = (text: string) => `<w:r><w:drawing><wp:anchor><wp:docPr id="7" name="Text Box 7"/><wps:wsp><wps:txbx><w:txbxContent>${p(run(text))}</w:txbxContent></wps:txbx></wps:wsp></wp:anchor></w:drawing></w:r>`;
-const sectionEnd = (more: string) => p("", `<w:sectPr>${more}<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>`);
-/** What is hard to draw: a header, columns with words that go on in the next row, tabs and ruled lines to write on, a table in a table, both wider than the page, and a floating box. */
+const table = (...rows: string[][]) =>
+  `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="12000" w:type="dxa"/></w:tblPr>${rows.map((row) => `<w:tr>${row.map(cell).join("")}</w:tr>`).join("")}</w:tbl>`;
+const floating = (text: string) =>
+  `<w:r><w:drawing><wp:anchor><wp:docPr id="7" name="Text Box 7"/><wps:wsp><wps:txbx><w:txbxContent>${p(run(text))}</w:txbxContent></wps:txbx></wps:wsp></wp:anchor></w:drawing></w:r>`;
+const sectionEnd = (more: string) =>
+  p(
+    "",
+    `<w:sectPr>${more}<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>`,
+  );
+/**
+ * What is hard to draw: a header, columns with words that go on in the next row, tabs and ruled lines to write on, a table in a
+ * table, both wider than the page, and a floating box.
+ */
 const HARD = Buffer.from(
   makeDocx(
     [
       p(run("Forces")),
       sectionEnd('<w:headerReference w:type="default" r:id="rIdHead"/>'),
-      ...[1, 2, 3, 4, 5, 6].map((n) => p(run(`${n}. Look at the green arrow in the picture on the right and say how large it is: ______`))),
+      ...[1, 2, 3, 4, 5, 6].map((n) =>
+        p(run(`${n}. Look at the green arrow in the picture on the right and say how large it is: ______`)),
+      ),
       sectionEnd('<w:type w:val="continuous"/><w:cols w:num="3" w:space="400"/>'),
       p(run("Mass:") + run("\t\t", '<w:u w:val="single"/>') + run(" kg") + floating("Hint: use the blue line.")),
       p(run("7. Explain why the cart slows down.")),
       p(run("_".repeat(60))).repeat(3),
       p(run("Triangle ABC ~ triangle DEF.")),
-      table([p(run("Part")), p(run("Drawing"))], [p(""), p(image(1, "Picture 1", 2, 1.5))], [table([p(run("x")), p(run("y"))], [p(run("1")), p("")]) + p(""), p(run("Circle the red dot."))]),
+      table(
+        [p(run("Part")), p(run("Drawing"))],
+        [p(""), p(image(1, "Picture 1", 2, 1.5))],
+        [table([p(run("x")), p(run("y"))], [p(run("1")), p("")]) + p(""), p(run("Circle the red dot."))],
+      ),
     ].join(""),
     [["rIdHead", "header", "header1.xml"]],
-    { "word/header1.xml": `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${p(run("Name: ________ Period: ____"))}</w:hdr>` },
+    {
+      "word/header1.xml": `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${p(run("Name: ________ Period: ____"))}</w:hdr>`,
+    },
   ),
 );
-/** Places that are only the rest of the paper, so nothing in the file says where they are: after the last sum, after "Period:" and after "3." */
+/**
+ * Places that are only the rest of the paper, so nothing in the file says where they are: after the last sum, after "Period:" and
+ * after "3."
+ */
 const REST = sheet("1. 7 × 8 =          2. 6 × 9 =", "Name: ________ Period:", "3.", "4.", PICTURE);
 
 /** The most common line of a math sheet: problems side by side, with tabs or spaces between them. Six do not fit in a row. */
@@ -51,17 +89,35 @@ const SIDE = Buffer.from(
 );
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-const level = (n: number, format: string, text: string, more = "") => `<w:lvl w:ilvl="${n}"><w:start w:val="1"/><w:numFmt w:val="${format}"/>${more}<w:lvlText w:val="${text}"/></w:lvl>`;
+const level = (n: number, format: string, text: string, more = "") =>
+  `<w:lvl w:ilvl="${n}"><w:start w:val="1"/><w:numFmt w:val="${format}"/>${more}<w:lvlText w:val="${text}"/></w:lvl>`;
 const item = (n: number, text: string) => p(run(text), `<w:numPr><w:ilvl w:val="${n}"/><w:numId w:val="1"/></w:numPr>`);
-/** What the drawn page has to be told: room without a line, numbers that go on in the next section, a dark head row as Word 2007 wrote it, and an empty text box. */
+/**
+ * What the drawn page has to be told: room without a line, numbers that go on in the next section, a dark head row as Word 2007
+ * wrote it, and an empty text box.
+ */
 const TOLD = Buffer.from(
   makeDocx(
     [
       p(run("Name: ____ Period:")),
       p(run("Teacher:")),
-      ...[item(0, "Rivers"), item(1, "What is a river?"), item(1, "What is a lake?"), item(0, "Weather"), item(1, "What is rain?")],
-      table([p(run("Metal"))], [p(run("Iron, ") + run("Fe", '<w:color w:val="FFFFFF"/>'))]).replace("TableGrid", "Dark").replace("</w:tblPr>", '<w:tblLook w:val="0420"/></w:tblPr>'),
-      p(run("Show your work in the box.") + floating("").replace("<wps:wsp>", '<wps:wsp><wps:spPr><a:prstGeom xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" prst="rect"/></wps:spPr>')),
+      ...[
+        item(0, "Rivers"),
+        item(1, "What is a river?"),
+        item(1, "What is a lake?"),
+        item(0, "Weather"),
+        item(1, "What is rain?"),
+      ],
+      table([p(run("Metal"))], [p(run("Iron, ") + run("Fe", '<w:color w:val="FFFFFF"/>'))])
+        .replace("TableGrid", "Dark")
+        .replace("</w:tblPr>", '<w:tblLook w:val="0420"/></w:tblPr>'),
+      p(
+        run("Show your work in the box.") +
+          floating("").replace(
+            "<wps:wsp>",
+            '<wps:wsp><wps:spPr><a:prstGeom xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" prst="rect"/></wps:spPr>',
+          ),
+      ),
       p(run("Look at the red dot.")),
       p(run("Wear goggles."), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr>'),
     ].join(""),
@@ -80,10 +136,16 @@ const FLOWS = Buffer.from(
       p(
         run("7. What does the ramp tell you about the cart?") +
           image(1, "Picture 1", 2.6, 0.5)
-          .replace("<wp:inline ", '<wp:anchor simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1" ')
-          .replace("<wp:extent", '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent')
-          .replace("<wp:docPr", '<wp:wrapSquare wrapText="bothSides"/><wp:docPr')
-          .replace("</wp:inline>", "</wp:anchor>"),
+            .replace(
+              "<wp:inline ",
+              '<wp:anchor simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1" ',
+            )
+            .replace(
+              "<wp:extent",
+              '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent',
+            )
+            .replace("<wp:docPr", '<wp:wrapSquare wrapText="bothSides"/><wp:docPr')
+            .replace("</wp:inline>", "</wp:anchor>"),
       ),
       p(run("8. Maria says, “A big cart always rolls faster.” Do you agree?")),
     ].join(""),
@@ -130,18 +192,53 @@ const misplaced = (page: Page) =>
     }
     /** Signs are said in words, so only what is the same in both is compared. */
     const bare = (text: string) => text.replace(/\b(?:plus|minus|equals|slash)\b|[^\p{L}\p{N}]/gu, "");
-    const strips = Array.from(document.querySelectorAll("[data-spot]"), (button) => ({ name: button.ariaLabel!, look: button.className, rects: Array.from([button, ...button.querySelectorAll(".strip")], (part) => part.getBoundingClientRect()) }));
+    const strips = Array.from(document.querySelectorAll("[data-spot]"), (button) => ({
+      name: button.ariaLabel!,
+      look: button.className,
+      rects: Array.from([button, ...button.querySelectorAll(".strip")], (part) => part.getBoundingClientRect()),
+    }));
     const wrong = strips.flatMap(({ name, look, rects }, i) => {
-      const under = bare(letters.filter(({ x, y }) => rects.some(({ left, right, top, bottom }) => x > left && x < right && y > top && y < bottom)).map(({ letter }) => letter).join(""));
+      const under = bare(
+        letters
+          .filter(({ x, y }) => rects.some(({ left, right, top, bottom }) => x > left && x < right && y > top && y < bottom))
+          .map(({ letter }) => letter)
+          .join(""),
+      );
       const words = /\bfoot\b/.test(look) && !/Empty cell/.test(name) ? bare(name.split(", ")[0]) : "";
-      const inside = rects.every(({ left, right, top, bottom, width, height }) => width > 6 && height > 6 && left > paper.left - 60 && right < paper.right + 3 && top > paper.top - 1 && bottom < paper.bottom + 1);
-      const others = strips.slice(i + 1).filter((other) => rects.some((a) => other.rects.some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 9)));
-      return [!/\bwhole\b/.test(look) && under !== words && `${name}: covers "${under}"`, !inside && `${name}: not on the paper`, ...others.map((other) => `${name}: lies on ${other.name}`)].filter((fault) => fault !== false);
+      const inside = rects.every(
+        ({ left, right, top, bottom, width, height }) =>
+          width > 6 &&
+          height > 6 &&
+          left > paper.left - 60 &&
+          right < paper.right + 3 &&
+          top > paper.top - 1 &&
+          bottom < paper.bottom + 1,
+      );
+      const others = strips
+        .slice(i + 1)
+        .filter((other) =>
+          rects.some((a) =>
+            other.rects.some(
+              (b) =>
+                Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 &&
+                Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 9,
+            ),
+          ),
+        );
+      return [
+        !/\bwhole\b/.test(look) && under !== words && `${name}: covers "${under}"`,
+        !inside && `${name}: not on the paper`,
+        ...others.map((other) => `${name}: lies on ${other.name}`),
+      ].filter((fault) => fault !== false);
     });
-    return [...wrong, ...[...drawn.querySelectorAll("img")].filter(({ naturalWidth }) => !naturalWidth).map(() => "A picture is not shown.")];
+    return [
+      ...wrong,
+      ...[...drawn.querySelectorAll("img")].filter(({ naturalWidth }) => !naturalWidth).map(() => "A picture is not shown."),
+    ];
   });
 
-const namesOf = (page: Page) => page.locator("[data-spot]").evaluateAll((strips) => strips.map((strip) => strip.ariaLabel ?? strip.textContent!.trim()));
+const namesOf = (page: Page) =>
+  page.locator("[data-spot]").evaluateAll((strips) => strips.map((strip) => strip.ariaLabel ?? strip.textContent!.trim()));
 const NARROW = { width: 320, height: 640 };
 /** The list is there instead of the sheet. */
 const listed = (page: Page) => page.locator("[inert]").waitFor({ state: "detached" });
@@ -155,27 +252,39 @@ const hidden = (page: Page) =>
       const on = document.elementFromPoint((left + right) / 2, y);
       return on && (own.contains(on) || on.contains(own));
     });
-    return own === document.body || seen.length === 2 || (seen.length && height > innerHeight / 2) ? "" : `${own.ariaLabel ?? own.textContent} at ${Math.round(top)} to ${Math.round(bottom)}`;
+    return own === document.body || seen.length === 2 || (seen.length && height > innerHeight / 2)
+      ? ""
+      : `${own.ariaLabel ?? own.textContent} at ${Math.round(top)} to ${Math.round(bottom)}`;
   });
 
 /** How much of what the screen shows there is yellow. `reader` is an empty page, which may look into a picture. */
 async function yellow(what: Locator, reader: Page) {
   await what.evaluate((element) => element.scrollIntoView({ block: "center" }));
-  return reader.evaluate(async (png) => {
-    const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
-    const canvas = new OffscreenCanvas(picture.width, picture.height).getContext("2d")!;
-    canvas.drawImage(picture, 0, 0);
-    const { data } = canvas.getImageData(0, 0, picture.width, picture.height);
-    const pixels = Array.from({ length: data.length / 4 }, (_, i) => data.subarray(4 * i, 4 * i + 3));
-    return pixels.filter(([red, green, blue]) => red > 200 && green > 150 && blue < 120).length / pixels.length;
-  }, (await what.screenshot()).toString("base64"));
+  return reader.evaluate(
+    async (png) => {
+      const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+      const canvas = new OffscreenCanvas(picture.width, picture.height).getContext("2d")!;
+      canvas.drawImage(picture, 0, 0);
+      const { data } = canvas.getImageData(0, 0, picture.width, picture.height);
+      const pixels = Array.from({ length: data.length / 4 }, (_, i) => data.subarray(4 * i, 4 * i + 3));
+      return pixels.filter(([red, green, blue]) => red > 200 && green > 150 && blue < 120).length / pixels.length;
+    },
+    (await what.screenshot()).toString("base64"),
+  );
 }
 
 describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () => {
   before(start);
   after(close);
 
-  for (const [name, file, count] of [["Motion.docx", SAMPLE, 14], ["Forces.docx", HARD, 29], ["Sums.docx", REST, 7], ["Told.docx", TOLD, 8], ["Ramp.docx", FLOWS, 3], ["Quadratics.docx", SIDE, 23]] as const) {
+  for (const [name, file, count] of [
+    ["Motion.docx", SAMPLE, 14],
+    ["Forces.docx", HARD, 29],
+    ["Sums.docx", REST, 7],
+    ["Told.docx", TOLD, 8],
+    ["Ramp.docx", FLOWS, 3],
+    ["Quadratics.docx", SIDE, 23],
+  ] as const) {
     test(`every strip lies on what it is about, from the first to the last fix in ${name}`, () =>
       visit({}, async (page) => {
         await openFile(page, name, file);
@@ -183,7 +292,7 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
         await page.locator("[data-spot]").first().waitFor();
         assert.deepEqual(await misplaced(page), []);
         assert.equal((await namesOf(page)).length, count);
-        for (let last = ""; !(await left(page, 0).count()); ) {
+        for (let last = ""; !(await left(page, 0).count());) {
           await openNext(page);
           last = (await page.locator("[data-spot][aria-expanded=true]").getAttribute("aria-label"))!;
           await redrawn(page, () => mend(page));
@@ -217,15 +326,26 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
             const { left, right, top, bottom, width } = box.getBoundingClientRect();
             const row = letters.filter(({ y }) => y > top - 4 && y < bottom + 2);
             const under = row.filter((one) => one.right > left + 1 && one.left < right - 1).map(({ letter }) => letter);
-            const [before] = row.filter((one) => one.right <= left + 1 && one.right > left - 12).sort((a, b) => b.right - a.right);
+            const [before] = row
+              .filter((one) => one.right <= left + 1 && one.right > left - 12)
+              .sort((a, b) => b.right - a.right);
             return { top: Math.round(top), wide: width >= 40, under: under.join(""), after: before?.letter };
           });
           return { labels: drawn.textContent!.match(/\d+(?=[.)] )/g)!.map(Number), boxes };
         });
-        assert.deepEqual(labels, Array.from({ length: 17 }, (_, i) => i + 1));
-        assert.deepEqual(boxes.filter(({ wide, under }) => !wide || under), []);
+        assert.deepEqual(
+          labels,
+          Array.from({ length: 17 }, (_, i) => i + 1),
+        );
+        assert.deepEqual(
+          boxes.filter(({ wide, under }) => !wide || under),
+          [],
+        );
         assert.equal(boxes.map(({ after }) => after).join(""), "14965==========..");
-        assert.deepEqual([...Map.groupBy(boxes, ({ top }) => top).values()].map((row) => row.length), [2, 3, 4, 3, 3, 2]);
+        assert.deepEqual(
+          [...Map.groupBy(boxes, ({ top }) => top).values()].map((row) => row.length),
+          [2, 3, 4, 3, 3, 2],
+        );
       }));
   }
 
@@ -263,12 +383,24 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
   for (const colorScheme of ["light", "dark"] as const) {
     test(`axe finds nothing wrong with the list and its forms in ${colorScheme}`, () =>
       visit({ colorScheme, reducedMotion: "reduce", viewport: NARROW }, async (page) => {
-        for (const [name, file] of [["Forces.docx", HARD], ["Motion.docx", SAMPLE]] as const) {
+        for (const [name, file] of [
+          ["Forces.docx", HARD],
+          ["Motion.docx", SAMPLE],
+        ] as const) {
           await openFile(page, name, file);
           await passesAxe(page, name);
-          const kinds = new Set((await namesOf(page)).map((spot) => spot!.replace(/, line \d+$/, "").split(", ").at(-1)!));
+          const kinds = new Set(
+            (await namesOf(page)).map((spot) =>
+              spot!
+                .replace(/, line \d+$/, "")
+                .split(", ")
+                .at(-1)!,
+            ),
+          );
           for (const kind of kinds) {
-            await button(page, new RegExp(`(^|, )${kind.replace("?", "\\?")}(, line|$)`)).first().click();
+            await button(page, new RegExp(`(^|, )${kind.replace("?", "\\?")}(, line|$)`))
+              .first()
+              .click();
             await page.locator("form").waitFor();
             await page.getByText("Getting the formula field.").waitFor({ state: "detached" });
             await passesAxe(page, `${name}, ${kind}`);
@@ -284,11 +416,23 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
         await strip(page, "red line, Needs color to follow").click(); // so the band has such words too
         await page.keyboard.press("Escape");
         const reader = await page.context().newPage();
-        for (const one of await page.locator("[data-spot]").all()) assert.ok((await yellow(one, reader)) > 0.15, (await one.getAttribute("aria-label"))!);
+        for (const one of await page.locator("[data-spot]").all())
+          assert.ok((await yellow(one, reader)) > 0.15, (await one.getAttribute("aria-label"))!);
         await page.setViewportSize(NARROW);
         await listed(page);
-        assert.deepEqual(await page.locator(".domes.foot").evaluateAll((words) => words.filter((one) => getComputedStyle(one).color !== getComputedStyle(one.closest("p")!).color).map((one) => one.textContent)), []);
-        const bars = await page.locator("[data-stop]").evaluateAll((lines) => lines.map((line) => getComputedStyle(line).borderLeftColor));
+        assert.deepEqual(
+          await page
+            .locator(".domes.foot")
+            .evaluateAll((words) =>
+              words
+                .filter((one) => getComputedStyle(one).color !== getComputedStyle(one.closest("p")!).color)
+                .map((one) => one.textContent),
+            ),
+          [],
+        );
+        const bars = await page
+          .locator("[data-stop]")
+          .evaluateAll((lines) => lines.map((line) => getComputedStyle(line).borderLeftColor));
         assert.equal(bars.filter((bar) => bar !== bars[0]).length, 1);
       }));
   }
@@ -308,7 +452,11 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       await page.keyboard.press("ArrowUp");
       assert.ok(await inSight(period));
       // All of this line is under the column, and it is the current one from the start. Its bar on the track brings it out.
-      await openFile(page, "Fox.docx", Buffer.from(makeDocx(p(run("Name: ________"), '<w:jc w:val="right"/>') + p(run("Read this.")))));
+      await openFile(
+        page,
+        "Fox.docx",
+        Buffer.from(makeDocx(p(run("Name: ________"), '<w:jc w:val="right"/>') + p(run("Read this.")))),
+      );
       const name = strip(page, "Blank, not heard");
       await name.waitFor();
       assert.equal(await inSight(name), false);
@@ -326,7 +474,9 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
         do {
           await page.keyboard.press("Tab");
           assert.equal(await hidden(page), "");
-          names.delete(await page.evaluate(() => document.activeElement!.ariaLabel ?? document.activeElement!.textContent!.trim()));
+          names.delete(
+            await page.evaluate(() => document.activeElement!.ariaLabel ?? document.activeElement!.textContent!.trim()),
+          );
         } while (await page.evaluate(() => document.activeElement !== document.body));
         assert.deepEqual([...names], []);
 
@@ -336,7 +486,10 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
         await button(page, "Next spot").evaluate((next: HTMLElement) => next.click()); // the press of the test tool would scroll by itself
         await hasFocus(button(page, "Leave it as it is"));
         assert.equal(await hidden(page), "");
-        if (viewport.width >= 900) assert.ok(await page.locator("[data-spot][aria-expanded=true]").evaluate((strip) => strip.getBoundingClientRect().top >= 0));
+        if (viewport.width >= 900)
+          assert.ok(
+            await page.locator("[data-spot][aria-expanded=true]").evaluate((strip) => strip.getBoundingClientRect().top >= 0),
+          );
         await toTheEnd();
         await page.keyboard.press("Escape");
         await hasFocus(strip(page, "Not heard, in the file's header"));
@@ -364,28 +517,48 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
         const last = (list: string) => Number(list.split(" ").at(-1));
         const items = [...drawn.querySelectorAll("p[class*=docx-num]")];
         const bullet = getComputedStyle(items.pop()!, "::before").content;
-        const numbers = items.map((p) => last(getComputedStyle(p).counterSet) + last(getComputedStyle(p, "::before").counterIncrement));
-        const colors = [...drawn.querySelectorAll("td")].slice(0, 2).map((cell) => [getComputedStyle(cell).backgroundColor, getComputedStyle([...cell.querySelectorAll("span")].at(-1)!).color]);
+        const numbers = items.map(
+          (p) => last(getComputedStyle(p).counterSet) + last(getComputedStyle(p, "::before").counterIncrement),
+        );
+        const colors = [...drawn.querySelectorAll("td")]
+          .slice(0, 2)
+          .map((cell) => [
+            getComputedStyle(cell).backgroundColor,
+            getComputedStyle([...cell.querySelectorAll("span")].at(-1)!).color,
+          ]);
         return { numbers, colors, bullet };
       });
       assert.deepEqual(seen.numbers, [1, 1, 2, 2, 3]);
       assert.match(seen.bullet, /•/); // the letter that Word uses is only in its font Symbol
-      assert.deepEqual(seen.colors, [["rgb(31, 56, 100)", "rgb(255, 255, 255)"], ["rgba(0, 0, 0, 0)", "rgb(255, 255, 255)"]]);
+      assert.deepEqual(seen.colors, [
+        ["rgb(31, 56, 100)", "rgb(255, 255, 255)"],
+        ["rgba(0, 0, 0, 0)", "rgb(255, 255, 255)"],
+      ]);
     }));
 
   test("the styles in a file change its own sheet and nothing around it", () =>
     visit({ reducedMotion: "reduce" }, async (page) => {
       /** docx-preview writes the name of a typeface into a style as it stands. */
-      const typeface = (name: string) => Buffer.from(makeDocx(p(run("1. The speed is ____ m/s.")), [["rIdT", "theme", "theme/theme1.xml"]], { "word/theme/theme1.xml": `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme><a:majorFont><a:latin typeface="${name}"/></a:majorFont></a:fontScheme></a:themeElements></a:theme>` }));
+      const typeface = (name: string) =>
+        Buffer.from(
+          makeDocx(p(run("1. The speed is ____ m/s.")), [["rIdT", "theme", "theme/theme1.xml"]], {
+            "word/theme/theme1.xml": `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme><a:majorFont><a:latin typeface="${name}"/></a:majorFont></a:fontScheme></a:themeElements></a:theme>`,
+          }),
+        );
       const look = async (name: string) => {
         await openFile(page, "Speed.docx", typeface(name));
         await page.locator("[data-spot]").first().waitFor();
-        return Promise.all([page.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 70 } }), page.locator("[data-spot]").screenshot()]);
+        return Promise.all([
+          page.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 70 } }),
+          page.locator("[data-spot]").screenshot(),
+        ]);
       };
       const [header, domes] = await look("Arial");
       const [under] = (await look("x; } :host { z-index: 9 !important } .y { color: red")).slice(1);
       assert.ok(under.equals(domes), "the domes are gone");
-      const [covered] = await look("x; } :host { position: fixed !important; inset: 0 !important; transform: none !important; z-index: 9 !important; background: red !important } .y { color: red");
+      const [covered] = await look(
+        "x; } :host { position: fixed !important; inset: 0 !important; transform: none !important; z-index: 9 !important; background: red !important } .y { color: red",
+      );
       assert.ok(covered.equals(header), "the file lies over the header");
     }));
 
@@ -430,17 +603,30 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       const spoken = await page.evaluate(() => window.spoken);
       assert.equal(spoken[0], "heading level 1, Motion Practice");
       assert.equal(spoken.at(-1), "row 4, Time (s), column 1, 2, Distance (m), column 2, blank");
-      assert.equal(await track.getAttribute("aria-valuetext"), "Line 15, row 4: row 4, Time (s), column 1, 2, Distance (m), column 2, blank");
+      assert.equal(
+        await track.getAttribute("aria-valuetext"),
+        "Line 15, row 4: row 4, Time (s), column 1, 2, Distance (m), column 2, blank",
+      );
       await strip(page, "red line, Needs color to follow").click();
       await cut.waitFor(); // question 3 is longer than the band, and its edge says so
     }));
 
   test("the track is still there for a packet of thirty pages", () =>
     visit({}, async (page) => {
-      await openFile(page, "Packet.docx", Buffer.from(makeDocx(Array.from({ length: 300 }, (_, i) => p(run(`${i + 1}. From ____ to ____ and back.`))).join(""))));
+      await openFile(
+        page,
+        "Packet.docx",
+        Buffer.from(makeDocx(Array.from({ length: 300 }, (_, i) => p(run(`${i + 1}. From ____ to ____ and back.`))).join(""))),
+      );
       const painted = await page
         .getByRole("slider", { name: "Line" })
-        .evaluate((track) => Array.from(track.querySelectorAll(":scope > * > *")).reduce((sum, part) => sum + part.getBoundingClientRect().width, 0) / track.clientWidth);
+        .evaluate(
+          (track) =>
+            Array.from(track.querySelectorAll(":scope > * > *")).reduce(
+              (sum, part) => sum + part.getBoundingClientRect().width,
+              0,
+            ) / track.clientWidth,
+        );
       assert.ok(painted > 0.4, `${Math.round(100 * painted)} percent of it is painted, the rest is gaps`);
     }));
 

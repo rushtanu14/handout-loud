@@ -15,17 +15,49 @@ export interface Worksheet {
 export type Hue = 'red' | 'orange' | 'brown' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink' | 'grey';
 
 export type Part =
-  /** `colour` and `mark` are the text and highlight colours the teacher gave these words. `line` is an underline, `struck` a line through them. */
-  | { type: 'text'; text: string; bold?: boolean; italic?: boolean; struck?: boolean; script?: 'sup' | 'sub'; line?: boolean; href?: string; colour?: Hue; mark?: Hue }
-  /** `raw` is what stood in the file: ruled lines under each other are one blank, with a line of `raw` for each. `n` is different for every blank and never changes. `added` is room without a line in the file, as after "Teacher:". `large`: the teacher wants room for more than a line there. */
+  /**
+   * `colour` and `mark` are the text and highlight colours the teacher gave these words. `line` is an underline, `struck` a line
+   * through them.
+   */
+  | {
+      type: 'text';
+      text: string;
+      bold?: boolean;
+      italic?: boolean;
+      struck?: boolean;
+      script?: 'sup' | 'sub';
+      line?: boolean;
+      href?: string;
+      colour?: Hue;
+      mark?: Hue;
+    }
+  /**
+   * `raw` is what stood in the file: ruled lines under each other are one blank, with a line of `raw` for each. `n` is different
+   * for every blank and never changes. `added` is room without a line in the file, as after "Teacher:". `large`: the teacher
+   * wants room for more than a line there.
+   */
   | { type: 'blank'; raw: string; n: number; added?: true; large?: boolean }
-  /** `id` is different for every picture and equation of a paragraph. It stays the same when a fix moves the parts of a line around. */
+  /**
+   * `id` is different for every picture and equation of a paragraph. It stays the same when a fix moves the parts of a line
+   * around.
+   */
   | { type: 'math'; id?: number; mathml: string; problems: string[] }
   | {
-      type: 'image'; id?: number; alt: string; name: string; src: string | null; inches?: [wide: number, high: number]; ole?: string; href?: string; decorative: boolean;
+      type: 'image';
+      id?: number;
+      alt: string;
+      name: string;
+      src: string | null;
+      inches?: [wide: number, high: number];
+      ole?: string;
+      href?: string;
+      decorative: boolean;
       /** The teacher described it, so it is not asked about again. */
       checked?: true;
-      /** Shares of the picture that Word hides at each edge. It is not shown until they are cut off, because they may hold the answers. */
+      /**
+       * Shares of the picture that Word hides at each edge. It is not shown until they are cut off, because they may hold the
+       * answers.
+       */
       crop?: [left: number, top: number, right: number, bottom: number];
     };
 
@@ -56,7 +88,10 @@ export interface TextBlock {
   sub?: true;
   /** The title of a part of the sheet, with a number: "II. Short answer" */
   part?: true;
-  /** It asked for something and had no place to answer when the file was read: "Draw an array." It still does as "Type how an array looks." */
+  /**
+   * It asked for something and had no place to answer when the file was read: "Draw an array." It still does as "Type how an
+   * array looks."
+   */
   asks?: true;
   /** The teacher left "Answers" as it is, so the student gets that part, and boxes in it. */
   forAll?: true;
@@ -88,11 +123,31 @@ export interface TableBlock {
 export type Block = TextBlock | TableBlock;
 
 export type ProblemCode =
-  | 'no-box' | 'no-place' // only web/lib/missing.ts finds these two
-  | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
-  | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
-  | 'choices-or-parts' | 'sign' | 'gap' | 'spaced' | 'minus' | 'ratio' | 'link' | 'answer-key'
-  | 'not-read' | 'outside-page';
+  | 'no-box'
+  | 'no-place' // only web/lib/missing.ts finds these two
+  | 'blank'
+  | 'fake-heading'
+  | 'picture-no-description'
+  | 'equation-picture'
+  | 'equation-unsure'
+  | 'typed-math'
+  | 'needs-colour'
+  | 'needs-position'
+  | 'needs-look'
+  | 'needs-pen'
+  | 'table-no-header'
+  | 'table-merged'
+  | 'text-box'
+  | 'choices-or-parts'
+  | 'sign'
+  | 'gap'
+  | 'spaced'
+  | 'minus'
+  | 'ratio'
+  | 'link'
+  | 'answer-key'
+  | 'not-read'
+  | 'outside-page';
 
 export interface Problem {
   code: ProblemCode;
@@ -104,15 +159,25 @@ export interface Problem {
   id?: number;
   /** Where it is, for problems inside a table cell. Defaults to the block itself. */
   at?: Path;
-  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign', 'minus' and 'ratio': the sign, or the words between two of them. 'link': its words. 'gap': the words the gaps stand in. */
+  /**
+   * 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that
+   * need sight. 'needs-pen': the words that need a pen. 'sign', 'minus' and 'ratio': the sign, or the words between two of them.
+   * 'link': its words. 'gap': the words the gaps stand in.
+   */
   found?: string;
   /** 'typed-math', 'sign', 'minus' and 'ratio': how far into its part they start. */
   from?: number;
   /** How many problems with the same words come before it on its line. Missing for the first one. */
   nth?: number;
-  /** 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. 'spaced': the row of words with commas. */
+  /**
+   * 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. 'spaced': the
+   * row of words with commas.
+   */
   ready?: { means: string; line: string }[];
-  /** 'sign': nobody could have meant anything but the first of them, as with "puppy : dog :: kitten : ____" and "1. 4)128". 'spaced': a row of words, or two columns that can be put under each other. */
+  /**
+   * 'sign': nobody could have meant anything but the first of them, as with "puppy : dog :: kitten : ____" and "1. 4)128".
+   * 'spaced': a row of words, or two columns that can be put under each other.
+   */
   sure?: 'analogy' | 'division' | 'list' | 'columns';
   /** 'spaced': how many lines the two columns have. */
   rows?: number;
@@ -136,7 +201,10 @@ export interface Sound {
   /** Which letters of that part, when it is a part with words. A blank, an equation and a picture are always whole. */
   from?: number;
   to?: number;
-  /** For something inside a table: the way to it from the table, as [row, column, block]. An empty cell has no block, so only [row, column]. */
+  /**
+   * For something inside a table: the way to it from the table, as [row, column, block]. An empty cell has no block, so only
+   * [row, column].
+   */
   at?: Path;
   /** It stands in the file, and nobody hears it. */
   silent?: true;

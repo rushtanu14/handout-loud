@@ -24,28 +24,47 @@ export const ready = startSpeech({ custom: async (locale: string) => rules[local
  */
 export function withSteps(worksheet: Worksheet, steps: Step[]) {
   const last = ({ fix }: Step) => Number(fix?.kind === "answer-space");
-  return steps.toSorted((a, b) => last(a) - last(b)).reduce((now, { path, fix, problem }) => {
-    if (fix) return applyFix(now, path, fix);
-    return problem?.code === "answer-key" ? { ...now, blocks: now.blocks.with(path[0], { ...now.blocks[path[0]], forAll: true } as Block) } : now;
-  }, worksheet);
+  return steps
+    .toSorted((a, b) => last(a) - last(b))
+    .reduce((now, { path, fix, problem }) => {
+      if (fix) return applyFix(now, path, fix);
+      return problem?.code === "answer-key"
+        ? { ...now, blocks: now.blocks.with(path[0], { ...now.blocks[path[0]], forAll: true } as Block) }
+        : now;
+    }, worksheet);
 }
 
 /** The steps in which the teacher said that a line needs no box, where the line would be listed without them. */
 export function withNoBox(worksheet: Worksheet, steps: Step[]) {
   const none = steps.filter(({ fix }) => fix?.kind === "answer-space" && !fix.lines);
-  const listed = none.length ? withoutSpace(withSteps(worksheet, steps.filter((step) => !none.includes(step))).blocks) : [];
+  const listed = none.length
+    ? withoutSpace(
+        withSteps(
+          worksheet,
+          steps.filter((step) => !none.includes(step)),
+        ).blocks,
+      )
+    : [];
   return none.filter(({ path }) => listed.includes(path[0]));
 }
 
 /** What a fix stands on. Whatever else a later version of this page finds out about a line, the fixes still fit. */
 const STANDS_ON = "kind parts type text raw alt mathml rows".split(" ");
-/** All that the first version knew of a line. It counted every word of that, so worksheets it kept are only known again by the same words. */
-const FIRST = "kind level list format number text parts title box answer type bold italic struck script line href colour mark raw n id mathml problems alt name inches ole decorative checked crop header names merged rows spans".split(" ");
+/**
+ * All that the first version knew of a line. It counted every word of that, so worksheets it kept are only known again by the
+ * same words.
+ */
+const FIRST =
+  "kind level list format number text parts title box answer type bold italic struck script line href colour mark raw n id mathml problems alt name inches ole decorative checked crop header names merged rows spans".split(
+    " ",
+  );
 
 /** What the lines look like to this version of the page, in short. */
-export const linesOf = ({ blocks }: Worksheet, names = STANDS_ON) => blocks.map((block) => JSON.stringify(block, names).length).join(" ");
+export const linesOf = ({ blocks }: Worksheet, names = STANDS_ON) =>
+  blocks.map((block) => JSON.stringify(block, names).length).join(" ");
 
-export const UPDATED = "This tool was updated since your last visit and reads some lines in another way now. What you did there could not be put back, so check the worksheet once more.";
+export const UPDATED =
+  "This tool was updated since your last visit and reads some lines in another way now. What you did there could not be put back, so check the worksheet once more.";
 
 /**
  * What was done to a kept worksheet, as far as it still fits. After this page is updated some lines can be read in another
@@ -53,7 +72,11 @@ export const UPDATED = "This tool was updated since your last visit and reads so
  */
 export function refit(worksheet: Worksheet, work: Work) {
   const was = work.lines.split(" ");
-  const [now, first] = [STANDS_ON, FIRST].map((names) => linesOf(worksheet, names).split(" ").flatMap((line, i): [number, number][] => (line === was[i] ? [[i, i]] : [])));
+  const [now, first] = [STANDS_ON, FIRST].map((names) =>
+    linesOf(worksheet, names)
+      .split(" ")
+      .flatMap((line, i): [number, number][] => (line === was[i] ? [[i, i]] : [])),
+  );
   const same = now.length > first.length ? now : first;
   let back = moved(work, new Map(was.length === worksheet.blocks.length && same.length * 2 >= was.length ? same : []));
   try {
@@ -69,12 +92,21 @@ export function refit(worksheet: Worksheet, work: Work) {
 function moved({ steps, drafts }: Work, places: Map<number, number>) {
   const to = ([block, ...rest]: Path): Path => (block === undefined ? [] : [places.get(block)!, ...rest]);
   return {
-    // What was done to no line in particular, such as putting in the boxes, holds wherever the lines went. With no line left it goes too.
+    // What was done to no line in particular, such as putting in the boxes, holds wherever the lines went. With no line left it
+    // goes too.
     steps: steps
       .filter(({ path }) => (path.length ? places.has(path[0]) : places.size))
-      .map((step) => ({ ...step, path: to(step.path), ...(step.problem && { problem: { ...step.problem, ...(step.problem.at && { at: to(step.problem.at) }) } }) })),
+      .map((step) => ({
+        ...step,
+        path: to(step.path),
+        ...(step.problem && { problem: { ...step.problem, ...(step.problem.at && { at: to(step.problem.at) }) } }),
+      })),
     // The name of a spot starts with its line.
-    drafts: new Map([...drafts].filter(([spot]) => places.has(parseInt(spot))).map(([spot, draft]) => [spot.replace(/^\d+/, (line) => `${places.get(+line)}`), draft])),
+    drafts: new Map(
+      [...drafts]
+        .filter(([spot]) => places.has(parseInt(spot)))
+        .map(([spot, draft]) => [spot.replace(/^\d+/, (line) => `${places.get(+line)}`), draft]),
+    ),
   };
 }
 
@@ -105,8 +137,19 @@ export function earlier(now: Worksheet, kept: Kept[]) {
   const same = share >= 0.75 && all && back.drafts.size === drafts.size;
   const note = [
     id && same && share < 1 && "Most lines are the same, so this one takes its place on the start page.",
-    inFile ? "The fixes you saved are already in this one." : back.steps.length > 0 && (all ? "Everything you did is put back." : `${back.steps.length} of the ${steps.length} things you did are put back. The other lines, or the lines around them, have changed.`),
+    inFile
+      ? "The fixes you saved are already in this one."
+      : back.steps.length > 0 &&
+        (all
+          ? "Everything you did is put back."
+          : `${back.steps.length} of the ${steps.length} things you did are put back. The other lines, or the lines around them, have changed.`),
     id && !same && "The earlier file is still on the start page, as you left it.",
-  ].filter(Boolean).join(" ");
-  return { ...back, id: same ? id : "", note: (same && last.note) || (note && `You had ${share === 1 ? "this file" : "a file with this name"} open before. ${note}`) };
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    ...back,
+    id: same ? id : "",
+    note: (same && last.note) || (note && `You had ${share === 1 ? "this file" : "a file with this name"} open before. ${note}`),
+  };
 }

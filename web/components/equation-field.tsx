@@ -39,7 +39,9 @@ export function EquationField({ ref, typed, problem: { part = 0, from = 0 }, dra
   const formula = useRef<MathfieldElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  useImperativeHandle(ref, () => ({ mathml: () => toMathml(plain ? fromPlain(input.current!.value) : formula.current!.value) }), [plain]);
+  useImperativeHandle(ref, () => ({ mathml: () => toMathml(plain ? fromPlain(input.current!.value) : formula.current!.value) }), [
+    plain,
+  ]);
   let heard = latex.trim() ? "This cannot be put into words yet." : "Type the equation to see how it is heard.";
   try {
     heard = `Heard as: ${sayMath(toMathml(latex))}`;
@@ -129,7 +131,8 @@ export function EquationField({ ref, typed, problem: { part = 0, from = 0 }, dra
             />
           </label>
           <p id="plain-help" className="mt-2 text-muted-foreground">
-            Write x^2 for a power, sqrt(9) for a square root, root(3)(8) for a cube root and <span className="whitespace-nowrap">(x + 1)/(2x)</span> for a fraction.
+            Write x^2 for a power, sqrt(9) for a square root, root(3)(8) for a cube root and{" "}
+            <span className="whitespace-nowrap">(x + 1)/(2x)</span> for a fraction.
           </p>
         </>
       ) : (

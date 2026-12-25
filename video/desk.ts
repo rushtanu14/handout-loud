@@ -1,4 +1,5 @@
-// The teacher's part, in the real app: one press for what is certain, two sentences that only a teacher can write, and what there is to hand out.
+// The teacher's part, in the real app: one press for what is certain, two sentences that only a teacher can write, and what there
+// is to hand out.
 import { strFromU8, unzipSync } from "fflate";
 import { toPage } from "../core/page.ts";
 import { readDocx } from "../core/read-docx.ts";
@@ -45,7 +46,18 @@ export const press: Scene = {
       { at: PRESS.all + 0.6, over: 1, to: () => ({ x: 1990, y: 760 }) },
     ]);
     return (t) => {
-      app.camera(path(t, [[0, BOTH], [1, BOTH, linear], [3, near], [10.6, { ...near, s: 4.66 }, linear], [11.8, BOTH], [14, BOTH, linear], [15.6, four], [18, { ...four, s: 1.93 }, linear]]));
+      app.camera(
+        path(t, [
+          [0, BOTH],
+          [1, BOTH, linear],
+          [3, near],
+          [10.6, { ...near, s: 4.66 }, linear],
+          [11.8, BOTH],
+          [14, BOTH, linear],
+          [15.6, four],
+          [18, { ...four, s: 1.93 }, linear],
+        ]),
+      );
       app.words(t);
       return cursor(t);
     };
@@ -88,7 +100,10 @@ export const sentence: Scene = {
     const word = /descr="(Two[^"]*)"/.exec(strFromU8(unzipSync(writeDocx(bytes, steps).bytes)["word/document.xml"]))![1];
     const page = /<img[^>]* alt="(Two[^"]*)"/.exec(toPage(withSteps(readDocx(bytes), steps), FILE, "film"))![1];
     if (word !== SENTENCE || page !== SENTENCE) throw new Error("The sentence stands in the files in another way now.");
-    const files = add(stage, `<div class="both"><p>The Word file<code>descr="<mark>${word}</mark>"</code></p><p>The student's page<code>alt="<mark>${page}</mark>"</code></p></div>`);
+    const files = add(
+      stage,
+      `<div class="both"><p>The Word file<code>descr="<mark>${word}</mark>"</code></p><p>The student's page<code>alt="<mark>${page}</mark>"</code></p></div>`,
+    );
     const [first, second] = [...files.children] as HTMLElement[];
 
     // Nobody has seen the graph yet, so the sheet stays covered and the camera stays with the column.
@@ -116,7 +131,8 @@ export const sentence: Scene = {
     return (t) => {
       app.camera(shot(t));
       const box = field();
-      const typing = ([start, end]: readonly [number, number], many: number) => Math.floor(ramp(t, start, end - start, linear) * many);
+      const typing = ([start, end]: readonly [number, number], many: number) =>
+        Math.floor(ramp(t, start, end - start, linear) * many);
       if (box && t < WRITE.used) {
         const text = SENTENCE.slice(0, typing(WRITE.graph, SENTENCE.length));
         if (box.value !== text) type(box, text);
@@ -134,7 +150,17 @@ export const sentence: Scene = {
 };
 
 /** Which keys are pressed in the student's page and when, and when the Word file is saved. The sounds use these too. */
-export const HAND = { keys: [[1.4, "\t"], [1.85, "\t"], [2.3, "\t"], [2.9, "2"], [3.6, "\t"], [4.2, "3"]], save: 7.4 } as const;
+export const HAND = {
+  keys: [
+    [1.4, "\t"],
+    [1.85, "\t"],
+    [2.3, "\t"],
+    [2.9, "2"],
+    [3.6, "\t"],
+    [4.2, "3"],
+  ],
+  save: 7.4,
+} as const;
 
 export const hand: Scene = {
   name: "hand",
@@ -162,7 +188,16 @@ export const hand: Scene = {
     ]);
     return (t) => {
       go(t);
-      app.camera(path(t, [[0, BOTH], [0.3, BOTH, linear], [1.4, question], [5.2, { ...question, s: 2.64 }, linear], [6.6, file], [12, { ...file, s: 2.59 }, linear]]));
+      app.camera(
+        path(t, [
+          [0, BOTH],
+          [0.3, BOTH, linear],
+          [1.4, question],
+          [5.2, { ...question, s: 2.64 }, linear],
+          [6.6, file],
+          [12, { ...file, s: 2.59 }, linear],
+        ]),
+      );
       app.words(t);
       return { ...cursor(t), typed: HAND.keys.flatMap(([at, key]) => (t >= at ? [key] : [])).join("") };
     };

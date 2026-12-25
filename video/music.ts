@@ -1,5 +1,6 @@
 // The film's score and sounds, made from scratch in code, so there is nothing to license.
-// The tune asks a question and has two holes in it. Where a note is missing, slabs come up through the paper instead. The first one
+// The tune asks a question and has two holes in it. Where a note is missing, slabs come up through the paper instead. The first
+// one
 // arrives with the teacher's sentence, the second one with the light.
 import type { Clip, Cue } from "./kit.ts";
 import { CHECKED, PIECES } from "./built.ts";
@@ -17,12 +18,19 @@ const N = { C: 0, "C#": 1, D: 2, "D#": 3, E: 4, F: 5, "F#": 6, G: 7, "G#": 8, A:
 /** "F#4" to hertz. */
 const hz = (note: string) => 440 * 2 ** ((N[note.slice(0, -1) as keyof typeof N] + 12 * (Number(note.at(-1)) + 1) - 69) / 12);
 
-
 // Bass note, then the notes above it, low to high.
 const CHORDS: Record<string, string[]> = {
-  Dm: ["D2", "A3", "D4", "F4", "A4"], Dm7: ["D2", "A3", "C4", "F4", "A4"], Bb: ["A#1", "F3", "A#3", "D4", "F4"], Bbmaj: ["A#1", "F3", "A3", "D4", "F4"],
-  F: ["F1", "F3", "A3", "C4", "F4"], "F/A": ["A1", "F3", "A3", "C4", "F4"], C: ["C2", "E3", "G3", "C4", "E4"], Csus: ["C2", "F3", "G3", "C4", "F4"], "C/E": ["E2", "E3", "G3", "C4", "G4"],
-  Am: ["A1", "E3", "A3", "C4", "E4"], Gm: ["G1", "D3", "G3", "A#3", "D4"],
+  Dm: ["D2", "A3", "D4", "F4", "A4"],
+  Dm7: ["D2", "A3", "C4", "F4", "A4"],
+  Bb: ["A#1", "F3", "A#3", "D4", "F4"],
+  Bbmaj: ["A#1", "F3", "A3", "D4", "F4"],
+  F: ["F1", "F3", "A3", "C4", "F4"],
+  "F/A": ["A1", "F3", "A3", "C4", "F4"],
+  C: ["C2", "E3", "G3", "C4", "E4"],
+  Csus: ["C2", "F3", "G3", "C4", "F4"],
+  "C/E": ["E2", "E3", "G3", "C4", "G4"],
+  Am: ["A1", "E3", "A3", "C4", "E4"],
+  Gm: ["G1", "D3", "G3", "A#3", "D4"],
 };
 /** One chord for every three seconds of a scene, how loud and how bright it is, and whether something moves in it. */
 const SONG: Record<string, { chords: string[]; loud: number; bright: number; moves?: "a little" | "a lot" }> = {
@@ -40,11 +48,26 @@ const SONG: Record<string, { chords: string[]; loud: number; bright: number; mov
   end: { chords: ["Bb", "F", ""], loud: 1.1, bright: 1500 },
 };
 /** The tune: beat, note, how long. */
-const TUNE = [[0, "C5", 0.5], [0.5, "D5", 0.5], [1, "F5", 2], [4, "G5", 0.5], [4.5, "D5", 0.5], [5, "E5", 2.6]] as const;
-const MISSING = [[2, "A5", 2], [6, "F5", 3]] as const;
+const TUNE = [
+  [0, "C5", 0.5],
+  [0.5, "D5", 0.5],
+  [1, "F5", 2],
+  [4, "G5", 0.5],
+  [4.5, "D5", 0.5],
+  [5, "E5", 2.6],
+] as const;
+const MISSING = [
+  [2, "A5", 2],
+  [6, "F5", 3],
+] as const;
 
 /** Writes the whole score. `starts` holds the second each scene begins, `cues` everything the reading voice says. */
-export async function score(length: number, starts: Record<string, number>, cues: Cue[], narrator: ArrayBuffer | null): Promise<AudioBuffer> {
+export async function score(
+  length: number,
+  starts: Record<string, number>,
+  cues: Cue[],
+  narrator: ArrayBuffer | null,
+): Promise<AudioBuffer> {
   const audio = new OfflineAudioContext(2, Math.ceil(length * RATE), RATE);
   let seed = 7;
   const chance = () => {
@@ -53,7 +76,6 @@ export async function score(length: number, starts: Record<string, number>, cues
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
   };
-
 
   // ---- The desk ----
   const gain = (value: number, to?: AudioNode) => {
@@ -66,7 +88,9 @@ export async function score(length: number, starts: Record<string, number>, cues
   const music = gain(1, out);
 
   const noise = audio.createBuffer(1, RATE * 4, RATE);
-  noise.getChannelData(0).forEach((_, i, all) => { all[i] = chance() * 2 - 1; });
+  noise.getChannelData(0).forEach((_, i, all) => {
+    all[i] = chance() * 2 - 1;
+  });
   const hall = audio.createBuffer(2, RATE * 3.2, RATE);
   for (const side of [0, 1]) {
     const data = hall.getChannelData(side);
@@ -103,7 +127,9 @@ export async function score(length: number, starts: Record<string, number>, cues
 
   const pianoLow = place(0.85, 0.5, -0.12);
   const pianoHigh = place(0.85, 0.6, 0.14);
-  /** A felt piano: a few partials that each fade at their own pace, two strings a hair apart, and the soft knock of the hammer. */
+  /**
+   * A felt piano: a few partials that each fade at their own pace, two strings a hair apart, and the soft knock of the hammer.
+   */
   const piano = (at: number, note: string, seconds: number, force: number) => {
     const f = hz(note);
     const from = Math.max(0, at + (chance() - 0.5) * 0.016);
@@ -151,7 +177,11 @@ export async function score(length: number, starts: Record<string, number>, cues
   const pluckRight = place(0.6, 0.35, 0.35);
   const pluck = (at: number, note: string, loud: number, right: boolean) => {
     const f = hz(note);
-    for (const [times, level, fade] of [[1, 1, 0.34], [3.98, 0.22, 0.09], [2, 0.16, 0.2]]) {
+    for (const [times, level, fade] of [
+      [1, 1, 0.34],
+      [3.98, 0.22, 0.09],
+      [2, 0.16, 0.2],
+    ]) {
       const env = gain(0, right ? pluckRight : pluckLeft);
       env.gain.setValueAtTime(0, at);
       env.gain.linearRampToValueAtTime(0.14 * loud * level, at + 0.003);
@@ -190,7 +220,6 @@ export async function score(length: number, starts: Record<string, number>, cues
     hiss(at, fade * 7, env);
   };
 
-
   // ---- Who plays when ----
   const up = (note: string, octaves = 1) => note.replace(/\d/, (n) => String(Number(n) + octaves));
   const tune = (at: number, force: number, notes: readonly (readonly [number, string, number])[] = TUNE) => {
@@ -211,7 +240,9 @@ export async function score(length: number, starts: Record<string, number>, cues
       pad(at / BAR, notes, loud);
       if (moves) {
         const order = [up(root, root < "D" ? 1 : 2), notes[1], notes[3], notes[2], up(notes[3]), notes[2], notes[3], notes[1]];
-        order.forEach((note, i) => pluck(at + (i * BAR) / 8, note, (i % 4 === 0 ? 0.8 : 0.5) * (moves === "a lot" ? 1 : 0.75), i % 2 === 1));
+        order.forEach((note, i) =>
+          pluck(at + (i * BAR) / 8, note, (i % 4 === 0 ? 0.8 : 0.5) * (moves === "a lot" ? 1 : 0.75), i % 2 === 1),
+        );
       }
       if (moves !== "a lot") return bass(at, root, BAR, 0.6);
       bass(at, root, BEAT * 1.5, 0.9);
@@ -239,14 +270,18 @@ export async function score(length: number, starts: Record<string, number>, cues
     return env;
   };
   const click = (at: number, loud = 1) => {
-    for (const [t, f, level] of [[0, 2100, 0.07], [0.075, 1500, 0.04]]) {
+    for (const [t, f, level] of [
+      [0, 2100, 0.07],
+      [0.075, 1500, 0.04],
+    ]) {
       const env = gain(0, effects);
       env.gain.setValueAtTime(level * loud, at + t);
       env.gain.setTargetAtTime(0, at + t, 0.007);
       hum("triangle", f, at + t, at + t + 0.06, env);
     }
   };
-  const chime = (at: number, notes: string[], gap: number, loud: number) => notes.forEach((note, i) => pluck(at + i * gap, note, loud, i % 2 === 1));
+  const chime = (at: number, notes: string[], gap: number, loud: number) =>
+    notes.forEach((note, i) => pluck(at + i * gap, note, loud, i % 2 === 1));
 
   /** A slab coming to rest in the paper: a knock with some weight. */
   const thud = (at: number, loud: number) => {
@@ -269,7 +304,9 @@ export async function score(length: number, starts: Record<string, number>, cues
     hum("sawtooth", 120, at, Math.min(length, at + 6), buzz);
   };
   const sounds: Record<string, (at: number) => void> = {
-    black(at) { piano(at + ASKED.page, "A2", 2, 0.5); },
+    black(at) {
+      piano(at + ASKED.page, "A2", 2, 0.5);
+    },
     lamp(at) {
       switched(at + 0.35);
       tune(at + 2, 0.62);
@@ -315,7 +352,8 @@ export async function score(length: number, starts: Record<string, number>, cues
       chime(at + PRESS.all + 1.3, ["F5", "A5"], 0.09, 0.7);
     },
     sentence(at) {
-      for (const [from, to] of [WRITE.graph, WRITE.question]) for (let t = from as number; t < to; t += 0.05 + chance() * 0.04) click(at + t, 0.13 + chance() * 0.13);
+      for (const [from, to] of [WRITE.graph, WRITE.question])
+        for (let t = from as number; t < to; t += 0.05 + chance() * 0.04) click(at + t, 0.13 + chance() * 0.13);
       for (const press of [WRITE.used, WRITE.next, WRITE.usedToo]) click(at + press - 0.1);
       thud(at + WRITE.used + 0.35, 0.8);
       for (const later of [0.35, 0.45]) thud(at + WRITE.usedToo + later, 0.5);
@@ -338,7 +376,9 @@ export async function score(length: number, starts: Record<string, number>, cues
       click(at + KEY);
       thud(at + KEY + 0.15, 0.8);
     },
-    honest(at) { click(at + 0.05, 2.2); },
+    honest(at) {
+      click(at + 0.05, 2.2);
+    },
     again(at) {
       click(at + DARK.off, 2.2);
       for (const key of DARK.keys) click(at + key - 0.05, 0.5);
@@ -366,7 +406,8 @@ export async function score(length: number, starts: Record<string, number>, cues
   speaker.connect(softer).connect(gain(1.15, out));
   softer.connect(gain(0.16, room));
   const clips = new Map<Clip, AudioBuffer>();
-  for (const { clip } of cues) if (!clips.has(clip)) clips.set(clip, await audio.decodeAudioData(await (await fetch(`/voices/${clip}.wav`)).arrayBuffer()));
+  for (const { clip } of cues)
+    if (!clips.has(clip)) clips.set(clip, await audio.decodeAudioData(await (await fetch(`/voices/${clip}.wav`)).arrayBuffer()));
   for (const { clip, at, from = 0, to = 99 } of cues) {
     const seconds = Math.min(to, clips.get(clip)!.duration) - from;
     const env = gain(0, speaker);
@@ -394,7 +435,9 @@ async function narrate(audio: OfflineAudioContext, voice: ArrayBuffer, music: Ga
   source.start(0);
   const data = buffer.getChannelData(0);
   const size = Math.round(buffer.sampleRate * 0.05);
-  const power = Array.from({ length: Math.floor(data.length / size) }, (_, w) => Math.sqrt(data.subarray(w * size, (w + 1) * size).reduce((sum, x) => sum + x * x, 0) / size));
+  const power = Array.from({ length: Math.floor(data.length / size) }, (_, w) =>
+    Math.sqrt(data.subarray(w * size, (w + 1) * size).reduce((sum, x) => sum + x * x, 0) / size),
+  );
   const top = Math.max(...power, 1e-6);
   loud.gain.value = 0.32 / top;
   let quietFor = 99;
@@ -409,7 +452,9 @@ async function level(buffer: AudioBuffer, target: number): Promise<AudioBuffer> 
   // What an ear hears: a little more of the highs, much less of the rumble.
   const ear = new OfflineAudioContext(2, buffer.length, buffer.sampleRate);
   const shelf = new BiquadFilterNode(ear, { type: "highshelf", frequency: 1680, gain: 4 });
-  shelf.connect(new BiquadFilterNode(ear, { type: "highpass", frequency: 38, Q: -6 /* decibels, so half */ })).connect(ear.destination);
+  shelf
+    .connect(new BiquadFilterNode(ear, { type: "highpass", frequency: 38, Q: -6 /* decibels, so half */ }))
+    .connect(ear.destination);
   const source = new AudioBufferSourceNode(ear, { buffer });
   source.connect(shelf);
   source.start();
@@ -417,7 +462,18 @@ async function level(buffer: AudioBuffer, target: number): Promise<AudioBuffer> 
   const size = Math.round(buffer.sampleRate * 0.4);
   const blocks: number[] = [];
   for (let from = 0; from + size <= buffer.length; from += size / 4) {
-    blocks.push([0, 1].reduce((sum, side) => sum + heard.getChannelData(side).subarray(from, from + size).reduce((a, x) => a + x * x, 0) / size, 0));
+    blocks.push(
+      [0, 1].reduce(
+        (sum, side) =>
+          sum +
+          heard
+            .getChannelData(side)
+            .subarray(from, from + size)
+            .reduce((a, x) => a + x * x, 0) /
+            size,
+        0,
+      ),
+    );
   }
   const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
   const loudness = (power: number) => -0.691 + 10 * Math.log10(Math.max(power, 1e-12));

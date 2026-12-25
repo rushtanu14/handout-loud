@@ -1,4 +1,5 @@
-// The page of the open worksheet: which of its parts are there, and where they stand. What they show and do is in web/lib/bench.ts.
+// The page of the open worksheet: which of its parts are there, and where they stand. What they show and do is in
+// web/lib/bench.ts.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Band } from "@/components/band";
 import { Column } from "@/components/column";
@@ -33,7 +34,9 @@ export function Workspace() {
       <title>Open a worksheet, Handout Loud</title>
       <SiteHeader />
       <main className="page py-12">
-        <h1 className="text-3xl font-bold sm:text-4xl">{reading ? `Opening ${reading}` : looked ? "No worksheet is open" : "Looking for your worksheet"}</h1>
+        <h1 className="text-3xl font-bold sm:text-4xl">
+          {reading ? `Opening ${reading}` : looked ? "No worksheet is open" : "Looking for your worksheet"}
+        </h1>
         {looked && (
           <div className="mt-6">
             <Drop />
@@ -127,10 +130,15 @@ function Work(open: Open) {
     />
   );
   /** The question of this line, once nothing in it is silent any more. */
-  const ready = !lit && !opened && line !== undefined && inTheDark(questions, spots.map(({ path }) => path[0])).find(({ from, to }) => line >= from && line <= to);
-  const offer = ready && (
-    <Button onClick={() => setDark(ready.from)}>Do {ready.name} with the light off</Button>
-  );
+  const ready =
+    !lit &&
+    !opened &&
+    line !== undefined &&
+    inTheDark(
+      questions,
+      spots.map(({ path }) => path[0]),
+    ).find(({ from, to }) => line >= from && line <= to);
+  const offer = ready && <Button onClick={() => setDark(ready.from)}>Do {ready.name} with the light off</Button>;
   const form = opened && <OpenSpot key={opened.key} bench={bench} spot={opened} />;
   /** What takes the place of the column. Where there is room, the form hangs from its strip on the sheet instead. */
   const instead = light || (!beside && form);
@@ -160,7 +168,8 @@ function Work(open: Open) {
           onLight={(typed) => {
             setDark(undefined);
             setTyped(typed);
-            if (typed.size && onDrawing) moveTo(stops.findIndex(({ pieces }) => pieces.some(({ box }) => box && typed.has(box.name))));
+            if (typed.size && onDrawing)
+              moveTo(stops.findIndex(({ pieces }) => pieces.some(({ box }) => box && typed.has(box.name))));
           }}
         />
       )}
@@ -189,7 +198,11 @@ function Work(open: Open) {
           </div>
         ) : (
           <div className="grid max-w-[760px] gap-6">
-            {failed && wide && <p className="text-lg font-semibold">The page could not be drawn. Every line that could be read is still in the list.</p>}
+            {failed && wide && (
+              <p className="text-lg font-semibold">
+                The page could not be drawn. Every line that could be read is still in the list.
+              </p>
+            )}
             {light || <Column bench={bench} onFinish={finish} />}
             <Lines bench={bench} onFinish={finish} offer={offer} />
           </div>

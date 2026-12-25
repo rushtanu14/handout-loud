@@ -60,7 +60,10 @@ test("a new line stops the one before it, and never talks over it", async () => 
   assert.equal(await first, false);
   assert.ok(synth.cancelled > cancelled);
   await later(80);
-  assert.deepEqual(synth.spoken.map(({ text }) => text), ["one", "two"]);
+  assert.deepEqual(
+    synth.spoken.map(({ text }) => text),
+    ["one", "two"],
+  );
   synth.spoken[0].onend(); // the stopped line reports late
   synth.spoken[1].onend();
   assert.equal(await second, true);
@@ -92,7 +95,10 @@ test("Escape stops the line, also in the moment before it starts", async () => {
   page.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
   assert.equal(await done, false);
   await later(80);
-  assert.deepEqual(synth.spoken.map(({ text }) => text), ["one"]);
+  assert.deepEqual(
+    synth.spoken.map(({ text }) => text),
+    ["one"],
+  );
 });
 
 test("a new speed starts with the next line and leaves this one alone", async () => {
@@ -103,7 +109,10 @@ test("a new speed starts with the next line and leaves this one alone", async ()
   synth.spoken[0].onend();
   await done;
   void play("b", "two");
-  assert.deepEqual(synth.spoken.map(({ rate }) => rate), [1, 1.5]);
+  assert.deepEqual(
+    synth.spoken.map(({ rate }) => rate),
+    [1, 1.5],
+  );
 });
 
 test("a line where nothing is said lasts a moment, then what follows it is read", async () => {

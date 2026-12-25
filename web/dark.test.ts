@@ -1,4 +1,5 @@
-// "Lights off", the light after it and the finish in the installed Chrome: with the keyboard alone, on a phone, without a voice, and with the picture truly gone.
+// "Lights off", the light after it and the finish in the installed Chrome: with the keyboard alone, on a phone, without a voice,
+// and with the picture truly gone.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
@@ -8,7 +9,21 @@ import { review, startSpeech } from "../core/listen.ts";
 import { readDocx } from "../core/read-docx.ts";
 import { fixes } from "../video/teacher.ts";
 import type { Step } from "./lib/desk.ts";
-import { button, close, finish, hasFocus, left, openFile, openSample, passesAxe, sheet, skip, start, tabTo, visit } from "./testing.ts";
+import {
+  button,
+  close,
+  finish,
+  hasFocus,
+  left,
+  openFile,
+  openSample,
+  passesAxe,
+  sheet,
+  skip,
+  start,
+  tabTo,
+  visit,
+} from "./testing.ts";
 
 const PHONE = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true };
 const DOOR = "This tests your page. It is not what being blind is like.";
@@ -34,7 +49,10 @@ async function open(page: Page, ...left: number[]) {
     steps.filter(({ path }) => !left.includes(path[0] + 1)),
   );
   await page.reload();
-  await page.getByText(left.length ? /\d spots? a blind student would miss/ : /No spots left/).first().waitFor();
+  await page
+    .getByText(left.length ? /\d spots? a blind student would miss/ : /No spots left/)
+    .first()
+    .waitFor();
 }
 /** The first line of each question. */
 const LINES = [4, 7, 10, 14];
@@ -66,7 +84,10 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
     Object.assign(globalThis, { DOMParser }); // the teacher of the film reads the file the way a browser does
     const bytes = readFileSync(new URL("../public/sample.docx", import.meta.url));
     const { blocks } = review(readDocx(bytes));
-    const mended = fixes(bytes).map((step): Step => ({ ...step, problem: blocks[step.path[0]].problems.find(({ part }) => "part" in step.fix && step.fix.part === part) }));
+    const mended = fixes(bytes).map((step): Step => ({
+      ...step,
+      problem: blocks[step.path[0]].problems.find(({ part }) => "part" in step.fix && step.fix.part === part),
+    }));
     steps = [{ path: [], fix: null, boxes: true }, ...mended];
   });
   after(close);
@@ -80,10 +101,25 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await dialog(page).getByText(DOOR, { exact: true }).last().waitFor();
       // Nothing but the dark is on the screen, wherever one looks, and nothing in it has a picture or a color.
       const seen = await dialog(page).evaluate((dark) => {
-        const outside = [0.02, 0.3, 0.6, 0.98].flatMap((x) => [0.02, 0.3, 0.6, 0.98].filter((y) => !document.elementsFromPoint(innerWidth * x, innerHeight * y)[0]?.closest("dialog") || !dark.checkVisibility()));
+        const outside = [0.02, 0.3, 0.6, 0.98].flatMap((x) =>
+          [0.02, 0.3, 0.6, 0.98].filter(
+            (y) => !document.elementsFromPoint(innerWidth * x, innerHeight * y)[0]?.closest("dialog") || !dark.checkVisibility(),
+          ),
+        );
         const parts = [dark, ...dark.querySelectorAll("*")];
-        const pictures = parts.filter((part) => /^(?:img|svg|canvas|picture|video|iframe|object)$/i.test(part.tagName) || getComputedStyle(part).backgroundImage !== "none");
-        const colors = new Set(parts.flatMap((part) => [getComputedStyle(part).color, getComputedStyle(part).backgroundColor]).filter((color) => { const [r, g, b] = color.match(/[\d.]+/g)!.map(Number); return Math.max(r, g, b) - Math.min(r, g, b) > 12; }));
+        const pictures = parts.filter(
+          (part) =>
+            /^(?:img|svg|canvas|picture|video|iframe|object)$/i.test(part.tagName) ||
+            getComputedStyle(part).backgroundImage !== "none",
+        );
+        const colors = new Set(
+          parts
+            .flatMap((part) => [getComputedStyle(part).color, getComputedStyle(part).backgroundColor])
+            .filter((color) => {
+              const [r, g, b] = color.match(/[\d.]+/g)!.map(Number);
+              return Math.max(r, g, b) - Math.min(r, g, b) > 12;
+            }),
+        );
         return { outside, pictures: pictures.length, colors: [...colors], behind: getComputedStyle(dark).backgroundColor };
       });
       assert.deepEqual(seen, { outside: [], pictures: 0, colors: [], behind: "rgb(0, 0, 0)" });
@@ -137,7 +173,10 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       }
       // Up leaves the box and reads the line before, which leads back to the first one.
       await page.keyboard.press("ArrowUp");
-      await words(page, "x equals the fraction with numerator negative b plus or minus the square root of b squared minus 4 a c and denominator 2 a");
+      await words(
+        page,
+        "x equals the fraction with numerator negative b plus or minus the square root of b squared minus 4 a c and denominator 2 a",
+      );
       await hasFocus(first);
       await page.keyboard.press("ArrowDown");
       await hasFocus(second);
@@ -161,7 +200,10 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       const off = await offer(page, 3);
       const speed = field(page, "Question 3, after Speed");
       // A voice that is still at the first sentence.
-      await page.evaluate(() => (speechSynthesis.speak = (line) => void (window.spoken.push(line.text), line.onstart?.({} as SpeechSynthesisEvent))));
+      await page.evaluate(
+        () =>
+          (speechSynthesis.speak = (line) => void (window.spoken.push(line.text), line.onstart?.({} as SpeechSynthesisEvent))),
+      );
       for (const before of [async () => {}, () => button(page, "Turn the voice off").click()]) {
         await off.press("Enter");
         await dialog(page).getByText(DOOR, { exact: true }).last().waitFor();
@@ -186,7 +228,10 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await words(page, END);
       await page.waitForTimeout(300);
       assert.equal((await spoken(page)).filter((said) => said === END).length, 1);
-      assert.equal(await dialog(page).getByText("Tab goes to the next box.", { exact: false }).filter({ visible: true }).count(), 0); // there is none
+      assert.equal(
+        await dialog(page).getByText("Tab goes to the next box.", { exact: false }).filter({ visible: true }).count(),
+        0,
+      ); // there is none
       await passesAxe(page, "at the end");
       await page.keyboard.press("ArrowUp"); // the keys still arrive, and lead back to the last line and its box
       await hasFocus(field(page, "Distance (m) where Time (s) is 2"));
@@ -257,7 +302,9 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
         await (await offer(page, 2)).press("Enter");
         await dialog(page).getByText("so the words show without sound").waitFor();
         await page.keyboard.press("ArrowDown");
-        await page.waitForFunction(() => document.querySelector("dialog p[aria-hidden]")!.firstChild!.textContent === "2. Find the value"); // the others are not there yet
+        await page.waitForFunction(
+          () => document.querySelector("dialog p[aria-hidden]")!.firstChild!.textContent === "2. Find the value",
+        ); // the others are not there yet
         await field(page, "Answer to 2.").waitFor({ timeout: 40_000 }); // as long as it takes to say the line
         await hasFocus(field(page, "Answer to 2."));
         assert.equal(await button(page, /^Turn the voice/).count(), 0);
@@ -275,7 +322,9 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
         assert.ok(width >= 100 && height >= 64, `${width} x ${height}`);
       }
       await passesAxe(page, "on a phone");
-      const [first, second] = ["Distance (m) where Time (s) is 1", "Distance (m) where Time (s) is 2"].map((name) => field(page, name));
+      const [first, second] = ["Distance (m) where Time (s) is 1", "Distance (m) where Time (s) is 2"].map((name) =>
+        field(page, name),
+      );
       await first.waitFor();
       await first.tap();
       await page.setViewportSize({ width: 375, height: 430 }); // what a keyboard leaves
@@ -284,7 +333,12 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
         box.evaluate((box) => {
           const { left, right, top, bottom } = box.getBoundingClientRect();
           const name = box.closest("dialog")!.querySelector("p[aria-hidden]")!.getBoundingClientRect();
-          return name.top >= 0 && document.elementFromPoint((left + right) / 2, bottom - 3) === box && top > name.bottom && box.closest("dialog")!.scrollWidth <= innerWidth;
+          return (
+            name.top >= 0 &&
+            document.elementFromPoint((left + right) / 2, bottom - 3) === box &&
+            top > name.bottom &&
+            box.closest("dialog")!.scrollWidth <= innerWidth
+          );
         });
       assert.ok(await withName(first));
       await next.tap(); // from the last box of a line to the next line, and to its box
@@ -292,7 +346,10 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       assert.ok(await withName(second));
       await second.fill("3");
       await before.tap();
-      await words(page, "row 3, Time (s), column 1, 1, Distance (m), column 2, Distance (m) where Time (s) is 1, table 1, row 3, edit, multi line");
+      await words(
+        page,
+        "row 3, Time (s), column 1, 1, Distance (m), column 2, Distance (m) where Time (s) is 1, table 1, row 3, edit, multi line",
+      );
       await on.tap();
       await hasFocus(page.getByRole("heading", { name: "You answered question 4 without seeing the page." }));
       assert.deepEqual(await page.locator("dd").allInnerTexts(), ["1.5", "3"]);
@@ -351,7 +408,11 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
 
       const [word] = await Promise.all([page.waitForEvent("download"), button(page, "Save the Word file").click()]);
       assert.equal(word.suggestedFilename(), "Sample worksheet fixed.docx");
-      await page.getByText("Look in your downloads for Sample worksheet fixed.docx. The new file was read again: 15 of 15 lines say what they should. Everything you did not fix is as it was.").waitFor();
+      await page
+        .getByText(
+          "Look in your downloads for Sample worksheet fixed.docx. The new file was read again: 15 of 15 lines say what they should. Everything you did not fix is as it was.",
+        )
+        .waitFor();
       const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Save the page for the student").click()]);
       assert.match(file.suggestedFilename(), /^Sample worksheet \d\d-\d\d-\d\d\.html$/);
       assert.equal(readFileSync(await file.path(), "utf8"), await page.locator("iframe").getAttribute("srcdoc"));
@@ -400,7 +461,10 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await finish(page);
       const { x, y } = (await button(page, "Save the page for the student").boundingBox())!;
       await page.mouse.click(x + 9, y + 9); // at once, wherever the button comes up
-      await Promise.all([page.waitForEvent("download", (file) => file.suggestedFilename().endsWith(".docx")), button(page, "Save the Word file").click()]);
+      await Promise.all([
+        page.waitForEvent("download", (file) => file.suggestedFilename().endsWith(".docx")),
+        button(page, "Save the Word file").click(),
+      ]);
       assert.deepEqual(saved, ["docx"]);
     }));
 

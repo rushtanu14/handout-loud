@@ -1,4 +1,14 @@
-import { Component, lazy, type ReactNode, StrictMode, Suspense, useDeferredValue, useLayoutEffect, useRef, ViewTransition } from "react";
+import {
+  Component,
+  lazy,
+  type ReactNode,
+  StrictMode,
+  Suspense,
+  useDeferredValue,
+  useLayoutEffect,
+  useRef,
+  ViewTransition,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDesk } from "@/lib/desk";
@@ -17,7 +27,8 @@ function App() {
   const { open, reading } = useDesk();
   useLayoutEffect(() => {
     // A phone's browser colors its own bar like this, and the start page is dark at noon too.
-    for (const bar of document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")) bar.content = getComputedStyle(document.body).backgroundColor;
+    for (const bar of document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]"))
+      bar.content = getComputedStyle(document.body).backgroundColor;
     if (shown.current === route) return;
     shown.current = route;
     scrollTo(0, 0);
@@ -25,7 +36,8 @@ function App() {
     title.tabIndex = -1;
     title.focus({ preventScroll: true }); // so a screen reader reads out the new page
   }, [route]);
-  // A worksheet that was just read turns the light on, and lamp.css has the movement. React holds a page's effects back until it is over, so no other way in may wait for it.
+  // A worksheet that was just read turns the light on, and lamp.css has the movement. React holds a page's effects back until it
+  // is over, so no other way in may wait for it.
   const lightOn = shown.current === "/" && route === "/worksheet" && !!open && open.name === reading && !byKeyboard();
   return (
     <ViewTransition default="none" update={lightOn ? "light-on" : "none"}>
@@ -43,7 +55,10 @@ class Broken extends Component<{ children: ReactNode }> {
     return (
       <main className="page py-16">
         <h1 className="text-4xl font-bold">Something on this page stopped working</h1>
-        <p className="mt-4 mb-8 max-w-[60ch] text-lg">Check your connection, then load the page again. A worksheet you had open is kept in this browser, with your fixes. If that does not help, open the file again from the start page.</p>
+        <p className="mt-4 mb-8 max-w-[60ch] text-lg">
+          Check your connection, then load the page again. A worksheet you had open is kept in this browser, with your fixes. If
+          that does not help, open the file again from the start page.
+        </p>
         <div className="flex flex-wrap gap-3">
           <Button variant="primary" onClick={() => location.reload()}>
             Load the page again

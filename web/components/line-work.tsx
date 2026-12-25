@@ -1,4 +1,5 @@
-// What can be done with one line: the form of its open spot, what was done to it with the way back, and its answer box. The list shows this under the line, the drawn page at its side.
+// What can be done with one line: the form of its open spot, what was done to it with the way back, and its answer box. The list
+// shows this under the line, the drawn page at its side.
 import { ArrowUUpLeftIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect } from "react";
 import { blockAt, isSideBySide } from "../../core/fix.ts";
@@ -32,24 +33,66 @@ export function LineWork({ bench, line, onFinish }: Props) {
   const before = open.steps.findLast((step) => step.path[0] === line && step.problem && !isBox(step));
   return (
     <>
-      {before && <Report bench={bench} line={line} steps={[before]} says={`Line ${line + 1} is ${before.fix ? "fixed" : "left as it is"}.`} />}
+      {before && (
+        <Report
+          bench={bench}
+          line={line}
+          steps={[before]}
+          says={`Line ${line + 1} is ${before.fix ? "fixed" : "left as it is"}.`}
+        />
+      )}
       {at && <BoxMenu bench={bench} line={line} />}
     </>
   );
 }
 
-/** What can be done about the boxes of a line that somebody went to. While the file has no place to answer, the words in the cells of a table can have one too. */
+/**
+ * What can be done about the boxes of a line that somebody went to. While the file has no place to answer, the words in the cells
+ * of a table can have one too.
+ */
 function BoxMenu({ bench, line }: Pick<Props, "bench" | "line">) {
   const { open, sheet, given, bare, stops, current, add, undo } = bench;
   const block = sheet.blocks[line];
   const none = open.steps.find(({ path, fix }) => path[0] === line && fix?.kind === "answer-space" && fix.lines === null);
-  if (none) return <Button className="justify-self-start" onClick={() => undo(line, none)}>Give the boxes back</Button>;
+  if (none)
+    return (
+      <Button className="justify-self-start" onClick={() => undo(line, none)}>
+        Give the boxes back
+      </Button>
+    );
   if (isSideBySide(block)) return given && <AnswerBox bench={bench} path={[line]} name={`line ${line + 1}`} />;
-  const filled = block.kind === "table" ? !bare && stops.some((stop) => stop.line === line && stop.pieces.some(({ box }) => box)) : hasBlank(block);
-  if (filled) return given && <Button className="justify-self-start" onClick={() => add(line, { path: [line], fix: { kind: "answer-space", lines: null } })}>No boxes here</Button>;
-  if (block.kind !== "table") return (given || bare || open.steps.some((step) => step.path[0] === line && isBox(step))) && mayAsk(block) && <AnswerBox bench={bench} path={[line]} name={`line ${line + 1}`} />;
+  const filled =
+    block.kind === "table"
+      ? !bare && stops.some((stop) => stop.line === line && stop.pieces.some(({ box }) => box))
+      : hasBlank(block);
+  if (filled)
+    return (
+      given && (
+        <Button
+          className="justify-self-start"
+          onClick={() => add(line, { path: [line], fix: { kind: "answer-space", lines: null } })}
+        >
+          No boxes here
+        </Button>
+      )
+    );
+  if (block.kind !== "table")
+    return (
+      (given || bare || open.steps.some((step) => step.path[0] === line && isBox(step))) &&
+      mayAsk(block) && <AnswerBox bench={bench} path={[line]} name={`line ${line + 1}`} />
+    );
   const { row = 0 } = current;
-  return bare && block.rows[row].flatMap((cell, c) => cell.map((words, k) => mayAsk(words) && <AnswerBox key={`${c} ${k}`} bench={bench} path={[line, row, c, k]} name={`"${clip(say(words), 4)}"`} />));
+  return (
+    bare &&
+    block.rows[row].flatMap((cell, c) =>
+      cell.map(
+        (words, k) =>
+          mayAsk(words) && (
+            <AnswerBox key={`${c} ${k}`} bench={bench} path={[line, row, c, k]} name={`"${clip(say(words), 4)}"`} />
+          ),
+      ),
+    )
+  );
 }
 
 interface ReportProps {
@@ -71,12 +114,25 @@ export function Report({ bench: { spots, add, undo, alike, openNext }, line, ste
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg">
       <p>{says}</p>
       {onFinish && (
-        <Button key={steps.map(({ path }) => path).join(" ")} autoFocus variant="primary" onClick={spots.length ? openNext : onFinish}>
+        <Button
+          key={steps.map(({ path }) => path).join(" ")}
+          autoFocus
+          variant="primary"
+          onClick={spots.length ? openNext : onFinish}
+        >
           {spots.length ? "Next spot" : "Finish"}
         </Button>
       )}
-      {same.length > 0 && <Button onClick={() => add(line, ...same)}>Same for {same.length === 1 ? "the other one" : `the ${same.length} others`} like it</Button>}
-      <Button variant="link" aria-label={more || !path.length ? undefined : `Undo the last change to line ${path[0] + 1}`} onClick={() => undo(line, ...steps)}>
+      {same.length > 0 && (
+        <Button onClick={() => add(line, ...same)}>
+          Same for {same.length === 1 ? "the other one" : `the ${same.length} others`} like it
+        </Button>
+      )}
+      <Button
+        variant="link"
+        aria-label={more || !path.length ? undefined : `Undo the last change to line ${path[0] + 1}`}
+        onClick={() => undo(line, ...steps)}
+      >
         <ArrowUUpLeftIcon aria-hidden />
         Undo
       </Button>
@@ -84,14 +140,25 @@ export function Report({ bench: { spots, add, undo, alike, openNext }, line, ste
   );
 }
 
-/** Whether the student may have to answer this line, so its box can be changed. The rules that add the boxes miss some. A picture may be a question itself, and a heading such as "Hypothesis" too. */
-const mayAsk = (block: Block): block is TextBlock => block.kind !== "table" && !hasBlank(block) && (block.answer !== undefined || block.parts.some((part) => part.type !== "image" || !part.decorative));
+/**
+ * Whether the student may have to answer this line, so its box can be changed. The rules that add the boxes miss some. A picture
+ * may be a question itself, and a heading such as "Hypothesis" too.
+ */
+const mayAsk = (block: Block): block is TextBlock =>
+  block.kind !== "table" &&
+  !hasBlank(block) &&
+  (block.answer !== undefined || block.parts.some((part) => part.type !== "image" || !part.decorative));
 
 /** `name` says what the box comes after. Problems side by side have a box each, and get the size together. */
 function AnswerBox({ bench: { open, sheet }, path, name }: { bench: Bench; path: Path; name: string }) {
   const block = blockAt(sheet, path) as TextBlock;
   const many = isSideBySide(block);
-  const size = many && block.answer !== null ? (block.parts.some((part) => part.type === "blank" && part.large) ? 3 : 1) : (block.answer ?? 0);
+  const size =
+    many && block.answer !== null
+      ? block.parts.some((part) => part.type === "blank" && part.large)
+        ? 3
+        : 1
+      : (block.answer ?? 0);
   const box = many ? "boxes" : "box";
   return (
     <label className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 text-lg">
@@ -101,7 +168,10 @@ function AnswerBox({ bench: { open, sheet }, path, name }: { bench: Bench; path:
         onChange={(event) => {
           const lines = Number(event.target.value) as 0 | 1 | 3;
           stop();
-          setSteps([...open.steps.filter((step) => step.path.join() !== path.join() || step.fix?.kind !== "answer-space"), { path, fix: { kind: "answer-space", lines } }]);
+          setSteps([
+            ...open.steps.filter((step) => step.path.join() !== path.join() || step.fix?.kind !== "answer-space"),
+            { path, fix: { kind: "answer-space", lines } },
+          ]);
         }}
       >
         <option value={0}>No {box}</option>
@@ -112,14 +182,30 @@ function AnswerBox({ bench: { open, sheet }, path, name }: { bench: Bench; path:
   );
 }
 
-/** What a spot about a place to answer says, and what the teacher can say to it. The first answer is ready under Enter. The other spots have a form in fix.tsx. */
-function aboutBox({ sheet, count }: Bench, { path, problem, box, said, part }: Spot): { why: string; answers: [label: string, step: Step][] } | undefined {
-  const give = (label: string, lines: 0 | 1 | 3 | null): [string, Step] => [label, { path: path.slice(0, 1), fix: { kind: "answer-space", lines }, problem }];
+/**
+ * What a spot about a place to answer says, and what the teacher can say to it. The first answer is ready under Enter. The other
+ * spots have a form in fix.tsx.
+ */
+function aboutBox(
+  { sheet, count }: Bench,
+  { path, problem, box, said, part }: Spot,
+): { why: string; answers: [label: string, step: Step][] } | undefined {
+  const give = (label: string, lines: 0 | 1 | 3 | null): [string, Step] => [
+    label,
+    { path: path.slice(0, 1), fix: { kind: "answer-space", lines }, problem },
+  ];
   if (box) {
-    const hears = said ? `The student hears "${said.trim()}" and has nowhere to type.` : part === undefined ? "There is nowhere to type the answer." : "The student hears nothing here, so nobody knows that there is something to fill in.";
+    const hears = said
+      ? `The student hears "${said.trim()}" and has nowhere to type.`
+      : part === undefined
+        ? "There is nowhere to type the answer."
+        : "The student hears nothing here, so nobody knows that there is something to fill in.";
     return {
       why: `${hears} Its box will be heard as "${sayWords(box.name)}".`,
-      answers: [[count === 1 ? "Put in the box" : `Put in all ${count} boxes`, { path: [], fix: null, boxes: true }], give("No boxes here", null)],
+      answers: [
+        [count === 1 ? "Put in the box" : `Put in all ${count} boxes`, { path: [], fix: null, boxes: true }],
+        give("No boxes here", null),
+      ],
     };
   }
   const { code, why } = problem!;
@@ -128,7 +214,10 @@ function aboutBox({ sheet, count }: Bench, { path, problem, box, said, part }: S
   const block = sheet.blocks[path[0]];
   const none = give("It needs no box", 0);
   if (block.kind === "table") return { why, answers: [none] };
-  return { why: `The student hears "${clip(say(block), 25)}" and has nowhere to type.`, answers: [give("Give it a small box", 1), give("Give it a large box", 3), none] };
+  return {
+    why: `The student hears "${clip(say(block), 25)}" and has nowhere to type.`,
+    answers: [give("Give it a small box", 1), give("Give it a large box", 3), none],
+  };
 }
 
 /** The form of the spot that is open. Escape closes it, and what was typed is kept. */
@@ -139,10 +228,18 @@ export function OpenSpot({ bench, spot }: { bench: Bench; spot: Spot }) {
   const place = aboutBox(bench, spot);
   useEffect(() => queueMicrotask(bringUpOpen), []); // once the rest of the page is in its place
   return (
-    <div className="@container grid w-full grid-cols-[minmax(0,1fr)] gap-2 text-lg" onKeyDown={(event) => event.key === "Escape" && !event.defaultPrevented && close()}>
+    <div
+      className="@container grid w-full grid-cols-[minmax(0,1fr)] gap-2 text-lg"
+      onKeyDown={(event) => event.key === "Escape" && !event.defaultPrevented && close()}
+    >
       <div className="flex items-start justify-between gap-3">
         <h2 className="py-1 text-xl font-bold">{kindOf(spot)}</h2>
-        <button type="button" aria-label="Close" onClick={close} className="-mt-1 -mr-2.5 grid size-11 shrink-0 place-items-center hover:bg-muted">
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={close}
+          className="-mt-1 -mr-2.5 grid size-11 shrink-0 place-items-center hover:bg-muted"
+        >
           <XIcon weight="bold" className="size-5" />
         </button>
       </div>

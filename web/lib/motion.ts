@@ -7,10 +7,15 @@ let keys = false;
 addEventListener("keydown", () => void (keys = true), true);
 addEventListener("pointerdown", () => void (keys = false), true);
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-/** Keys are pressed over and over, so what they change must change at once. The same goes for people who asked for less movement. */
+/**
+ * Keys are pressed over and over, so what they change must change at once. The same goes for people who asked for less movement.
+ */
 export const byKeyboard = () => keys || still.matches;
 
-/** For what comes up, or is moved `since` then, right where the teacher pressed. The second half of a double click comes before it is ready. */
+/**
+ * For what comes up, or is moved `since` then, right where the teacher pressed. The second half of a double click comes before it
+ * is ready.
+ */
 export function useReady(since?: string) {
   const [ready, setReady] = useState(false);
   useEffect(() => {

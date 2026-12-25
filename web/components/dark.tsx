@@ -1,4 +1,5 @@
-// "Lights off": the teacher does a question by ear. The screen is black, and on it are only the words being said and the box to answer in.
+// "Lights off": the teacher does a question by ear. The screen is black, and on it are only the words being said and the box to
+// answer in.
 import { type ComponentProps, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Box, Boxes } from "../../core/boxes.ts";
 import { sayBox } from "../../core/listen.ts";
@@ -8,7 +9,9 @@ import { byKeyboard } from "@/lib/motion";
 import { play, stop, useReadingAt, useVoiceState } from "@/lib/voice";
 import { echo, lineBefore, nextBox, type Place, questionsOf, readOn, stopsOf, type Typed } from "@/lib/walk";
 
-/** Said and shown before anything else. On a phone the first words have to come with the press itself, or the voice stays silent. */
+/**
+ * Said and shown before anything else. On a phone the first words have to come with the press itself, or the voice stays silent.
+ */
 const DOOR = "This tests your page. It is not what being blind is like.";
 const heardAt = ({ stop, box }: Place) => (box ? sayBox(box) : spoken(stop.pieces).trim());
 
@@ -52,7 +55,8 @@ export function Dark({ blocks, boxes, start, onLight }: Props) {
     const done = await play(text, answer ? `${text}, ${answer}` : text);
     if (!done || to.box) return;
     const next = readOn(stops, to);
-    if (next?.box) setPlace(next); // its name was heard with the line
+    if (next?.box)
+      setPlace(next); // its name was heard with the line
     else if (next) void go(next);
   }
   const back = () => void go(place ? lineBefore(stops, place) : first);
@@ -68,7 +72,8 @@ export function Dark({ blocks, boxes, start, onLight }: Props) {
     void play(DOOR, DOOR).then((done) => void (done && go(first)));
     // An iPhone lays its keyboard over the page, and only this tells how much is left to see.
     const view = visualViewport!;
-    const fit = () => view.scale === 1 && Object.assign(dialog.current!.style, { height: `${view.height}px`, top: `${view.offsetTop}px` });
+    const fit = () =>
+      view.scale === 1 && Object.assign(dialog.current!.style, { height: `${view.height}px`, top: `${view.offsetTop}px` });
     for (const type of ["resize", "scroll"]) view.addEventListener(type, fit);
     return () => {
       stop();
@@ -115,11 +120,21 @@ export function Dark({ blocks, boxes, start, onLight }: Props) {
       className={`top-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-[#000] text-band-foreground scheme-dark forced-color-adjust-none backdrop:bg-[#000] roomy:scroll-pb-48 ${fades ? "appear backdrop:animate-[appear_220ms]" : ""}`}
     >
       {/* An application: a screen reader hands every key to it. */}
-      <div ref={keys} role="application" aria-label="Lights off" tabIndex={-1} onKeyDown={press} className="flex min-h-full flex-col px-5 sm:px-22">
+      <div
+        ref={keys}
+        role="application"
+        aria-label="Lights off"
+        tabIndex={-1}
+        onKeyDown={press}
+        className="flex min-h-full flex-col px-5 sm:px-22"
+      >
         <p id="dark-how" className="sr-only">
-          {DOOR} A voice reads the page. Down and Up change the line, Tab goes to the next box, and Escape turns the light on. If your screen reader is talking too, the last button turns this voice off.
+          {DOOR} A voice reads the page. Down and Up change the line, Tab goes to the next box, and Escape turns the light on. If
+          your screen reader is talking too, the last button turns this voice off.
         </p>
-        <div className={`flex-1 pt-[8vh] pb-6 leading-[1.2] sm:pt-[18vh] ${words.length > 200 ? "text-[clamp(1.375rem,min(3vw,5vh),2.375rem)]" : "text-[clamp(1.75rem,min(4.7vw,7.5vh),3.75rem)]"}`}>
+        <div
+          className={`flex-1 pt-[8vh] pb-6 leading-[1.2] sm:pt-[18vh] ${words.length > 200 ? "text-[clamp(1.375rem,min(3vw,5vh),2.375rem)]" : "text-[clamp(1.75rem,min(4.7vw,7.5vh),3.75rem)]"}`}
+        >
           <p aria-hidden className="font-medium text-pretty wrap-break-word">
             {place ? <Words text={words} at={at} /> : DOOR}
           </p>
@@ -153,7 +168,12 @@ export function Dark({ blocks, boxes, start, onLight }: Props) {
           </div>
           <p className="empty:hidden">
             {voice === "none" && "This browser has no English voice of its own, so the words show without sound. "}
-            {!touch && (!box ? `Down and Up change the line.${next ? " Tab goes to the next box." : ""}` : box.rows ? "Type your answer. Escape turns the light on." : `Type your answer. Enter ${next ? "goes to the next box" : "turns the light on"}.`)}
+            {!touch &&
+              (!box
+                ? `Down and Up change the line.${next ? " Tab goes to the next box." : ""}`
+                : box.rows
+                  ? "Type your answer. Escape turns the light on."
+                  : `Type your answer. Enter ${next ? "goes to the next box" : "turns the light on"}.`)}
           </p>
           {voice !== "none" && (
             <button
@@ -217,5 +237,11 @@ function Field({ box: { name, rows }, onType, ...props }: FieldProps) {
 }
 
 function Key(props: ComponentProps<"button">) {
-  return <button type="button" className="min-h-14 rounded-control bg-band-foreground px-5 font-bold text-ink hover:bg-band-muted pointer-coarse:min-h-18 pointer-coarse:flex-1 pointer-coarse:px-1" {...props} />;
+  return (
+    <button
+      type="button"
+      className="min-h-14 rounded-control bg-band-foreground px-5 font-bold text-ink hover:bg-band-muted pointer-coarse:min-h-18 pointer-coarse:flex-1 pointer-coarse:px-1"
+      {...props}
+    />
+  );
 }

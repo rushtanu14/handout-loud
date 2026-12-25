@@ -1,12 +1,29 @@
-// The column in the installed Chrome: what one press does and takes back, and the form that hangs from its strip by a line of ink.
+// The column in the installed Chrome: what one press does and takes back, and the form that hangs from its strip by a line of
+// ink.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Page } from "playwright-core";
-import { button, close, hasFocus, inSight, openFile, openNext, openSample, PICTURE, sheet, skip, start, strip, visit } from "./testing.ts";
+import {
+  button,
+  close,
+  hasFocus,
+  inSight,
+  openFile,
+  openNext,
+  openSample,
+  PICTURE,
+  sheet,
+  skip,
+  start,
+  strip,
+  visit,
+} from "./testing.ts";
 
 /** The number on top and the strips on the page say the same. */
 async function stands(page: Page, count: number) {
-  await page.getByRole("heading", { name: count ? `${count} spot${count === 1 ? "" : "s"} a blind student would miss` : "No spots left" }).waitFor();
+  await page
+    .getByRole("heading", { name: count ? `${count} spot${count === 1 ? "" : "s"} a blind student would miss` : "No spots left" })
+    .waitFor();
   await page.waitForFunction((count) => document.querySelectorAll("[data-spot]").length === count, count);
 }
 const title = (page: Page) => page.locator("#standing");
@@ -17,7 +34,11 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
   before(start);
   after(close);
 
-  for (const viewport of [{ width: 1280, height: 800 }, { width: 1024, height: 768 }, { width: 375, height: 812 }]) {
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 1024, height: 768 },
+    { width: 375, height: 812 },
+  ]) {
     test(`what was done is in sight, with the way on and the way back, at ${viewport.width} px`, () =>
       visit({ viewport, reducedMotion: "reduce" }, async (page) => {
         await openSample(page);
@@ -63,7 +84,10 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
       await openSample(page);
       await button(page, /^Play Now "Part B/).click();
       await page.waitForFunction(() => window.spoken.length === 2);
-      assert.deepEqual(await page.evaluate(() => window.spoken), ["Part B: Reading a graph", "heading level 2, Part B: Reading a graph"]);
+      assert.deepEqual(await page.evaluate(() => window.spoken), [
+        "Part B: Reading a graph",
+        "heading level 2, Part B: Reading a graph",
+      ]);
     }));
 
   test("a form hangs from its strip, and Tab goes from the strip through the form to the next one", () =>
@@ -74,11 +98,17 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
         await one.click();
         await page.locator(".hung").waitFor();
         const wrong = await one.evaluate((button) => {
-          const [sheet, strip, ink, form] = [button.closest("ol")!.parentElement!, [button, ...button.querySelectorAll(".strip")].at(-1)!, document.querySelector(".ink-line")!, document.querySelector(".hung")!].map((part) => part.getBoundingClientRect());
+          const [sheet, strip, ink, form] = [
+            button.closest("ol")!.parentElement!,
+            [button, ...button.querySelectorAll(".strip")].at(-1)!,
+            document.querySelector(".ink-line")!,
+            document.querySelector(".hung")!,
+          ].map((part) => part.getBoundingClientRect());
           const close = (a: number, b: number) => Math.abs(a - b) <= 1;
           return Object.entries({
             "the line starts at the strip": close(ink.left, strip.right) && ink.top > strip.top && ink.top < strip.bottom + 2,
-            "the line ends where the form starts": close(ink.right, sheet.right) && close(form.left, sheet.right) && ink.top === form.top,
+            "the line ends where the form starts":
+              close(ink.right, sheet.right) && close(form.left, sheet.right) && ink.top === form.top,
             "the form is in the window": form.right <= innerWidth,
           }).filter(([, right]) => !right);
         });
@@ -92,7 +122,11 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
 
       await strip(page, "red line").press("Enter");
       await hasFocus(page.getByLabel("Say it without color"));
-      for (const next of [button(page, "Use these words"), button(page, "Leave it as it is"), strip(page, "graph on the right")]) {
+      for (const next of [
+        button(page, "Use these words"),
+        button(page, "Leave it as it is"),
+        strip(page, "graph on the right"),
+      ]) {
         await page.keyboard.press("Tab");
         await hasFocus(next);
       }
@@ -103,12 +137,19 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
       visit({ viewport: { width, height: 768 }, reducedMotion: "reduce" }, async (page) => {
         await openSample(page);
         await stands(page, 14);
-        const [sheet, column] = await page.evaluate(() => [".sheet", ".column:not([hidden])"].map((part) => document.querySelector(part)!.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+        const [sheet, column] = await page.evaluate(() =>
+          [".sheet", ".column:not([hidden])"]
+            .map((part) => document.querySelector(part)!.getBoundingClientRect())
+            .map(({ left, right }) => ({ left, right })),
+        );
         assert.ok(sheet.left > 0 && sheet.right < column.left, JSON.stringify([sheet, column]));
       }));
   }
 
-  for (const viewport of [{ width: 900, height: 600 }, { width: 1020, height: 745 }]) {
+  for (const viewport of [
+    { width: 900, height: 600 },
+    { width: 1020, height: 745 },
+  ]) {
     test(`where the column lies over the sheet, a strip slides out beside its form, at ${viewport.width} px`, () =>
       visit({ viewport, reducedMotion: "reduce" }, async (page) => {
         await openSample(page);
@@ -118,7 +159,13 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
         for (const one of await page.locator("[data-spot]").all()) {
           await one.evaluate((strip: HTMLElement) => strip.click()); // it may lie under the column
           await page.locator(".column form").waitFor();
-          assert.ok(await one.evaluate((strip) => strip.getBoundingClientRect().right < document.querySelector(".column form")!.closest(".column")!.getBoundingClientRect().left));
+          assert.ok(
+            await one.evaluate(
+              (strip) =>
+                strip.getBoundingClientRect().right <
+                document.querySelector(".column form")!.closest(".column")!.getBoundingClientRect().left,
+            ),
+          );
           const field = page.locator(".column form :focus").first();
           await field.waitFor(); // the one for a formula takes a moment
           assert.ok(await inSight(field), (await one.getAttribute("aria-label"))!);
@@ -161,7 +208,14 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
       await openFile(page, "Sums.docx", SUMS);
       await button(page, "Do these 4").click();
       const boxes = page.locator(".strip.box");
-      const heard = (count: number) => assert.doesNotReject(page.waitForFunction((count) => document.querySelector("section[aria-label=Listen]")!.textContent!.split("multi line").length === count + 1, count));
+      const heard = (count: number) =>
+        assert.doesNotReject(
+          page.waitForFunction(
+            (count) =>
+              document.querySelector("section[aria-label=Listen]")!.textContent!.split("multi line").length === count + 1,
+            count,
+          ),
+        );
       await boxes.nth(3).waitFor();
       await page.locator('[data-stop="2"]').click();
       const size = page.getByLabel("Answer boxes for line 2");
@@ -208,12 +262,22 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
 
   test("a long pile shows its first rows and the others on request, and every row leads to its own line", () =>
     visit({}, async (page) => {
-      await openFile(page, "Colors.docx", sheet(...Array.from({ length: 9 }, (_, i) => `Look at the red line in part ${i + 1}.`), "Which part is the longest? ____"));
+      await openFile(
+        page,
+        "Colors.docx",
+        sheet(
+          ...Array.from({ length: 9 }, (_, i) => `Look at the red line in part ${i + 1}.`),
+          "Which part is the longest? ____",
+        ),
+      );
       await stands(page, 10); // with the box
       const rows = yours(page).getByRole("listitem");
       assert.equal(await rows.count(), 5);
       await page.getByText("The other 4", { exact: true }).click();
-      assert.deepEqual(await rows.allInnerTexts(), Array.from({ length: 9 }, (_, i) => `Needs color to follow\n"red line", line ${i + 1}`));
+      assert.deepEqual(
+        await rows.allInnerTexts(),
+        Array.from({ length: 9 }, (_, i) => `Needs color to follow\n"red line", line ${i + 1}`),
+      );
       await rows.nth(7).click();
       assert.equal(await page.getByLabel("Say it without color").inputValue(), "Look at the red line in part 8.");
       await button(page, "Leave it as it is").click();
@@ -238,10 +302,21 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
 
   test("two columns to match: the right one goes under the left one, and taking that back takes back what was done to its lines since", () =>
     visit({ reducedMotion: "reduce" }, async (page) => {
-      await openFile(page, "Units.docx", sheet("Match each unit.", "____ 1. newton\tA. mass", "____ 2. kilogram\tB. force, shown in red", "Which one is a unit of force? ____"));
+      await openFile(
+        page,
+        "Units.docx",
+        sheet(
+          "Match each unit.",
+          "____ 1. newton\tA. mass",
+          "____ 2. kilogram\tB. force, shown in red",
+          "Which one is a unit of force? ____",
+        ),
+      );
       await stands(page, 5);
       await strip(page, /^newton/).click();
-      const straight = page.getByText('The student hears "1. newton A. mass" straight across, as if the two sides belong together.');
+      const straight = page.getByText(
+        'The student hears "1. newton A. mass" straight across, as if the two sides belong together.',
+      );
       await straight.waitFor();
       await button(page, "Left side first, then the right").click();
       await page.getByText("Fixed. The student hears the left side first, then the right.", { exact: true }).waitFor();
@@ -262,14 +337,23 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
     visit({}, async (page) => {
       await openSample(page);
       await stands(page, 14);
-      const moving = () => page.evaluate(() => document.getAnimations().map((one) => ((one.effect as KeyframeEffect).target as Element).className));
+      const moving = () =>
+        page.evaluate(() => document.getAnimations().map((one) => ((one.effect as KeyframeEffect).target as Element).className));
       const all = () => page.evaluate(() => Promise.allSettled(document.getAnimations().map(({ finished }) => finished)));
       await all(); // the first ones rise when the page opens
       await button(page, "Do these 10").click();
       await page.locator(".sink").first().waitFor({ state: "attached" });
-      const waits = await page.locator(".sink").evaluateAll((strips) => strips.map((strip) => [strip.getBoundingClientRect().top, parseFloat(getComputedStyle(strip).animationDelay)]).sort(([a], [b]) => a - b).map(([, wait]) => wait));
+      const waits = await page.locator(".sink").evaluateAll((strips) =>
+        strips
+          .map((strip) => [strip.getBoundingClientRect().top, parseFloat(getComputedStyle(strip).animationDelay)])
+          .sort(([a], [b]) => a - b)
+          .map(([, wait]) => wait),
+      );
       assert.equal(waits.length, 10);
-      assert.deepEqual(waits, waits.toSorted((a, b) => a - b));
+      assert.deepEqual(
+        waits,
+        waits.toSorted((a, b) => a - b),
+      );
       assert.ok(waits[0] < waits.at(-1)! && waits.at(-1)! <= 0.8);
       await all();
       assert.equal(await page.locator(".sink:visible").count(), 0);

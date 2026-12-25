@@ -15,35 +15,58 @@ function blockIn(blocks: Block[], [i, row, column, ...rest]: Path): Block {
 }
 export const blockAt = (worksheet: Worksheet, path: Path) => blockIn(worksheet.blocks, path);
 
-/** `change` gets the blocks at the end of the path, and which of them it is about. After those of a table cell come the lettered lines that go with it. */
+/**
+ * `change` gets the blocks at the end of the path, and which of them it is about. After those of a table cell come the lettered
+ * lines that go with it.
+ */
 function swap(blocks: Block[], [i, row, column, ...rest]: Path, change: (siblings: Block[], i: number) => Block[]): Block[] {
   if (row === undefined) return change(blocks, i);
   const table = blocks[i] as TableBlock;
   const cell = table.rows[row][column];
   const lines = listsOf(table).get(cell) ?? cell;
   const changed = swap(lines, rest, change);
-  const [was, letters] = [lines, changed].map((list) => list.slice(cell.length).flatMap((b) => (b.kind === 'table' ? b.rows[0] : [])));
-  const now = new Map([[cell, changed.slice(0, cell.length)], ...was.map((inside, k): [Block[], Block[]] => [inside, letters[k]])]);
+  const [was, letters] = [lines, changed].map((list) =>
+    list.slice(cell.length).flatMap((b) => (b.kind === 'table' ? b.rows[0] : [])),
+  );
+  const now = new Map([
+    [cell, changed.slice(0, cell.length)],
+    ...was.map((inside, k): [Block[], Block[]] => [inside, letters[k]]),
+  ]);
   return blocks.with(i, { ...table, rows: table.rows.map((cells) => cells.map((inside) => now.get(inside) ?? inside)) });
 }
 
 /** What the fix of that name does to each line of two columns. */
 export function columnSteps(worksheet: Worksheet, path: Path): { path: Path; fix: Extract<Fix, { kind: 'reword' }> }[] {
-  const cell = path.length > 1 ? (blockAt(worksheet, path.slice(0, -3)) as TableBlock).rows[path.at(-3)!][path.at(-2)!] : worksheet.blocks;
-  return (columnsAt(cell, path.at(-1)!)?.lines ?? []).map(([part, text], k) => ({ path: path.with(-1, path.at(-1)! + k), fix: { kind: 'reword', part, text } }));
+  const cell =
+    path.length > 1 ? (blockAt(worksheet, path.slice(0, -3)) as TableBlock).rows[path.at(-3)!][path.at(-2)!] : worksheet.blocks;
+  return (columnsAt(cell, path.at(-1)!)?.lines ?? []).map(([part, text], k) => ({
+    path: path.with(-1, path.at(-1)! + k),
+    fix: { kind: 'reword', part, text },
+  }));
 }
 
-/** "1. 5 + 3 =    2. 6 + 2 =": each problem of the line got a place of its own when the file was read. The file does not say how large, so the teacher can. */
-export const isSideBySide = (b: Block) => b.kind !== 'table' && !!label(b) && b.parts.filter((part) => part.type === 'blank').length > 1 && b.parts.some((part) => part.type === 'blank' && part.added);
+/**
+ * "1. 5 + 3 =    2. 6 + 2 =": each problem of the line got a place of its own when the file was read. The file does not say how
+ * large, so the teacher can.
+ */
+export const isSideBySide = (b: Block) =>
+  b.kind !== 'table' &&
+  !!label(b) &&
+  b.parts.filter((part) => part.type === 'blank').length > 1 &&
+  b.parts.some((part) => part.type === 'blank' && part.added);
 
 export function applyFix(worksheet: Worksheet, path: Path, fix: Fix): Worksheet {
-  if (fix.kind === 'columns') return columnSteps(worksheet, path).reduce((now, step) => applyFix(now, step.path, step.fix), worksheet);
+  if (fix.kind === 'columns')
+    return columnSteps(worksheet, path).reduce((now, step) => applyFix(now, step.path, step.fix), worksheet);
   const block = blockAt(worksheet, path);
-  return { ...worksheet, blocks: swap(worksheet.blocks, path, (siblings, i) => {
-    if (fix.kind === 'letters') return withLetters(siblings, i, fix.are);
-    const now = siblings.with(i, fixed(worksheet, block, fix));
-    return fix.kind === 'blanks' ? withBlanks(siblings, now, i) : now;
-  }) };
+  return {
+    ...worksheet,
+    blocks: swap(worksheet.blocks, path, (siblings, i) => {
+      if (fix.kind === 'letters') return withLetters(siblings, i, fix.are);
+      const now = siblings.with(i, fixed(worksheet, block, fix));
+      return fix.kind === 'blanks' ? withBlanks(siblings, now, i) : now;
+    }),
+  };
 }
 
 function fixed(worksheet: Worksheet, block: Block, fix: Exclude<Fix, { kind: 'letters' | 'columns' }>): Block {
@@ -57,28 +80,46 @@ function fixed(worksheet: Worksheet, block: Block, fix: Exclude<Fix, { kind: 'le
   if (fix.kind === 'answer-space') {
     if (!isSideBySide(block)) return { ...block, answer: fix.lines };
     // Room after the line would be one box more.
-    return { ...block, answer: fix.lines ? undefined : null, parts: block.parts.map((part) => (part.type === 'blank' ? { ...part, large: fix.lines === 3 } : part)) };
+    return {
+      ...block,
+      answer: fix.lines ? undefined : null,
+      parts: block.parts.map((part) => (part.type === 'blank' ? { ...part, large: fix.lines === 3 } : part)),
+    };
   }
 
   // From the last one, so the parts before it keep their place.
-  if (fix.kind === 'blanks') return fix.blanks.reduceRight<Block>((now, [part, text]) => fixed(worksheet, now, { kind: 'reword', part, text }), block);
+  if (fix.kind === 'blanks')
+    return fix.blanks.reduceRight<Block>((now, [part, text]) => fixed(worksheet, now, { kind: 'reword', part, text }), block);
 
   const part = block.parts[fix.part];
-  if (fix.kind === 'equation') return withEquation(block, fix.part, { type: 'math', mathml: safeMathml(fix.mathml), problems: [] }, fix.found, fix.from);
+  if (fix.kind === 'equation')
+    return withEquation(block, fix.part, { type: 'math', mathml: safeMathml(fix.mathml), problems: [] }, fix.found, fix.from);
   if (fix.kind === 'reword') {
     if (part?.type !== 'text') throw new TypeError('Only words can be reworded.');
-    let n = Math.max(0, ...Array.from(textBlocks([...worksheet.blocks, block]), (b) => b.block.parts).flat().map((p) => (p.type === 'blank' ? p.n : 0)));
+    let n = Math.max(
+      0,
+      ...Array.from(textBlocks([...worksheet.blocks, block]), (b) => b.block.parts)
+        .flat()
+        .map((p) => (p.type === 'blank' ? p.n : 0)),
+    );
     const [from, to] = wordsAround(block.parts, fix.part);
     const words = reworded(block.parts.slice(from, to) as TextPart[], fix.text, !!part.struck);
     return { ...block, parts: block.parts.toSpliced(from, to - from, ...cutBlanks(words, () => ++n)) };
   }
   if (fix.kind === 'minus' || fix.kind === 'ratio') {
-    const [typed, real, name] = fix.kind === 'minus' ? [/[-–—]/, '−', 'dash'] as const : [/:/, '∶', 'colon'] as const; // the sign on the keyboard, and the one that is said
+    const [typed, real, name] = fix.kind === 'minus' ? ([/[-–—]/, '−', 'dash'] as const) : ([/:/, '∶', 'colon'] as const); // the sign on the keyboard, and the one that is said
     if (part?.type !== 'text' || !typed.test(part.text[fix.from])) throw new TypeError(`There is no ${name} here.`);
-    return { ...block, parts: block.parts.with(fix.part, { ...part, text: `${part.text.slice(0, fix.from)}${real}${part.text.slice(fix.from + 1)}` }) };
+    return {
+      ...block,
+      parts: block.parts.with(fix.part, {
+        ...part,
+        text: `${part.text.slice(0, fix.from)}${real}${part.text.slice(fix.from + 1)}`,
+      }),
+    };
   }
   if (part?.type !== 'image') throw new TypeError('Only a picture can be described.');
-  const described = fix.kind === 'describe' ? { alt: fix.text.trim(), decorative: false, checked: true as const } : { alt: '', decorative: true };
+  const described =
+    fix.kind === 'describe' ? { alt: fix.text.trim(), decorative: false, checked: true as const } : { alt: '', decorative: true };
   return { ...block, parts: block.parts.with(fix.part, { ...part, ...described }) };
 }
 
@@ -91,24 +132,39 @@ export function ends<A, B>(a: ArrayLike<A>, b: ArrayLike<B>, same: (a: A, b: B) 
   return [front, back];
 }
 
-/** Where a line in other words differs from the old one: each stretch of the old line that goes, and the words that come there. A word goes as a whole. */
+/**
+ * Where a line in other words differs from the old one: each stretch of the old line that goes, and the words that come there. A
+ * word goes as a whole.
+ */
 export function changes(was: string, now: string): [from: number, to: number, words: string][] {
-  const [a, b] = [was, now].map((text) => Array.from(text.matchAll(/[\p{L}\p{M}\p{N}]+|[^\s\p{L}\p{M}\p{N}]/gu), (m) => ({ word: m[0], start: m.index, end: m.index + m[0].length })));
+  const [a, b] = [was, now].map((text) =>
+    Array.from(text.matchAll(/[\p{L}\p{M}\p{N}]+|[^\s\p{L}\p{M}\p{N}]/gu), (m) => ({
+      word: m[0],
+      start: m.index,
+      end: m.index + m[0].length,
+    })),
+  );
   const [front, back] = ends(a, b, (x, y) => x.word === y.word);
-  // shortcut: only the first thousand words after the first change are compared, and the rest counts as new. Enough for any line of a worksheet.
+  // shortcut: only the first thousand words after the first change are compared, and the rest counts as new. Enough for any line
+  // of a worksheet.
   const [old, next] = [a, b].map((words) => words.slice(front, words.length - back).slice(0, 1000));
   /** How many words can stay at most, from these two on. */
   const most = Array.from({ length: old.length + 1 }, () => new Uint16Array(next.length + 1));
-  for (let i = old.length; i--; ) for (let j = next.length; j--; ) most[i][j] = old[i].word === next[j].word ? most[i + 1][j + 1] + 1 : Math.max(most[i + 1][j], most[i][j + 1]);
+  for (let i = old.length; i--;)
+    for (let j = next.length; j--;)
+      most[i][j] = old[i].word === next[j].word ? most[i + 1][j + 1] + 1 : Math.max(most[i + 1][j], most[i][j + 1]);
 
   const stay = a.slice(0, front).map((word, i) => [word, b[i]]);
-  for (let i = 0, j = 0; i < old.length && j < next.length; ) {
+  for (let i = 0, j = 0; i < old.length && j < next.length;) {
     if (old[i].word === next[j].word) stay.push([old[i++], next[j++]]);
     else if (most[i + 1][j] >= most[i][j + 1]) i++;
     else j++;
   }
   stay.push(...a.slice(a.length - back).map((word, i) => [word, b[b.length - back + i]]));
-  stay.push([{ word: '', start: was.length, end: 0 }, { word: '', start: now.length, end: 0 }]);
+  stay.push([
+    { word: '', start: was.length, end: 0 },
+    { word: '', start: now.length, end: 0 },
+  ]);
 
   let [from, at] = [0, 0];
   return stay.flatMap(([x, y]): [number, number, string][] => {
@@ -119,7 +175,10 @@ export function changes(was: string, now: string): [from: number, to: number, wo
   });
 }
 
-/** The words that stay keep their look. New ones get the look that all the words they replace have, or else the words on both sides of them. */
+/**
+ * The words that stay keep their look. New ones get the look that all the words they replace have, or else the words on both
+ * sides of them.
+ */
 function reworded(was: TextPart[], text: string, crossedOut: boolean): TextPart[] {
   const cut = (from: number, to: number): TextPart[] => {
     let at = 0;
@@ -140,7 +199,11 @@ function reworded(was: TextPart[], text: string, crossedOut: boolean): TextPart[
     cut(at, from).forEach(add);
     const old = cut(from, to).filter((part) => part.text.trim());
     const like = old.length ? old : cut(from - 1, to + 1);
-    const look = Object.fromEntries(Object.entries(like[0]).filter(([key, value]) => key !== 'struck' && like.every((part) => part[key as keyof TextPart] === value)));
+    const look = Object.fromEntries(
+      Object.entries(like[0]).filter(
+        ([key, value]) => key !== 'struck' && like.every((part) => part[key as keyof TextPart] === value),
+      ),
+    );
     if (words) add({ ...look, type: 'text', text: words });
     at = to;
   }
@@ -153,7 +216,10 @@ function withEquation(block: TextBlock, at: number, equation: Part, found?: stri
   if (!part || part.type === 'blank') throw new TypeError('There is nothing here to turn into an equation.');
   const here = typedMath(block.parts).filter(({ from, to }) => at >= from[0] && at <= to[0]);
   // An equation put in beside it may have taken the "+" that made it math. Then its own words still say where it is.
-  const own = part.type === 'text' && found && part.text.startsWith(found, offset) ? { from: [at, offset] as const, to: [at, offset + found.length] as const } : undefined;
+  const own =
+    part.type === 'text' && found && part.text.startsWith(found, offset)
+      ? { from: [at, offset] as const, to: [at, offset + found.length] as const }
+      : undefined;
   const typed = here.find(({ text, from }) => text === found && from[0] === at && from[1] >= offset) ?? own ?? here[0];
   let parts = block.parts.with(at, equation);
   if (part.type === 'text' && typed) {
@@ -172,20 +238,38 @@ function withEquation(block: TextBlock, at: number, equation: Part, found?: stri
 
 /**
  * Where each block of a worksheet is in a later copy of the same file, for the blocks that did not change. Their fixes still fit.
- * A line that is there once is known by its words. One that comes back, such as "Use the red line." under every graph, is known by its
+ * A line that is there once is known by its words. One that comes back, such as "Use the red line." under every graph, is known
+ * by its
  * place between those, and only when it is there as often as before. Words for one graph must never land under another.
  */
 export function sameBlocks(was: Block[], now: Block[]): Map<number, number> {
-  // Numbers and room to write depend on the lines around a block, and `id`, `checked` and `large` on how it was fixed, so they do not count as a change.
-  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'space', 'number', 'sub', 'part', 'asks', 'about', 'id', 'checked', 'large'].includes(key) ? undefined : key === 'list' ? value?.level : value));
+  // Numbers and room to write depend on the lines around a block, and `id`, `checked` and `large` on how it was fixed, so they do
+  // not count as a change.
+  const text = (block: Block) =>
+    JSON.stringify(block, (key, value) =>
+      ['n', 'answer', 'space', 'number', 'sub', 'part', 'asks', 'about', 'id', 'checked', 'large'].includes(key)
+        ? undefined
+        : key === 'list'
+          ? value?.level
+          : value,
+    );
   const [before, after] = [was.map(text), now.map(text)];
   const places = new Map<number, number>();
-  const between = (lines: string[], from: number, to: number) => Map.groupBy(Array.from(lines.slice(from + 1, to).keys(), (k) => from + 1 + k), (i) => lines[i]);
+  const between = (lines: string[], from: number, to: number) =>
+    Map.groupBy(
+      Array.from(lines.slice(from + 1, to).keys(), (k) => from + 1 + k),
+      (i) => lines[i],
+    );
   function match([i, at]: number[], [j, to]: number[], most = Infinity) {
     const here = between(after, at, to);
-    for (const [line, copies] of between(before, i, j)) if (copies.length <= most && here.get(line)?.length === copies.length) copies.forEach((n, k) => places.set(n, here.get(line)![k]));
+    for (const [line, copies] of between(before, i, j))
+      if (copies.length <= most && here.get(line)?.length === copies.length)
+        copies.forEach((n, k) => places.set(n, here.get(line)![k]));
   }
-  const [top, end] = [[-1, -1], [was.length, now.length]];
+  const [top, end] = [
+    [-1, -1],
+    [was.length, now.length],
+  ];
   match(top, end, 1);
 
   const known = [top, ...places, end];

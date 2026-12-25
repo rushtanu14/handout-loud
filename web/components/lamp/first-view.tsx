@@ -1,4 +1,5 @@
-// What the start page shows first: a worksheet on a table, in three lights. It keeps no state, so the build can write it into the page before any script has run.
+// What the start page shows first: a worksheet on a table, in three lights. It keeps no state, so the build can write it into the
+// page before any script has run.
 import { PlayIcon, StopIcon } from "@phosphor-icons/react";
 import type { CSSProperties, MouseEvent, ReactNode, Ref } from "react";
 import { Heard } from "@/components/heard";
@@ -14,13 +15,15 @@ export const WIDE = "(min-width: 56.25em) and (min-height: 30em) and (min-aspect
 const LIGHTS = {
   paper: {
     name: "On paper",
-    scene: "The sample worksheet on a table in the evening. Question 3 asks for a speed, with a blank to fill in, a graph and a formula.",
+    scene:
+      "The sample worksheet on a table in the evening. Question 3 asks for a speed, with a blank to fill in, a graph and a formula.",
     line: 'On paper, this line is "Speed", a blank to fill in, and "m/s".',
     label: "What the paper says",
   },
   loud: {
     name: "Out loud",
-    scene: "The sample worksheet under one lamp. Yellow domes cover the blank after Speed, the graph and the formula, because a blind student would miss them.",
+    scene:
+      "The sample worksheet under one lamp. Yellow domes cover the blank after Speed, the graph and the formula, because a blind student would miss them.",
     line: 'Out loud, this line is "Speed, m slash s". Nothing is said for the blank.',
     label: "What a blind student hears",
   },
@@ -31,7 +34,9 @@ const LIGHTS = {
     label: "What the student hears now",
   },
 };
-/** "first" is the light before any script has run. It looks like "paper", and like "loud" for people who asked for less movement. */
+/**
+ * "first" is the light before any script has run. It looks like "paper", and like "loud" for people who asked for less movement.
+ */
 export type Light = keyof typeof LIGHTS | "first";
 
 interface Props {
@@ -71,16 +76,47 @@ interface Props {
 
 const shares = Object.fromEntries(
   (["wide", "tall"] as const).flatMap((view) => [
-    ...(["blank", "from", "to"] as const).flatMap((point) => [[`--${view}-${point}-x`, places[view][point][0]], [`--${view}-${point}-y`, places[view][point][1]]]),
+    ...(["blank", "from", "to"] as const).flatMap((point) => [
+      [`--${view}-${point}-x`, places[view][point][0]],
+      [`--${view}-${point}-y`, places[view][point][1]],
+    ]),
     [`--${view}-sheet`, places[view].sheet.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(", ")],
   ]),
 ) as CSSProperties;
 
-export function FirstView({ light = "first", from, still, third, at = -1, over, reading, tried, silent, kept, scene, onSample, onFile, onSheet, onPlay, onLight, onThird, notes, children }: Props) {
+export function FirstView({
+  light = "first",
+  from,
+  still,
+  third,
+  at = -1,
+  over,
+  reading,
+  tried,
+  silent,
+  kept,
+  scene,
+  onSample,
+  onFile,
+  onSheet,
+  onPlay,
+  onLight,
+  onThird,
+  notes,
+  children,
+}: Props) {
   const says = LIGHTS[light === "first" ? "loud" : light]; // whoever listens hears about the domes from the start, and not that the light changed by itself
   const fixed = light === "fixed";
   return (
-    <div id={onSample ? undefined : "sample"} className="lamp" data-light={light} data-from={from} data-still={still || undefined} data-over={over || undefined} style={shares}>
+    <div
+      id={onSample ? undefined : "sample"}
+      className="lamp"
+      data-light={light}
+      data-from={from}
+      data-still={still || undefined}
+      data-over={over || undefined}
+      style={shares}
+    >
       <SiteHeader>
         {kept && (
           <a href="#kept" className="inline-flex min-h-11 items-center underline underline-offset-4">
@@ -94,17 +130,36 @@ export function FirstView({ light = "first", from, still, third, at = -1, over, 
             <h1>Hear your Word worksheet before a student does.</h1>
             <div className="lamp-line" data-busy={!!reading || over || undefined}>
               <p>
-                Yellow domes, like those on a train platform, mark what a blind student would miss. <span>Fix them and hand out one page everyone can complete.</span>
+                Yellow domes, like those on a train platform, mark what a blind student would miss.{" "}
+                <span>Fix them and hand out one page everyone can complete.</span>
               </p>
-              <p role="status">{reading ? `Reading ${reading}` : over ? "Let go to open it" : !onSample && <span className="lamp-early">Reading the sample</span>}</p>
+              <p role="status">
+                {reading
+                  ? `Reading ${reading}`
+                  : over
+                    ? "Let go to open it"
+                    : !onSample && <span className="lamp-early">Reading the sample</span>}
+              </p>
             </div>
             <div className="lamp-do">
               {/* A real field and a real link, so a press counts while the script is still loading. lamp.tsx goes on with it. */}
               <label data-disabled={reading ? "" : undefined} className={buttonVariants({ variant: "primary" })}>
                 Open your own Word file
-                <input type="file" accept=".docx" aria-disabled={!!reading} onClick={(event) => reading && event.preventDefault()} onChange={(event) => onFile?.(event.target)} />
+                <input
+                  type="file"
+                  accept=".docx"
+                  aria-disabled={!!reading}
+                  onClick={(event) => reading && event.preventDefault()}
+                  onChange={(event) => onFile?.(event.target)}
+                />
               </label>
-              <Button nativeButton={false} render={<a href="#sample" />} disabled={!!reading} focusableWhenDisabled onClick={onSample}>
+              <Button
+                nativeButton={false}
+                render={<a href="#sample" />}
+                disabled={!!reading}
+                focusableWhenDisabled
+                onClick={onSample}
+              >
                 Try the sample{tried && " from the start"}
               </Button>
             </div>
@@ -112,7 +167,9 @@ export function FirstView({ light = "first", from, still, third, at = -1, over, 
               Free, no account. Your file stays in this browser. <PageLink to="/about">Limits and privacy</PageLink>
             </p>
             <noscript>
-              <style>{".lamp { --loud: 1 !important } .lamp-do, .lamp-band button, .lamp-switch { display: none !important }"}</style>
+              <style>
+                {".lamp { --loud: 1 !important } .lamp-do, .lamp-band button, .lamp-switch { display: none !important }"}
+              </style>
               <p className="lamp-note">Handout Loud reads your worksheet inside this browser, so it needs JavaScript to be on.</p>
             </noscript>
             <div className="lamp-notes">{notes}</div>
@@ -168,7 +225,12 @@ export function FirstView({ light = "first", from, still, third, at = -1, over, 
             </div>
             <div role="group" aria-label="Show the worksheet" className="lamp-switch">
               {(["paper", "loud", "fixed"] as const).map((one) => (
-                <button key={one} type="button" aria-pressed={one === (light === "first" ? "paper" : light)} onClick={() => onLight?.(one)}>
+                <button
+                  key={one}
+                  type="button"
+                  aria-pressed={one === (light === "first" ? "paper" : light)}
+                  onClick={() => onLight?.(one)}
+                >
                   {LIGHTS[one].name}
                 </button>
               ))}
@@ -183,10 +245,26 @@ export function FirstView({ light = "first", from, still, third, at = -1, over, 
   );
 }
 
-/** All are taken from the same place, so one lies exactly on the other. The lit one waits, so the one that is seen first has the line for itself. */
+/**
+ * All are taken from the same place, so one lies exactly on the other. The lit one waits, so the one that is seen first has the
+ * line for itself.
+ */
 const Picture = ({ light, onLoad }: { light: Exclude<Light, "first">; onLoad?: () => void }) => (
   <picture>
-    <source media={WIDE} srcSet={[1800, 2880, 3780].map((width) => `/lamp/wide-${light}-${width}.avif ${width}w`).join(", ")} sizes="max(108vw, (100vh - 7rem) * 2.093)" />
-    <img loading={light === "loud" ? "lazy" : "eager"} srcSet={[1170, 1560].map((width) => `/lamp/tall-${light}-${width}.avif ${width}w`).join(", ")} sizes="100vw" src={`/lamp/tall-${light}-1560.avif`} alt="" decoding="sync" fetchPriority={light === "paper" ? "high" : "low"} onLoad={onLoad} />
+    <source
+      media={WIDE}
+      srcSet={[1800, 2880, 3780].map((width) => `/lamp/wide-${light}-${width}.avif ${width}w`).join(", ")}
+      sizes="max(108vw, (100vh - 7rem) * 2.093)"
+    />
+    <img
+      loading={light === "loud" ? "lazy" : "eager"}
+      srcSet={[1170, 1560].map((width) => `/lamp/tall-${light}-${width}.avif ${width}w`).join(", ")}
+      sizes="100vw"
+      src={`/lamp/tall-${light}-1560.avif`}
+      alt=""
+      decoding="sync"
+      fetchPriority={light === "paper" ? "high" : "low"}
+      onLoad={onLoad}
+    />
   </picture>
 );

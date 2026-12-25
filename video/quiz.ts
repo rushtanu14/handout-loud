@@ -1,4 +1,5 @@
-// The other worksheet in the film: a biology quiz, typed in a hurry. We made it up. Node makes the file, so the recorder hands it to the app.
+// The other worksheet in the film: a biology quiz, typed in a hurry. We made it up. Node makes the file, so the recorder hands it
+// to the app.
 import { image, makeDocx, p, run } from "../core/sample.ts";
 
 /** A cell with three pointers. Whoever pasted it in wrote nothing about it. */
@@ -30,4 +31,5 @@ const BODY = [
   p(run("5. release energy, make food")),
 ].join("");
 
-export const quiz = (cell: Uint8Array) => makeDocx(BODY, [["rIdImg3", "image", "media/cell.png"]], { "word/media/cell.png": new Uint8Array(cell) });
+export const quiz = (cell: Uint8Array) =>
+  makeDocx(BODY, [["rIdImg3", "image", "media/cell.png"]], { "word/media/cell.png": new Uint8Array(cell) });

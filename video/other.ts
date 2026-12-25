@@ -15,7 +15,11 @@ export const other: Scene = {
       [0.3, 4.1, "It was not built around one page. This is a biology quiz."],
       [4.8, 8.8, "It even finds the answer key that was about to go out with it."],
     ]);
-    const key = await until(() => [...app.doc().querySelectorAll<HTMLElement>("main ol > li")].find((line) => /^\s*Answer key/.test(line.innerText))?.querySelector<HTMLElement>("button.strip"));
+    const key = await until(() =>
+      [...app.doc().querySelectorAll<HTMLElement>("main ol > li")]
+        .find((line) => /^\s*Answer key/.test(line.innerText))
+        ?.querySelector<HTMLElement>("button.strip"),
+    );
     /** The key in the middle, because the app opens below it what it has to say about it. */
     const foot = { ...BOTH, y: key.getBoundingClientRect().top + 16 };
     const cursor = mouse(stage, { x: 1500, y: 1130 }, [
@@ -23,7 +27,14 @@ export const other: Scene = {
       { at: KEY + 0.7, over: 0.9, to: () => ({ x: 1010, y: 820 }) },
     ]);
     return (t) => {
-      app.camera(path(t, [[0, BOTH], [1.8, { ...BOTH, y: BOTH.y + 12 }, linear], [4.3, foot], [9, { ...foot, s: BOTH.s + 0.03 }, linear]]));
+      app.camera(
+        path(t, [
+          [0, BOTH],
+          [1.8, { ...BOTH, y: BOTH.y + 12 }, linear],
+          [4.3, foot],
+          [9, { ...foot, s: BOTH.s + 0.03 }, linear],
+        ]),
+      );
       app.words(t);
       return cursor(t);
     };

@@ -1,5 +1,17 @@
 import "./film.css";
-import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from "mediabunny";
+import {
+  ALL_FORMATS,
+  AudioBufferSource,
+  BlobSource,
+  BufferTarget,
+  EncodedPacketSink,
+  EncodedVideoPacketSource,
+  Input,
+  Mp4OutputFormat,
+  Output,
+  VideoSample,
+  VideoSampleSource,
+} from "mediabunny";
 import { kept } from "./kept.ts";
 import type { Cue, Pointer } from "./kit.ts";
 import { score } from "./music.ts";
@@ -102,7 +114,11 @@ Object.assign(window, {
 });
 
 if (scene) {
-  await Promise.all(["600 50px 'Atkinson Hyperlegible Next Variable'", "50px 'STIX Two Text'", "italic 50px 'STIX Two Text'"].map((font) => document.fonts.load(font)));
+  await Promise.all(
+    ["600 50px 'Atkinson Hyperlegible Next Variable'", "50px 'STIX Two Text'", "italic 50px 'STIX Two Text'"].map((font) =>
+      document.fonts.load(font),
+    ),
+  );
   drawScene = await scene.build(stage);
   await drawScene(0);
   Object.assign(window, { ready: true });

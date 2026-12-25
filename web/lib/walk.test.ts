@@ -7,7 +7,20 @@ import { startSpeech } from "../../core/listen.ts";
 import { readDocx } from "../../core/read-docx.ts";
 import { image, makeDocx, p, run } from "../../core/sample.ts";
 import type { Step } from "./desk.ts";
-import { boxesIn, echo, inTheDark, lineBefore, nextBox, type Place, questionFor, questionsOf, readOn, stopsOf, whatYouDid, wordsFor } from "./walk.ts";
+import {
+  boxesIn,
+  echo,
+  inTheDark,
+  lineBefore,
+  nextBox,
+  type Place,
+  questionFor,
+  questionsOf,
+  readOn,
+  stopsOf,
+  whatYouDid,
+  wordsFor,
+} from "./walk.ts";
 
 before(() => startSpeech());
 
@@ -17,7 +30,10 @@ const TABLE = `<w:tbl>${row("Time", "Up", "Down")}${row("1", "", "")}${row("2", 
 
 /** A worksheet with these lines, and what can be asked about it. */
 function open(...lines: string[]) {
-  const { blocks } = readDocx(makeDocx(lines.map((line) => (line.startsWith("<") ? line : p(run(line)))).join("")), DOMParser as never);
+  const { blocks } = readDocx(
+    makeDocx(lines.map((line) => (line.startsWith("<") ? line : p(run(line)))).join("")),
+    DOMParser as never,
+  );
   const boxes = boxesOf(blocks);
   return { blocks, boxes: [...boxes.values()].flat(), stops: stopsOf(blocks, boxes), questions: questionsOf(blocks, boxes) };
 }
@@ -30,12 +46,21 @@ test("reading on goes through every line and every box, and then there is nothin
   for (let at: Place | undefined = { stop: stops[0] }; at && walk.length < 20; at = readOn(stops, at)) walk.push(where(at));
   assert.deepEqual(walk, ["1", "2", "2 (1)", "2 (2)", "3", "3.1", "3.2", "3.2 (1)", "3.2 (2)", "3.3", "3.3 (1)", "3.3 (2)"]);
   const back = [{ stop: stops[2], box: undefined }, { stop: stops[1], box: boxesIn(stops[1])[1] }, { stop: stops[0] }];
-  assert.deepEqual(back.map((at) => where(lineBefore(stops, at))), ["2", "1", "1"]);
+  assert.deepEqual(
+    back.map((at) => where(lineBefore(stops, at))),
+    ["2", "1", "1"],
+  );
 });
 
 test("there is no stop where nothing is said, such as at a picture for decoration", () => {
-  const sheet = applyFix(readDocx(makeDocx(PICTURE + p(run("1. How far is it?"))), DOMParser as never), [0], { kind: "decorative", part: 0 });
-  assert.deepEqual(stopsOf(sheet.blocks, boxesOf(sheet.blocks)).map(({ id }) => id), ["2"]);
+  const sheet = applyFix(readDocx(makeDocx(PICTURE + p(run("1. How far is it?"))), DOMParser as never), [0], {
+    kind: "decorative",
+    part: 0,
+  });
+  assert.deepEqual(
+    stopsOf(sheet.blocks, boxesOf(sheet.blocks)).map(({ id }) => id),
+    ["2"],
+  );
 });
 
 test("Tab goes through the boxes of one question, and then there is only the light", () => {
@@ -43,7 +68,10 @@ test("Tab goes through the boxes of one question, and then there is only the lig
   const tab = (at: Place | undefined, step: 1 | -1) => at && nextBox(stops, questions, at, step);
   const first = tab({ stop: stops[1] }, 1);
   const second = tab(first, 1);
-  assert.deepEqual([first, second].map((at) => where(at!)), ["2 (1)", "3 (1)"]);
+  assert.deepEqual(
+    [first, second].map((at) => where(at!)),
+    ["2 (1)", "3 (1)"],
+  );
   assert.deepEqual([tab(second, 1), tab(first, -1), tab({ stop: stops[2] }, -1)], [undefined, undefined, undefined]);
   assert.equal(where(tab(second, -1)!), "2 (1)");
   const name = tab({ stop: stops[0] }, 1)!;
@@ -51,20 +79,43 @@ test("Tab goes through the boxes of one question, and then there is only the lig
 });
 
 test("a key says what came into the box, or what went out of it", () => {
-  const said = Object.entries({ "1": "1", " ": "space", ".": "dot", ",": "comma", "-": "dash", "(": "left paren", "?": "question mark", "\n": "new line", x: "x" });
-  assert.deepEqual(said.map(([key]) => echo("ab", `ab${key}`)), said.map(([, words]) => words));
+  const said = Object.entries({
+    "1": "1",
+    " ": "space",
+    ".": "dot",
+    ",": "comma",
+    "-": "dash",
+    "(": "left paren",
+    "?": "question mark",
+    "\n": "new line",
+    x: "x",
+  });
+  assert.deepEqual(
+    said.map(([key]) => echo("ab", `ab${key}`)),
+    said.map(([, words]) => words),
+  );
   assert.equal(echo("1.5", "1."), "5");
   assert.equal(echo("ab", "abb"), "b");
   assert.equal(echo("", "1.5 meters"), "1.5 meters"); // pasted
 });
 
 test("a question goes from its picture or its number to its last box", () => {
-  const found = (...lines: string[]) => open(...lines).questions.map(({ name, from, to, boxes }) => `${name}: ${from}-${to}, ${boxes.length}`);
-  assert.deepEqual(found("Name: ____ Date: ____", PICTURE, "1. Use the graph.", "Speed: ____ m/s", "2. Explain why.", "", ""), ["question 1: 1-3, 1", "question 2: 4-4, 1"]);
-  assert.deepEqual(found("1. Read the graph.", "a) How high is it? ____", "b) How far is it? ____", "Bonus: Which one is faster? ____"), ["question 1: 0-2, 2", "the bonus question: 3-3, 1"]);
+  const found = (...lines: string[]) =>
+    open(...lines).questions.map(({ name, from, to, boxes }) => `${name}: ${from}-${to}, ${boxes.length}`);
+  assert.deepEqual(found("Name: ____ Date: ____", PICTURE, "1. Use the graph.", "Speed: ____ m/s", "2. Explain why.", "", ""), [
+    "question 1: 1-3, 1",
+    "question 2: 4-4, 1",
+  ]);
+  assert.deepEqual(
+    found("1. Read the graph.", "a) How high is it? ____", "b) How far is it? ____", "Bonus: Which one is faster? ____"),
+    ["question 1: 0-2, 2", "the bonus question: 3-3, 1"],
+  );
   assert.deepEqual(found("What is a force? ____", "Fill in the table.", TABLE), ["line 1: 0-0, 1", "line 3: 2-2, 4"]);
   // What comes after the last question is no part of it.
-  assert.deepEqual(found("1. How far is it? ____", "Complete the sentences.", "The sun is a ____."), ["question 1: 0-0, 1", "line 3: 2-2, 1"]);
+  assert.deepEqual(found("1. How far is it? ____", "Complete the sentences.", "The sun is a ____."), [
+    "question 1: 0-0, 1",
+    "line 3: 2-2, 1",
+  ]);
   assert.deepEqual(found("1. What is rain?", "The sun is a ____.", "Ice is ____ water."), ["line 2: 1-1, 1", "line 3: 2-2, 1"]);
 });
 
@@ -73,12 +124,25 @@ test("a picture is described for the question next to it that speaks of one, or 
     const { blocks, questions } = open(...lines);
     return questionFor(blocks, questions, picture);
   };
-  assert.equal(ask(1, "1. How long is it? ____", PICTURE, "2. Name a unit. ____", "3. Which line in the graph is red? ____"), "3. Which line in the graph is red?");
+  assert.equal(
+    ask(1, "1. How long is it? ____", PICTURE, "2. Name a unit. ____", "3. Which line in the graph is red? ____"),
+    "3. Which line in the graph is red?",
+  );
   assert.equal(ask(1, "1. Look at the graph below. ____", PICTURE, "2. Name a unit. ____"), "1. Look at the graph below.");
-  assert.equal(ask(0, PICTURE, "2. Name a unit. ____", "3. Why? ____", "4. How? ____", "5. Who? ____", "6. Use the graph. ____"), "2. Name a unit."); // the graph of question 6 is another one
+  assert.equal(
+    ask(0, PICTURE, "2. Name a unit. ____", "3. Why? ____", "4. How? ____", "5. Who? ____", "6. Use the graph. ____"),
+    "2. Name a unit.",
+  ); // the graph of question 6 is another one
   assert.equal(ask(0, PICTURE, "Forces", "Mass: ____"), undefined);
   assert.equal(ask(0, PICTURE, p(run("Part B"), '<w:pStyle w:val="Heading2"/>'), "1. What is mass? ____"), undefined); // a question of the next part
-  assert.equal(ask(0, `<w:tbl><w:tr><w:tc>${p(run("1. Name this cloud. ____"))}</w:tc><w:tc>${PICTURE}</w:tc></w:tr></w:tbl>`, "2. Use the graph. ____"), undefined);
+  assert.equal(
+    ask(
+      0,
+      `<w:tbl><w:tr><w:tc>${p(run("1. Name this cloud. ____"))}</w:tc><w:tc>${PICTURE}</w:tc></w:tr></w:tbl>`,
+      "2. Use the graph. ____",
+    ),
+    undefined,
+  );
 });
 
 test("a question with something silent in it is not for the dark", () => {
@@ -99,7 +163,12 @@ test("the words to change are the ones about the picture, unless a later change 
 });
 
 test("once the light is on, it only says what is true", () => {
-  const { blocks, boxes, questions } = open("Name: ____", PICTURE, "1. How fast is the cart in the graph? ____ m/s or ____ km/h", "2. How far is it? ____");
+  const { blocks, boxes, questions } = open(
+    "Name: ____",
+    PICTURE,
+    "1. How fast is the cart in the graph? ____ m/s or ____ km/h",
+    "2. How far is it? ____",
+  );
   const [name, first, second, third] = boxes;
   const did = (...boxes: Box[]) => whatYouDid(blocks, questions, new Map(boxes.map(({ name }) => [name, "3"])));
   assert.equal(did(), undefined);

@@ -1,4 +1,5 @@
-// The scenes without the app: a question in the dark, the lamp over the paper, what is still missing, the light at the end, and the name.
+// The scenes without the app: a question in the dark, the lamp over the paper, what is still missing, the light at the end, and
+// the name.
 import type { Light, Mat } from "../scripts/lamp-stage.ts";
 import { add, captions, heard, inOut, linear, look, path, platform, ramp, type Scene, table } from "./kit.ts";
 import { paper } from "./paper.ts";
@@ -9,7 +10,8 @@ const DIVISION: string = import.meta.env.VITE_DIVISION ?? "";
 const ADDRESS: string = import.meta.env.VITE_ADDRESS ?? "";
 
 /** A desk lamp takes a moment to catch. */
-const catches = (t: number, at: number) => (t < at ? 0 : t < at + 0.07 ? 0.45 : t < at + 0.2 ? 0.08 : 0.08 + 0.92 * ramp(t, at + 0.2, 0.7));
+const catches = (t: number, at: number) =>
+  t < at ? 0 : t < at + 0.07 ? 0.45 : t < at + 0.2 ? 0.08 : 0.08 + 0.92 * ramp(t, at + 0.2, 0.7);
 
 /** The white cursor that waits for an answer. */
 function cursor(stage: HTMLElement, from: number, to: number) {
@@ -26,8 +28,20 @@ export const black: Scene = {
   async build(stage) {
     stage.className = "night";
     const small = add(stage, `<p class="division">Handout Loud${DIVISION && `<br>${DIVISION}`}</p>`);
-    const middle = captions(stage, [[0.3, 2.4, "Sound on."], [12.2, 15.3, "What is your answer?"], [ASKED.page, 17.8, "So you hand in an empty page."]], "middle");
-    const said = [heard(stage, "graphic", ASKED.graphic, 4), heard(stage, "question", ASKED.question, 9.8), heard(stage, "speed", ASKED.speed, 12)];
+    const middle = captions(
+      stage,
+      [
+        [0.3, 2.4, "Sound on."],
+        [12.2, 15.3, "What is your answer?"],
+        [ASKED.page, 17.8, "So you hand in an empty page."],
+      ],
+      "middle",
+    );
+    const said = [
+      heard(stage, "graphic", ASKED.graphic, 4),
+      heard(stage, "question", ASKED.question, 9.8),
+      heard(stage, "speed", ASKED.speed, 12),
+    ];
     const blink = cursor(stage, 12.4, ASKED.page);
     return (t) => {
       small.style.opacity = String(ramp(t, 0.1, 0.4) - ramp(t, 2.5, 0.4));
@@ -40,7 +54,12 @@ export const black: Scene = {
 
 /** One lamp over the paper, as on the start page. It points at a place, and `on` goes from 0 to 1. */
 const lampAt = (on: number, x: number, z: number, wide: number): Light => ({
-  lamp: [-150, 140, 10], tint: [1.84 * on, 1.73 * on, 1.535 * on], fill: [0.3 * on, 0.29 * on, 0.285 * on], hard: 5, table: 0.55, pool: [x, z, wide],
+  lamp: [-150, 140, 10],
+  tint: [1.84 * on, 1.73 * on, 1.535 * on],
+  fill: [0.3 * on, 0.29 * on, 0.285 * on],
+  hard: 5,
+  table: 0.55,
+  pool: [x, z, wide],
 });
 
 const NAMES = { speed: /^Blank.*line 11$/, red: /^red line/, right: /^graph on the right/, graph: /^graphic.*line 9$/ };
@@ -57,9 +76,12 @@ export const lamp: Scene = {
   async build(stage) {
     stage.className = "night";
     const sheet = await paper("before");
-    const [speed, red, right, graph] = [NAMES.speed, NAMES.red, NAMES.right, NAMES.graph].map((name) => sheet.mats.find(([said]) => name.test(said))![1]);
+    const [speed, red, right, graph] = [NAMES.speed, NAMES.red, NAMES.right, NAMES.graph].map(
+      (name) => sheet.mats.find(([said]) => name.test(said))![1],
+    );
     const others = sheet.mats.map(([, mat]) => mat).filter((mat) => ![speed, red, right, graph].includes(mat));
-    if (others.length !== OTHERS) throw new Error(`The sample has ${others.length} other strips now, and the sounds know of ${OTHERS}.`);
+    if (others.length !== OTHERS)
+      throw new Error(`The sample has ${others.length} other strips now, and the sounds know of ${OTHERS}.`);
     const see = table(stage, sheet);
     const edge = platform(stage);
     add(stage, `<div class="scrim"></div>`);
@@ -77,19 +99,46 @@ export const lamp: Scene = {
           [0, { ex: near.x - 10, ey: 10, ez: near.z + 21, ax: near.x - 1, az: near.z, zoom: 1.6, blur: 0.3, wide: 42 }],
           [4.8, { ex: near.x - 7, ey: 10, ez: near.z + 20, ax: near.x + 1, az: near.z, zoom: 1.6, blur: 0.3, wide: 42 }, linear],
           [6.2, { ex: words.x - 6, ey: 12, ez: words.z + 22, ax: words.x, az: words.z, zoom: 1.6, blur: 0.28, wide: 46 }],
-          [7.3, { ex: words.x - 3, ey: 12, ez: words.z + 22, ax: words.x + 3, az: words.z, zoom: 1.6, blur: 0.28, wide: 46 }, linear],
+          [
+            7.3,
+            { ex: words.x - 3, ey: 12, ez: words.z + 22, ax: words.x + 3, az: words.z, zoom: 1.6, blur: 0.28, wide: 46 },
+            linear,
+          ],
           [9.8, { ex: 74, ey: 118, ez: 196, ax: 62, az: 84, zoom: 1.62, blur: 0.05, wide: 92 }],
           [12, { ex: 80, ey: 120, ez: 193, ax: 62, az: 83, zoom: 1.62, blur: 0.05, wide: 92 }, linear],
         ]);
-        const rising = (mat: Mat, [from, seconds]: readonly [number, number], later = 0) => ({ ...mat, up: ramp(t, from + later, seconds, inOut) });
+        const rising = (mat: Mat, [from, seconds]: readonly [number, number], later = 0) => ({
+          ...mat,
+          up: ramp(t, from + later, seconds, inOut),
+        });
         return {
-          eye: [c.ex, c.ey, c.ez], at: [c.ax, c.az], zoom: c.zoom, blur: c.blur, light: lampAt(catches(t, 0.35), c.ax, c.az, c.wide),
-          mats: [graph, rising(speed, RISES.speed), rising(red, RISES.red), rising(right, RISES.right), ...others.map((mat, i) => rising(mat, RISES.others, i * RISES.apart))].filter((mat) => mat.up !== 0),
+          eye: [c.ex, c.ey, c.ez],
+          at: [c.ax, c.az],
+          zoom: c.zoom,
+          blur: c.blur,
+          light: lampAt(catches(t, 0.35), c.ax, c.az, c.wide),
+          mats: [
+            graph,
+            rising(speed, RISES.speed),
+            rising(red, RISES.red),
+            rising(right, RISES.right),
+            ...others.map((mat, i) => rising(mat, RISES.others, i * RISES.apart)),
+          ].filter((mat) => mat.up !== 0),
         };
       });
       edge(t, (t) => {
         const s = t - CUT;
-        return s < 0 ? null : { eye: [4 + s * 0.55, 1.05, -1.05], at: [12, 0, 0.5], zoom: 1.5, blur: 0.05, focus: 5, lamp: 0.42, train: 44 - s * 15 };
+        return s < 0
+          ? null
+          : {
+              eye: [4 + s * 0.55, 1.05, -1.05],
+              at: [12, 0, 0.5],
+              zoom: 1.5,
+              blur: 0.05,
+              focus: 5,
+              lamp: 0.42,
+              train: 44 - s * 15,
+            };
       });
       low(t);
     };
@@ -108,7 +157,10 @@ export const light: Scene = {
     const { x, z } = sheet.answer!;
     const see = table(stage, sheet);
     add(stage, `<div class="scrim"></div>`);
-    const low = captions(stage, [[2.4, 5, "That was the graph."], [5.4, 8.8, "You read it without seeing it."]]);
+    const low = captions(stage, [
+      [2.4, 5, "That was the graph."],
+      [5.4, 8.8, "You read it without seeing it."],
+    ]);
     return (t) => {
       see(t, (t) => {
         if (t < LIT) return null;
@@ -118,7 +170,14 @@ export const light: Scene = {
           [6.2, { ex: x - 8, ey: 13, ez: z + 23, ax: x + 1, az: z + 2.5, zoom: 1.6, blur: 0.22, wide: 46 }],
           [9, { ex: x - 6, ey: 13, ez: z + 22, ax: x + 2, az: z + 2.5, zoom: 1.6, blur: 0.22, wide: 46 }, linear],
         ]);
-        return { eye: [c.ex, c.ey, c.ez], at: [c.ax, c.az], zoom: c.zoom, blur: c.blur, light: lampAt(catches(t, LIT), c.ax, c.az, c.wide), mats: [] };
+        return {
+          eye: [c.ex, c.ey, c.ez],
+          at: [c.ax, c.az],
+          zoom: c.zoom,
+          blur: c.blur,
+          light: lampAt(catches(t, LIT), c.ax, c.az, c.wide),
+          mats: [],
+        };
       });
       low(t);
     };
@@ -144,7 +203,10 @@ export const end: Scene = {
   length: 9,
   async build(stage) {
     stage.className = "";
-    const el = add(stage, `<div class="title"><p class="name">Handout<i class="strip"></i>Loud</p><p class="line">Hear your Word worksheet before a student does.</p>${ADDRESS && `<p class="address">${ADDRESS}</p>`}<p class="made">Made with Claude Code.</p></div>`);
+    const el = add(
+      stage,
+      `<div class="title"><p class="name">Handout<i class="strip"></i>Loud</p><p class="line">Hear your Word worksheet before a student does.</p>${ADDRESS && `<p class="address">${ADDRESS}</p>`}<p class="made">Made with Claude Code.</p></div>`,
+    );
     const strip = el.querySelector<HTMLElement>(".strip")!;
     const lines = [...el.children].slice(1) as HTMLElement[];
     const night = add(stage, `<div class="fill dark"></div>`);

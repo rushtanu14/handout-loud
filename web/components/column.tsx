@@ -12,7 +12,17 @@ import { kindOf, type Spot, whereOf } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
 import { play, stop, useReadingAt } from "@/lib/voice";
 
-const NAMES = { boxes: ["answer box", "answer boxes"], minus: ["minus sign", "minus signs"], ratio: ["ratio", "ratios"], analogy: ["analogy", "analogies"], division: ["division", "divisions"], math: ["equation", "equations"], list: ["word list", "word lists"], columns: ["matching exercise, left side first", "matching exercises, left side first"], heading: ["heading", "headings"] };
+const NAMES = {
+  boxes: ["answer box", "answer boxes"],
+  minus: ["minus sign", "minus signs"],
+  ratio: ["ratio", "ratios"],
+  analogy: ["analogy", "analogies"],
+  division: ["division", "divisions"],
+  math: ["equation", "equations"],
+  list: ["word list", "word lists"],
+  columns: ["matching exercise, left side first", "matching exercises, left side first"],
+  heading: ["heading", "headings"],
+};
 
 interface Props {
   bench: Bench;
@@ -29,22 +39,41 @@ export function Column({ bench, children, offer, onFinish }: Props) {
   const count = useRunning(spots.length);
   const ticked = sure.filter(({ kind }) => !skipped.includes(kind));
   const many = ticked.reduce((sum, { spots }) => sum + spots.length, 0);
-  const steps = ticked.flatMap(({ kind, spots }): Step[] => (kind === "boxes" ? [{ path: [], fix: null, boxes: true }] : spots.map(({ path, problem, fix }) => ({ path, problem, fix: fix! }))));
+  const steps = ticked.flatMap(({ kind, spots }): Step[] =>
+    kind === "boxes"
+      ? [{ path: [], fix: null, boxes: true }]
+      : spots.map(({ path, problem, fix }) => ({ path, problem, fix: fix! })),
+  );
   return (
     <section aria-labelledby="standing" className="@container">
       <div className="grid gap-x-9 gap-y-4 text-lg @2xl:grid-cols-2">
         <div className="grid gap-2 @2xl:col-span-2">
           <h2 id="standing" tabIndex={-1} className="text-[2.125rem] leading-[1.1] font-bold">
-            {count === 1 ? "1 spot a blind student would miss" : count ? `${count} spots a blind student would miss` : "No spots left"}
+            {count === 1
+              ? "1 spot a blind student would miss"
+              : count
+                ? `${count} spots a blind student would miss`
+                : "No spots left"}
           </h2>
           {open.note && <p className="font-semibold">{open.note}</p>}
           <div className="grid min-h-11 content-center gap-2">
             {done && done.line === undefined ? <Report bench={bench} {...done} onFinish={onFinish} /> : children}
-            <p className="not-only:hidden">{spots.length ? "Yellow domes mark them." : "Listen to the page once yourself before you hand it out."}</p>
+            <p className="not-only:hidden">
+              {spots.length ? "Yellow domes mark them." : "Listen to the page once yourself before you hand it out."}
+            </p>
           </div>
         </div>
         {sure.length > 0 && (
-          <Pile title="These can be done for you" action={many > 0 && <Button variant={done ? "secondary" : "primary"} onClick={() => add(undefined, ...steps)}>{many === 1 ? "Do this one" : `Do these ${many}`}</Button>}>
+          <Pile
+            title="These can be done for you"
+            action={
+              many > 0 && (
+                <Button variant={done ? "secondary" : "primary"} onClick={() => add(undefined, ...steps)}>
+                  {many === 1 ? "Do this one" : `Do these ${many}`}
+                </Button>
+              )
+            }
+          >
             <ul>
               {sure.map((group) => (
                 <Row
@@ -58,7 +87,16 @@ export function Column({ bench, children, offer, onFinish }: Props) {
           </Pile>
         )}
         {yours.length > 0 && (
-          <Pile title="Only you can do these" action={!done && <Button variant={many ? "secondary" : "primary"} onClick={openNext}>Next spot</Button>}>
+          <Pile
+            title="Only you can do these"
+            action={
+              !done && (
+                <Button variant={many ? "secondary" : "primary"} onClick={openNext}>
+                  Next spot
+                </Button>
+              )
+            }
+          >
             <Spots bench={bench} />
           </Pile>
         )}
@@ -72,7 +110,9 @@ export function Column({ bench, children, offer, onFinish }: Props) {
         </div>
         {notes.length > 0 && (
           <details open={notes.length < 4} className="@2xl:col-span-2">
-            <summary className="cursor-pointer py-2 font-semibold">{notes.length === 1 ? "1 part of this file is" : `${notes.length} parts of this file are`} not on the student page</summary>
+            <summary className="cursor-pointer py-2 font-semibold">
+              {notes.length === 1 ? "1 part of this file is" : `${notes.length} parts of this file are`} not on the student page
+            </summary>
             <ul className="grid list-disc gap-1 pl-5">
               {notes.map(({ why, found }) => (
                 <li key={found}>{why}</li>
@@ -80,7 +120,9 @@ export function Column({ bench, children, offer, onFinish }: Props) {
             </ul>
           </details>
         )}
-        <p className="text-base text-muted-foreground @2xl:col-span-2">What you hear is close to the NVDA screen reader at its default settings.</p>
+        <p className="text-base text-muted-foreground @2xl:col-span-2">
+          What you hear is close to the NVDA screen reader at its default settings.
+        </p>
       </div>
     </section>
   );
@@ -112,17 +154,28 @@ function Row({ group, ticked, onTick }: { group: Group; ticked: boolean; onTick:
   return (
     <li>
       <label className="flex min-h-11 items-end gap-3 pb-1 font-semibold">
-        <input type="checkbox" checked={ticked} onChange={({ target }) => onTick(target.checked)} className="mb-1 size-5 accent-foreground" />
+        <input
+          type="checkbox"
+          checked={ticked}
+          onChange={({ target }) => onTick(target.checked)}
+          className="mb-1 size-5 accent-foreground"
+        />
         {spots.length} {NAMES[kind][spots.length === 1 ? 0 : 1]}
       </label>
-      <button type="button" onClick={read} className="grid min-h-11 w-full grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 text-left text-base leading-snug hover:bg-muted">
+      <button
+        type="button"
+        onClick={read}
+        className="grid min-h-11 w-full grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 text-left text-base leading-snug hover:bg-muted"
+      >
         <Icon weight="fill" aria-label={reading ? "Stop" : "Play"} className="size-5" />
         <span>
           <span className="block text-muted-foreground">
-            Now "{cut}<Heard pieces={[{ text: lines[0] }]} at={at[0]} />"
+            Now "{cut}
+            <Heard pieces={[{ text: lines[0] }]} at={at[0]} />"
           </span>
           <span className="block">
-            Then "{cut}<Heard pieces={[{ text: lines[1] }]} at={at[1]} />"
+            Then "{cut}
+            <Heard pieces={[{ text: lines[1] }]} at={at[1]} />"
           </span>
         </span>
       </button>
@@ -137,7 +190,11 @@ function Spots({ bench: { yours, openSpot } }: { bench: Bench }) {
     <ul>
       {spots.map((spot) => (
         <li key={spot.key}>
-          <button type="button" onClick={() => openSpot(spot)} className="block w-full py-2 text-left leading-snug hover:bg-muted">
+          <button
+            type="button"
+            onClick={() => openSpot(spot)}
+            className="block w-full py-2 text-left leading-snug hover:bg-muted"
+          >
             <span className="block font-semibold underline underline-offset-4">{kindOf(spot)}</span>
             <span className="block text-base text-muted-foreground">
               {spot.problem!.found && `"${clip(spot.problem!.found)}", `}
@@ -153,7 +210,9 @@ function Spots({ bench: { yours, openSpot } }: { bench: Bench }) {
       {list(yours.slice(0, shown))}
       {yours.length > shown && (
         <details>
-          <summary className="cursor-pointer py-2 font-semibold underline underline-offset-4">The other {yours.length - shown}</summary>
+          <summary className="cursor-pointer py-2 font-semibold underline underline-offset-4">
+            The other {yours.length - shown}
+          </summary>
           {list(yours.slice(shown))}
         </details>
       )}

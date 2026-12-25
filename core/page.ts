@@ -10,16 +10,28 @@ import { SCRIPT, SCRIPT_HASH, STYLE, STYLE_HASH } from './student.ts';
 import { canShow, flatText } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock, Worksheet } from './types.ts';
 
-const LIST_TYPE = new Map([['decimal', '1'], ['lowerLetter', 'a'], ['upperLetter', 'A'], ['lowerRoman', 'i'], ['upperRoman', 'I']]);
+const LIST_TYPE = new Map([
+  ['decimal', '1'],
+  ['lowerLetter', 'a'],
+  ['upperLetter', 'A'],
+  ['lowerRoman', 'i'],
+  ['upperRoman', 'I'],
+]);
 
 /** A box with the word before it, or the word and a sign as in "x =", so the page can keep them on one line. */
 const BOX_AND_LABEL = /(?<![^\s<>])([^\s<>]{1,24}(?:\s[^\s<>\p{L}\d]{1,3})?)\s*(<input [^>]*>[.,;:?!)]*)/gu;
 
-/** What the boxes are called in the list of answers: "Question 2" for "Answer to 2. Find the speed.", or the whole name where two would be the same. */
+/**
+ * What the boxes are called in the list of answers: "Question 2" for "Answer to 2. Find the speed.", or the whole name where two
+ * would be the same.
+ */
 export function shortNames(names: string[]): string[] {
   const short = names.map((name) => {
     const asked = /^Answer to (.+)$/s.exec(name)?.[1];
-    if (!asked) return name.replace(/^(Question [^\s,]+(?:, (?:equation )?blank \d+(?: of \d+)?)?|Equation blank(?: \d+)?), .*$/s, '$1').replace(/, table \d+, row \d+$/, '');
+    if (!asked)
+      return name
+        .replace(/^(Question [^\s,]+(?:, (?:equation )?blank \d+(?: of \d+)?)?|Equation blank(?: \d+)?), .*$/s, '$1')
+        .replace(/, table \d+, row \d+$/, '');
     const number = typedLabel(asked)?.[1];
     return number ? `Question ${number}` : asked[0].toUpperCase() + asked.slice(1);
   });
@@ -27,14 +39,34 @@ export function shortNames(names: string[]): string[] {
   return short.map((name, i) => (same.get(name.toLowerCase())!.length > 1 ? names[i] : name));
 }
 
-/** What the page puts above the first line of the worksheet: the file's name as the title when there is none, and a box for the student's name. */
-export function opening({ blocks }: Worksheet, file: string, boxes: Boxes): { title: string; heading: boolean; nameBox: boolean } {
+/**
+ * What the page puts above the first line of the worksheet: the file's name as the title when there is none, and a box for the
+ * student's name.
+ */
+export function opening(
+  { blocks }: Worksheet,
+  file: string,
+  boxes: Boxes,
+): { title: string; heading: boolean; nameBox: boolean } {
   const own = blocks.find((b): b is TextBlock => b.kind === 'heading' && b.level <= 1);
-  const title = own ? flatText(own.parts).replace(/[\s\uFFFC]+/g, ' ').trim() : '';
-  return { title: title || file.replace(/\.docx$/i, '').trim() || 'Worksheet', heading: !own, nameBox: !Array.from(boxes.values()).flat().some(({ who }) => who) };
+  const title = own
+    ? flatText(own.parts)
+        .replace(/[\s\uFFFC]+/g, ' ')
+        .trim()
+    : '';
+  return {
+    title: title || file.replace(/\.docx$/i, '').trim() || 'Worksheet',
+    heading: !own,
+    nameBox: !Array.from(boxes.values())
+      .flat()
+      .some(({ who }) => who),
+  };
 }
 
-/** `file` is the name of the Word file. `id` stays the same when the teacher corrects the worksheet, so that the page can offer the answers that were typed into the earlier version. */
+/**
+ * `file` is the name of the Word file. `id` stays the same when the teacher corrects the worksheet, so that the page can offer
+ * the answers that were typed into the earlier version.
+ */
 export function toPage(worksheet: Worksheet, file: string, id = ''): string {
   const { blocks, lang } = worksheet;
   const boxes = boxesOf(blocks);
@@ -55,7 +87,12 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
     const equation = numberBlanks(safeMathml(part.mathml));
     const long = inSentence && equation.replace(/<[^>]*>|&[^;]+;/g, '').length > 18; // may be wider than a phone, so it can scroll by itself
     const blanks = boxesFor(part);
-    return (long ? `<span class="equation">${equation}</span>` : equation) + blanks.map((b, k) => ` <label>${blanks.length > 1 ? `<span aria-hidden="true">blank ${k + 1} </span>` : ''}${box(b)}</label>`).join('');
+    return (
+      (long ? `<span class="equation">${equation}</span>` : equation) +
+      blanks
+        .map((b, k) => ` <label>${blanks.length > 1 ? `<span aria-hidden="true">blank ${k + 1} </span>` : ''}${box(b)}</label>`)
+        .join('')
+    );
   }
 
   function inline(block: TextBlock): string {
@@ -64,7 +101,11 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
       if (i.type === 'blank') return ` ${boxesFor(i).map(box).join('')}`; // a box does not touch the equation before it, and the words around a blank that is no place to answer stay apart
       if (i.type === 'image') {
         const alt = i.decorative ? (i.href ?? '') : i.alt || NO_DESCRIPTION; // a link on a decoration is called by its address
-        const shown = canShow(i) ? `<img src="${esc(i.src!)}" alt="${esc(alt)}"${i.inches?.[0] ? ` width="${Math.round(i.inches[0] * 96)}"` : ''}>` : i.decorative ? esc(alt) : `<em>${esc(i.alt ? `Picture: ${i.alt}` : 'Picture not included')}</em>`;
+        const shown = canShow(i)
+          ? `<img src="${esc(i.src!)}" alt="${esc(alt)}"${i.inches?.[0] ? ` width="${Math.round(i.inches[0] * 96)}"` : ''}>`
+          : i.decorative
+            ? esc(alt)
+            : `<em>${esc(i.alt ? `Picture: ${i.alt}` : 'Picture not included')}</em>`;
         return i.href ? `<a href="${esc(i.href)}">${shown}</a>` : shown;
       }
       let html = esc(i.text).replace(/\n/g, '<br>').replace(/\t/g, '\u2003');
@@ -83,7 +124,9 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
       const next = part.type === 'text' && block.parts[k - 1]?.type === 'blank' && /^\s*\(?(\d{1,3})[.)]\s/.exec(part.text)?.[1];
       return next && Number(next) === number + 1 ? ((number += 1), [k]) : [];
     });
-    const problems = [0, ...starts].map((from, n) => html.slice(from, starts[n]).join('').replace(BOX_AND_LABEL, '<span class="with-box">$1 $2</span>'));
+    const problems = [0, ...starts].map((from, n) =>
+      html.slice(from, starts[n]).join('').replace(BOX_AND_LABEL, '<span class="with-box">$1 $2</span>'),
+    );
     return starts.length ? problems.map((one) => `<span class="problem">${one.trimStart()}</span>`).join(' ') : problems[0];
   }
   /** The block's own words, then the space for its answer. */
@@ -112,13 +155,18 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
     const number = ++tables;
     const top = t.names ?? 0;
     const named = namesColumns(t);
-    const rows = t.rows.map((row, r) => `<tr>${row.map((cell, c) => {
-      const [wide, high] = t.spans?.[r][c] ?? [1, 1];
-      if (!high) return '';
-      const el = named && r === top && cell.length ? 'th' : 'td';
-      const content = boxesFor(cell).map(box).join('') || render(cell);
-      return `<${el}${el === 'th' ? ' scope="col"' : ''}${wide > 1 ? ` colspan="${wide}"` : ''}${high > 1 ? ` rowspan="${high}"` : ''}>${content}</${el}>`;
-    }).join('')}</tr>`);
+    const rows = t.rows.map(
+      (row, r) =>
+        `<tr>${row
+          .map((cell, c) => {
+            const [wide, high] = t.spans?.[r][c] ?? [1, 1];
+            if (!high) return '';
+            const el = named && r === top && cell.length ? 'th' : 'td';
+            const content = boxesFor(cell).map(box).join('') || render(cell);
+            return `<${el}${el === 'th' ? ' scope="col"' : ''}${wide > 1 ? ` colspan="${wide}"` : ''}${high > 1 ? ` rowspan="${high}"` : ''}>${content}</${el}>`;
+          })
+          .join('')}</tr>`,
+    );
     const joinedDown = t.spans?.slice(0, top + 1).some((row, r) => row.some(([, high]) => r + high > top + 1)); // a joined cell cannot reach from the head of a table into its body
     const head = named && !joinedDown ? `<thead>${rows.splice(0, top + 1).join('')}</thead>` : '';
     return `<div class="wide-table" role="region" aria-label="Table ${number}"><table>${head}<tbody>${rows.join('')}</tbody></table></div>`;
@@ -126,11 +174,11 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
 
   function render(siblings: Block[]): string {
     let html = '';
-    for (let i = 0; i < siblings.length; ) {
+    for (let i = 0; i < siblings.length;) {
       const b = siblings[i];
       if (b.kind === 'list item' && b.list) {
         const items: TextBlock[] = [];
-        for (let next = siblings[i]; next?.kind === 'list item' && next.list; next = siblings[i]) items.push(next), i++;
+        for (let next = siblings[i]; next?.kind === 'list item' && next.list; next = siblings[i]) (items.push(next), i++);
         while (items.length) html += list(items);
         continue;
       }
@@ -139,7 +187,8 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
       else if (b.kind === 'heading') {
         const h = `h${Math.min(Math.max(b.level, 1), 6)}`;
         html += `<${h}>${b.list?.text ? `${b.list.format === 'bullet' ? '•' : esc(b.list.text)} ` : ''}${inline(b)}</${h}>${answers(b)}`;
-      } else if (b.kind === 'equation') html += `<div class="equation">${inline(b).replaceAll('<math ', '<math display="block" ')}</div>${answers(b)}`;
+      } else if (b.kind === 'equation')
+        html += `<div class="equation">${inline(b).replaceAll('<math ', '<math display="block" ')}</div>${answers(b)}`;
       else html += `<p>${inline(b)}</p>${answers(b)}`;
     }
     return html;

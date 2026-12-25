@@ -1,4 +1,5 @@
-// The end of the work: on one side the page the student will get, live, and on the other what is still missing in it and what the teacher can do with it now.
+// The end of the work: on one side the page the student will get, live, and on the other what is still missing in it and what the
+// teacher can do with it now.
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { boxesOf } from "../../core/boxes.ts";
 import { toPage } from "../../core/page.ts";
@@ -45,10 +46,23 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
     const many = [...boxes.values()].flat().length;
     const count = many === 1 ? "1 box." : `${many || "No"} boxes.`;
     // Where a question has no number, or a line may be one more of them, nobody can be sure how many there are.
-    const sure = questions.length > 0 && !left.some(({ problem }) => problem!.code === "no-box") && !questions.some(({ name }) => name.startsWith("line"));
-    const can = inTheDark(questions, left.map(({ path }) => path[0]));
-    const pictured = can.find(({ from, to }) => Array.from(textBlocks(sheet.blocks.slice(from, to + 1))).some(({ block }) => block.parts.some((part) => part.type === "image" && !part.decorative)));
-    return { count: sure ? `${questions.length === 1 ? "1 question" : `${questions.length} questions`}, ${count}` : count, byEar: pictured ?? can[0] };
+    const sure =
+      questions.length > 0 &&
+      !left.some(({ problem }) => problem!.code === "no-box") &&
+      !questions.some(({ name }) => name.startsWith("line"));
+    const can = inTheDark(
+      questions,
+      left.map(({ path }) => path[0]),
+    );
+    const pictured = can.find(({ from, to }) =>
+      Array.from(textBlocks(sheet.blocks.slice(from, to + 1))).some(({ block }) =>
+        block.parts.some((part) => part.type === "image" && !part.decorative),
+      ),
+    );
+    return {
+      count: sure ? `${questions.length === 1 ? "1 question" : `${questions.length} questions`}, ${count}` : count,
+      byEar: pictured ?? can[0],
+    };
   }, [sheet, left]);
   /** What became of the last file of each kind. */
   const [saved, setSaved] = useState<{ page?: ReactNode; word?: ReactNode }>({});
@@ -59,7 +73,11 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
   }, []);
 
   const link = (to: Spot | number, name: string) => (
-    <button type="button" className="font-semibold underline underline-offset-4 pointer-coarse:min-h-11" onClick={() => onBack(to)}>
+    <button
+      type="button"
+      className="font-semibold underline underline-offset-4 pointer-coarse:min-h-11"
+      onClick={() => onBack(to)}
+    >
       {name}
     </button>
   );
@@ -98,10 +116,13 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
       setSaved({
         word: (
           <>
-            {same ? "No Word file was made, because it would be the same as yours." : `${download(new Blob([copy.bytes], { type: WORD_TYPES[ending.toLowerCase()] }), `${plain} fixed${ending}`)}. `}
+            {same
+              ? "No Word file was made, because it would be the same as yours."
+              : `${download(new Blob([copy.bytes], { type: WORD_TYPES[ending.toLowerCase()] }), `${plain} fixed${ending}`)}. `}
             {!same && (
               <span className="font-normal">
-                The new file was read again: {right} of {lines} lines say what they should.{right === lines && " Everything you did not fix is as it was."} Look it over in Word before you pass it on.
+                The new file was read again: {right} of {lines} lines say what they should.
+                {right === lines && " Everything you did not fix is as it was."} Look it over in Word before you pass it on.
               </span>
             )}
             {missed.length > 0 && (
@@ -114,7 +135,9 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
         ),
       });
     } catch {
-      setSaved({ word: `The Word file could not be made. Check your connection, then try again.${unkept ? "" : " If that does not help, load this page again. Your fixes are kept."}` });
+      setSaved({
+        word: `The Word file could not be made. Check your connection, then try again.${unkept ? "" : " If that does not help, load this page again. Your fixes are kept."}`,
+      });
     }
   }
 
@@ -126,26 +149,42 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
       {spots.map((spot) => (
         <li key={spot.key}>
           {spot.path.length ? link(spot, `Line ${spot.path[0] + 1}`) : link(spot, kindOf(spot))}
-          {spot.path.length ? `, ${kindOf(spot).toLowerCase()}` : spot.problem!.found && `, "${clip(spot.problem!.found, 6)}" ${whereOf(spot)}`}
+          {spot.path.length
+            ? `, ${kindOf(spot).toLowerCase()}`
+            : spot.problem!.found && `, "${clip(spot.problem!.found, 6)}" ${whereOf(spot)}`}
           {drafts.has(spot.key) && ". What you typed there is not used yet."}
         </li>
       ))}
     </ul>
   );
-  const noBox = <NoBox open={open} sheet={sheet} noSpace={left.flatMap(({ path, problem }) => (problem!.code === "no-box" ? path : []))} onChange={() => title.current!.focus()} />;
+  const noBox = (
+    <NoBox
+      open={open}
+      sheet={sheet}
+      noSpace={left.flatMap(({ path, problem }) => (problem!.code === "no-box" ? path : []))}
+      onChange={() => title.current!.focus()}
+    />
+  );
   const asIsLines = [...new Set(asIs.flatMap(({ path }) => path.slice(0, 1)))];
-  const others = asIs.flatMap((spot) => (spot.path.length || !spot.problem!.found ? [] : [`"${clip(spot.problem!.found, 6)}" ${whereOf(spot)}`]));
+  const others = asIs.flatMap((spot) =>
+    spot.path.length || !spot.problem!.found ? [] : [`"${clip(spot.problem!.found, 6)}" ${whereOf(spot)}`],
+  );
   return (
     <div className="grid max-w-[760px] grid-cols-[minmax(0,1fr)] gap-x-9 gap-y-8 min-[1024px]:max-w-none min-[1024px]:grid-cols-[608px_minmax(0,1fr)] min-[1176px]:grid-cols-[760px_minmax(0,1fr)]">
       {/* First for the keyboard and on a phone, and on the right where there is room. */}
-      <section aria-labelledby="hand-out" className={`grid grid-cols-[minmax(0,1fr)] content-start gap-4 text-lg wrap-anywhere min-[1024px]:order-1 ${ready ? "" : "pointer-events-none"}`}>
+      <section
+        aria-labelledby="hand-out"
+        className={`grid grid-cols-[minmax(0,1fr)] content-start gap-4 text-lg wrap-anywhere min-[1024px]:order-1 ${ready ? "" : "pointer-events-none"}`}
+      >
         <h2 id="hand-out" ref={title} tabIndex={-1} className="text-[2.125rem] leading-[1.1] font-bold">
           {left.length === 1 ? "1 spot left" : `${left.length || "No"} spots left`}
         </h2>
         {left.length > 0 && list(left.slice(0, shown))}
         {left.length > shown && (
           <details>
-            <summary className="cursor-pointer py-2 font-semibold underline underline-offset-4">The other {left.length - shown}</summary>
+            <summary className="cursor-pointer py-2 font-semibold underline underline-offset-4">
+              The other {left.length - shown}
+            </summary>
             <div className="grid gap-4">
               {list(left.slice(shown))}
               {noBox}
@@ -166,15 +205,27 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
             <Button onClick={() => onDark(byEar.from)}>Turn the light off and try it</Button>
           </Offer>
         )}
-        <Offer news={saved.page} about="One file that opens in any browser. The student types the answers and pastes them into Classroom or an email.">
+        <Offer
+          news={saved.page}
+          about="One file that opens in any browser. The student types the answers and pastes them into Classroom or an email."
+        >
           <Button variant="primary" onClick={savePage}>
             Save the page for the student
           </Button>
         </Offer>
-        <Offer news={saved.word} about={`A copy of yours with your fixes in it. The answer boxes are only on the page.${inCopyToo(sheet)}`}>
+        <Offer
+          news={saved.word}
+          about={`A copy of yours with your fixes in it. The answer boxes are only on the page.${inCopyToo(sheet)}`}
+        >
           <Button onClick={saveWord}>Save the Word file</Button>
         </Offer>
-        <Offer about={unkept ? "This browser is not keeping what you do on this page, so closing it loses your fixes." : "This worksheet and your fixes stay in this browser until you forget them or your browser clears them."}>
+        <Offer
+          about={
+            unkept
+              ? "This browser is not keeping what you do on this page, so closing it loses your fixes."
+              : "This worksheet and your fixes stay in this browser until you forget them or your browser clears them."
+          }
+        >
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={() => onBack()}>Back to the sheet</Button>
             <Forget variant="link" id={id} onGone={() => go("/")}>
@@ -184,7 +235,12 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
         </Offer>
       </section>
       {/* Sealed: it is the real page with its script, but it cannot reach this one. What a link leads to would take its place, so here, and only here, a link opens a window of its own. */}
-      <iframe title="The page the student gets" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={page.replaceAll('<a href="', '<a target="_blank" href="')} className="h-[calc(100dvh-var(--under,2rem)-5rem)] min-h-96 w-full bg-paper shadow-paper min-[1024px]:sticky min-[1024px]:top-6" />
+      <iframe
+        title="The page the student gets"
+        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+        srcDoc={page.replaceAll('<a href="', '<a target="_blank" href="')}
+        className="h-[calc(100dvh-var(--under,2rem)-5rem)] min-h-96 w-full bg-paper shadow-paper min-[1024px]:sticky min-[1024px]:top-6"
+      />
     </div>
   );
 }

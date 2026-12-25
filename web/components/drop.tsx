@@ -48,9 +48,13 @@ export function Drop() {
   const { reading } = useDesk();
   const { over, tried, choose, picker } = useDrop();
   return (
-    <div className={`rounded-control border-2 px-4 py-4 transition-colors duration-150 ease-out sm:px-6 ${over ? "border-foreground bg-foreground text-background" : "border-border bg-muted"}`}>
+    <div
+      className={`rounded-control border-2 px-4 py-4 transition-colors duration-150 ease-out sm:px-6 ${over ? "border-foreground bg-foreground text-background" : "border-border bg-muted"}`}
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
-        <p className="mr-auto min-w-0 text-lg font-semibold break-words">{reading ? `Reading ${reading}` : over ? "Let go to open it" : "Drop a Word worksheet here"}</p>
+        <p className="mr-auto min-w-0 text-lg font-semibold break-words">
+          {reading ? `Reading ${reading}` : over ? "Let go to open it" : "Drop a Word worksheet here"}
+        </p>
         <p role="status" className="sr-only">
           {reading && `Reading ${reading}`}
         </p>
@@ -83,7 +87,9 @@ export function DropNotes() {
           {refused}
         </p>
       )}
-      {unkept && open && <p className="mt-3 text-lg">This browser is not keeping {open.name}. Opening another worksheet loses it and its fixes.</p>}
+      {unkept && open && (
+        <p className="mt-3 text-lg">This browser is not keeping {open.name}. Opening another worksheet loses it and its fixes.</p>
+      )}
       {full && (
         <p className="mt-3 text-lg">
           This browser keeps {MOST} worksheets. Opening another one forgets the oldest, {kept.at(-1)!.name}, and its fixes.

@@ -16,7 +16,10 @@ let voice: SpeechSynthesisVoice | undefined;
 let state: "waiting" | "ready" | "none" = synth ? "waiting" : "none";
 let reading: { id: string; at: number } | undefined;
 let finish: ((completed: boolean) => void) | undefined;
-/** From when on the voice can take a line. Chrome falls silent for good when one is cut off before it has begun, so it is cut off as it begins. */
+/**
+ * From when on the voice can take a line. Chrome falls silent for good when one is cut off before it has begun, so it is cut off
+ * as it begins.
+ */
 let freeAt = 0;
 
 /** How fast lines are read. A new speed starts with the next line, so it never cuts off the one being read. */

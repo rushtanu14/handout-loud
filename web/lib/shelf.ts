@@ -3,7 +3,10 @@ import type { Work } from "./desk.ts";
 /** Whether this page has ever got at the database. If not, nothing of this page can be in it. */
 export let opened = false;
 
-/** Opens the database of this browser. What was done to a worksheet and its Word file are apart, so a list of twenty never reads twenty files. */
+/**
+ * Opens the database of this browser. What was done to a worksheet and its Word file are apart, so a list of twenty never reads
+ * twenty files.
+ */
 function database(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open("handout-loud", 2);
@@ -31,8 +34,14 @@ function database(): Promise<IDBDatabase> {
   });
 }
 
-/** Runs `use` in one transaction, so another tab never sees or leaves half of it. What `use` gives back is asked for its answer at the end. */
-export async function shelf<T>(mode: IDBTransactionMode, use: (works: IDBObjectStore, files: IDBObjectStore) => () => T): Promise<T> {
+/**
+ * Runs `use` in one transaction, so another tab never sees or leaves half of it. What `use` gives back is asked for its answer at
+ * the end.
+ */
+export async function shelf<T>(
+  mode: IDBTransactionMode,
+  use: (works: IDBObjectStore, files: IDBObjectStore) => () => T,
+): Promise<T> {
   const db = await database();
   try {
     return await new Promise((resolve, reject) => {

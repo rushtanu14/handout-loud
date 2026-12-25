@@ -64,15 +64,31 @@ export function FixForm(props: FormProps) {
   if (problem.code === "table-no-header") return <Columns {...props} />;
   if (problem.code === "choices-or-parts") return <ChoicesOrParts {...props} />;
   if (problem.code === "gap") return <Gap {...props} />;
-  if (problem.sure === "columns") return <Form {...props} action="Left side first, then the right" onSubmit={() => props.onFix({ kind: "columns" })}>{() => null}</Form>;
-  if (problem.code in ASK && block?.kind !== "table" && !(problem.code === "spaced" && !problem.ready)) return <Reword {...props} />;
-  if (problem.code === "picture-no-description" || describing) return <Describe {...props} draft={draft?.describing ? draft : undefined} />;
-  if (problem.code === "equation-picture") return <Equation {...props} typed={[]} other={<Button onClick={() => setDescribing(true)}>It is not an equation</Button>} />;
+  if (problem.sure === "columns")
+    return (
+      <Form {...props} action="Left side first, then the right" onSubmit={() => props.onFix({ kind: "columns" })}>
+        {() => null}
+      </Form>
+    );
+  if (problem.code in ASK && block?.kind !== "table" && !(problem.code === "spaced" && !problem.ready))
+    return <Reword {...props} />;
+  if (problem.code === "picture-no-description" || describing)
+    return <Describe {...props} draft={draft?.describing ? draft : undefined} />;
+  if (problem.code === "equation-picture")
+    return <Equation {...props} typed={[]} other={<Button onClick={() => setDescribing(true)}>It is not an equation</Button>} />;
   if (problem.code === "typed-math") return <Equation {...props} typed={(block as TextBlock).parts} />;
   if (problem.code === "equation-unsure") return <Equation {...props} typed={[]} />;
   if (problem.code === "minus" || problem.code === "ratio") {
     const kind = problem.code;
-    return <Form {...props} action={`Make it a ${kind} sign`} onSubmit={() => props.onFix({ kind, part: problem.part!, from: problem.from! })}>{() => null}</Form>;
+    return (
+      <Form
+        {...props}
+        action={`Make it a ${kind} sign`}
+        onSubmit={() => props.onFix({ kind, part: problem.part!, from: problem.from! })}
+      >
+        {() => null}
+      </Form>
+    );
   }
   return (
     <Form {...props} asks={advice}>
@@ -110,7 +126,9 @@ function Form({ problem, children, action, other, asks = "", onSubmit, onLeave }
   }, []);
   useEffect(() => {
     // It pushes the buttons down, so they come into view as well. In a low window it comes last, and counts.
-    if (wrong) for (const part of [form.current!.lastElementChild!, form.current!.querySelector("[role=alert]")!]) part.scrollIntoView({ block: "nearest" });
+    if (wrong)
+      for (const part of [form.current!.lastElementChild!, form.current!.querySelector("[role=alert]")!])
+        part.scrollIntoView({ block: "nearest" });
   }, [wrong]);
   return (
     <form
@@ -144,7 +162,12 @@ function Form({ problem, children, action, other, asks = "", onSubmit, onLeave }
         )}
         {other}
         {onLeave && (
-          <Button data-leave variant={action ? "link" : "primary"} aria-describedby={action ? undefined : `${id} ${asks}`} onClick={onLeave}>
+          <Button
+            data-leave
+            variant={action ? "link" : "primary"}
+            aria-describedby={action ? undefined : `${id} ${asks}`}
+            onClick={onLeave}
+          >
             Leave it as it is
           </Button>
         )}
@@ -156,7 +179,12 @@ function Form({ problem, children, action, other, asks = "", onSubmit, onLeave }
 function Heading({ problem, onFix, onLeave }: FormProps) {
   const [level, setLevel] = useState(problem.suggest ?? 2);
   return (
-    <Form problem={problem} action={`Make it a level ${level} heading`} onSubmit={() => onFix({ kind: "heading", level })} onLeave={onLeave}>
+    <Form
+      problem={problem}
+      action={`Make it a level ${level} heading`}
+      onSubmit={() => onFix({ kind: "heading", level })}
+      onLeave={onLeave}
+    >
       {() => (
         <label className="flex flex-wrap items-center gap-3 text-lg font-semibold">
           Heading level
@@ -179,7 +207,13 @@ function Columns({ block, problem, onFix, onLeave }: FormProps) {
   const [row, setRow] = useState(names);
   const asks = useId();
   return (
-    <Form problem={problem} asks={asks} action="Use these column names" onSubmit={() => onFix({ kind: "header-row", row })} onLeave={onLeave}>
+    <Form
+      problem={problem}
+      asks={asks}
+      action="Use these column names"
+      onSubmit={() => onFix({ kind: "header-row", row })}
+      onLeave={onLeave}
+    >
       {() => (
         <label id={asks} className="flex flex-col items-start gap-2 text-lg font-semibold">
           Which row names the columns?
@@ -318,7 +352,8 @@ function Reword({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
       }
       onSubmit={() => {
         if (!text.trim()) return "Type the new words first.";
-        if (text.split(found).length >= words.split(found).length) return `The line still says "${found}". Change those words, or leave the line as it is.`;
+        if (text.split(found).length >= words.split(found).length)
+          return `The line still says "${found}". Change those words, or leave the line as it is.`;
         onFix({ kind: "reword", part: problem.part!, text: before + text.trim() + after });
       }}
       onLeave={onLeave}
@@ -345,7 +380,16 @@ function Reword({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
   );
 }
 
-function Equation({ block, problem, typed, other, draft, onDraft, onFix, onLeave }: FormProps & { typed: Part[]; other?: ReactNode }) {
+function Equation({
+  block,
+  problem,
+  typed,
+  other,
+  draft,
+  onDraft,
+  onFix,
+  onLeave,
+}: FormProps & { typed: Part[]; other?: ReactNode }) {
   const id = useId();
   const field = useRef<Written>(null);
   return (
@@ -355,7 +399,13 @@ function Equation({ block, problem, typed, other, draft, onDraft, onFix, onLeave
       other={other}
       onSubmit={() => {
         try {
-          onFix({ kind: "equation", part: problem.part!, mathml: field.current?.mathml() ?? "", found: problem.found, from: problem.from });
+          onFix({
+            kind: "equation",
+            part: problem.part!,
+            mathml: field.current?.mathml() ?? "",
+            found: problem.found,
+            from: problem.from,
+          });
         } catch (reason) {
           if (!(reason instanceof NotReadable)) throw reason;
           return reason.message;
@@ -371,7 +421,15 @@ function Equation({ block, problem, typed, other, draft, onDraft, onFix, onLeave
               {problem.code === "equation-picture" ? "If it is an equation, type it here" : "Type it as an equation"}
             </p>
             <Suspense fallback={<p className="min-h-58 text-lg @lg:min-h-45">Getting the formula field.</p>}>
-              <EquationField ref={field} typed={typed} problem={problem} draft={draft?.text} describedBy={`${id} ${wrong ?? ""}`} invalid={!!wrong} onWrite={(text) => onDraft({ text })} />
+              <EquationField
+                ref={field}
+                typed={typed}
+                problem={problem}
+                draft={draft?.text}
+                describedBy={`${id} ${wrong ?? ""}`}
+                invalid={!!wrong}
+                onWrite={(text) => onDraft({ text })}
+              />
             </Suspense>
           </div>
         </>
@@ -383,7 +441,10 @@ function Equation({ block, problem, typed, other, draft, onDraft, onFix, onLeave
 function Picture({ block, part }: { block?: Block; part: number }) {
   const picture = (block as TextBlock).parts[part];
   if (picture.type !== "image") return null;
-  if (!picture.src) return <p className="text-lg">This kind of picture cannot be shown here or on the student page. Look for it in your Word file.</p>;
+  if (!picture.src)
+    return (
+      <p className="text-lg">This kind of picture cannot be shown here or on the student page. Look for it in your Word file.</p>
+    );
   const [wide, high] = picture.inches ?? [];
   return (
     <img

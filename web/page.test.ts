@@ -1,5 +1,6 @@
 /*
- * The student page as it leaves the built site: sealed in a frame under the site's own rules, and handed out again after a correction.
+ * The student page as it leaves the built site: sealed in a frame under the site's own rules, and handed out again after a
+ * correction.
  * The site is built into a folder of its own, so this can run next to the other tests.
  */
 import assert from "node:assert/strict";
@@ -52,11 +53,19 @@ describe("the student page, from the built site", { skip, timeout: 110_000 }, ()
     const [wrong, asked]: [string[], string[]] = [[], []];
     page.on("console", (message) => message.type() === "error" && wrong.push(message.text()));
     page.on("pageerror", (error) => wrong.push(error.message));
-    page.on("request", (request) => !/^data:/.test(request.url()) && !request.url().startsWith(base) && asked.push(request.url()));
+    page.on(
+      "request",
+      (request) => !/^data:/.test(request.url()) && !request.url().startsWith(base) && asked.push(request.url()),
+    );
     await page.goto(`${base}/worksheet`);
     const html = toPage(readDocx(new Uint8Array(readFileSync(join(root, "public/sample.docx"))), DOMParser), "Sample.docx");
     await page.evaluate((html) => {
-      const frame = Object.assign(document.createElement("iframe"), { title: "Student page", srcdoc: html, width: 800, height: 600 });
+      const frame = Object.assign(document.createElement("iframe"), {
+        title: "Student page",
+        srcdoc: html,
+        width: 800,
+        height: 600,
+      });
       frame.setAttribute("sandbox", "allow-scripts");
       document.body.replaceChildren(frame);
     }, html);
@@ -66,7 +75,10 @@ describe("the student page, from the built site", { skip, timeout: 110_000 }, ()
     await count.filter({ hasText: "Answered: 0 of" }).waitFor(); // the script runs
     const { typeface, button } = await student.locator("#get").evaluate(async (get) => {
       await document.fonts.ready;
-      return { typeface: Array.from(document.fonts, ({ family, status }) => `${family} ${status}`), button: getComputedStyle(get).minHeight };
+      return {
+        typeface: Array.from(document.fonts, ({ family, status }) => `${family} ${status}`),
+        button: getComputedStyle(get).minHeight,
+      };
     });
     assert.deepEqual([typeface, button], [["Atkinson Hyperlegible Next loaded"], "44px"]);
 
@@ -94,8 +106,14 @@ describe("the student page, from the built site", { skip, timeout: 110_000 }, ()
     const box = (page: Page, name: RegExp) => page.locator("main").getByRole("textbox", { name });
 
     await teacher.goto(base);
-    const sheet = makeDocx(["1. Use the red line to find the speed. ____ m/s", "2. Why is that cart faster? ____"].map((line) => p(run(line))).join(""));
-    await teacher.locator("input[type=file]").setInputFiles({ name: "Speed.docx", mimeType: "application/octet-stream", buffer: Buffer.from(sheet) });
+    const sheet = makeDocx(
+      ["1. Use the red line to find the speed. ____ m/s", "2. Why is that cart faster? ____"]
+        .map((line) => p(run(line)))
+        .join(""),
+    );
+    await teacher
+      .locator("input[type=file]")
+      .setInputFiles({ name: "Speed.docx", mimeType: "application/octet-stream", buffer: Buffer.from(sheet) });
     await teacher.getByRole("heading", { name: "Speed.docx" }).waitFor();
     await handOut("first.html");
     await box(student, /^Answer to 1/).fill("3");
@@ -109,9 +127,20 @@ describe("the student page, from the built site", { skip, timeout: 110_000 }, ()
     assert.equal(await box(student, /^Answer to 2/).inputValue(), "");
     await student.getByRole("button", { name: "Bring them in" }).click();
     await student.getByText("Answers to questions that changed are at the end of the page.").waitFor();
-    assert.equal(await box(student, /^Answer to 1/).first().inputValue(), "");
+    assert.equal(
+      await box(student, /^Answer to 1/)
+        .first()
+        .inputValue(),
+      "",
+    );
     assert.equal(await box(student, /^Answer to 2/).inputValue(), "It has a bigger motor.");
-    assert.equal(await student.locator("#earlier").getByRole("textbox", { name: 'Question 1, "Use the red line to find the speed' }).inputValue(), "3");
+    assert.equal(
+      await student
+        .locator("#earlier")
+        .getByRole("textbox", { name: 'Question 1, "Use the red line to find the speed' })
+        .inputValue(),
+      "3",
+    );
     await context.close();
   });
 });

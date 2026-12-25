@@ -24,8 +24,14 @@ export function NoBox({ open: { worksheet, steps }, sheet, noSpace, onChange }: 
     <>
       {noSpace.length > 0 && (
         <div className="flex flex-wrap items-center gap-3">
-          {noSpace.some((i) => sheet.blocks[i].kind !== "table") && <p>If the student should answer on a line without a box, go to that line and give it one.</p>}
-          <Button onClick={() => change([...steps, ...noSpace.map((i): Step => ({ path: [i], fix: { kind: "answer-space", lines: 0 } }))])}>
+          {noSpace.some((i) => sheet.blocks[i].kind !== "table") && (
+            <p>If the student should answer on a line without a box, go to that line and give it one.</p>
+          )}
+          <Button
+            onClick={() =>
+              change([...steps, ...noSpace.map((i): Step => ({ path: [i], fix: { kind: "answer-space", lines: 0 } }))])
+            }
+          >
             {noSpace.length === 1 ? "This line needs" : `These ${noSpace.length} lines need`} no box
           </Button>
         </div>

@@ -17,8 +17,11 @@ export const isBare = (blocks: Block[]) => !hasPlaceToAnswer(blocks.filter(({ an
 
 /** `sheet` is the worksheet with the `steps` in it, and `found` is what core/listen.ts finds in that. */
 export function missingIn(sheet: Worksheet, found: ReturnType<typeof review>, steps: Step[]) {
-  // What Word hides, and words that nobody can see on the paper, are kept off the page on purpose. The teacher only reads about them.
-  const { notes = [], inNoLine = [] } = Object.groupBy(found.file, ({ why }) => (/^[^:]* in the file's (?:hidden|white) text:/.test(why) ? "notes" : "inNoLine"));
+  // What Word hides, and words that nobody can see on the paper, are kept off the page on purpose. The teacher only reads about
+  // them.
+  const { notes = [], inNoLine = [] } = Object.groupBy(found.file, ({ why }) =>
+    /^[^:]* in the file's (?:hidden|white) text:/.test(why) ? "notes" : "inNoLine",
+  );
   const bare = isBare(sheet.blocks);
   if (bare) inNoLine.unshift({ code: "no-place", why: "If the student should write something, go to a line and give it a box." });
   const answers = keyLines(sheet.blocks);
@@ -27,11 +30,25 @@ export function missingIn(sheet: Worksheet, found: ReturnType<typeof review>, st
     ...inNoLine.map((problem) => ({ line: -1, problem })),
     ...found.blocks.flatMap(({ block, problems }, line) => [
       ...problems.flatMap((problem) => (problem.code === "blank" ? [] : [{ line, problem }])), // every blank has its box
-      ...(noBox.has(line) ? [{ line, problem: { code: "no-box" as const, why: `The student has no box to answer in.${block.kind === "table" ? " Add an empty cell for the answer in Word, save, and open the file again." : ""}` } }] : []),
+      ...(noBox.has(line)
+        ? [
+            {
+              line,
+              problem: {
+                code: "no-box" as const,
+                why: `The student has no box to answer in.${block.kind === "table" ? " Add an empty cell for the answer in Word, save, and open the file again." : ""}`,
+              },
+            },
+          ]
+        : []),
     ]),
   ];
-  const settled = new Set(steps.flatMap(({ path: [line = -1], fix, problem }) => (problem && !fix ? [keyOf(line, problem)] : [])));
-  const { missing = [], asIs = [] } = Object.groupBy(all, ({ line, problem }) => (settled.has(keyOf(line, problem)) ? "asIs" : "missing"));
+  const settled = new Set(
+    steps.flatMap(({ path: [line = -1], fix, problem }) => (problem && !fix ? [keyOf(line, problem)] : [])),
+  );
+  const { missing = [], asIs = [] } = Object.groupBy(all, ({ line, problem }) =>
+    settled.has(keyOf(line, problem)) ? "asIs" : "missing",
+  );
   /** `asIs` is what the teacher left as it is. That settles it, and the finish still names it. */
   return { missing, asIs, notes };
 }

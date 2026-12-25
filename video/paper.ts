@@ -16,7 +16,9 @@ export interface Paper {
   answer?: { x: number; z: number };
 }
 
-/** Runs in the app. Reads where the strips are, then hides everything that lies on the page, except the boxes and what is in them. */
+/**
+ * Runs in the app. Reads where the strips are, then hides everything that lies on the page, except the boxes and what is in them.
+ */
 function bare(wide: number) {
   const sheet = document.querySelector("main ol")!.parentElement!;
   sheet.id = "printed";
@@ -29,11 +31,30 @@ function bare(wide: number) {
     const deep = isFoot ? 1.5 : height * unit;
     const rows = isFoot ? 1 : strip.classList.contains("whole") ? Math.max(3, Math.round(deep / 4.6)) : 2;
     const z = isFoot ? (bottom - corner.top) * unit - 0.65 : (top - corner.top) * unit;
-    return [strip.getAttribute("aria-label")!, { x: (left - corner.left) * unit, z, wide: width * unit, deep, rows, many: Math.max(1, Math.round((width * unit * rows) / deep / 1.16 - 0.4)) }];
+    return [
+      strip.getAttribute("aria-label")!,
+      {
+        x: (left - corner.left) * unit,
+        z,
+        wide: width * unit,
+        deep,
+        rows,
+        many: Math.max(1, Math.round((width * unit * rows) / deep / 1.16 - 0.4)),
+      },
+    ];
   });
-  for (const part of sheet.querySelectorAll<HTMLElement>(":scope > ol, :scope > ol *")) part.style.visibility = part.matches(".box") ? "visible" : "hidden";
+  for (const part of sheet.querySelectorAll<HTMLElement>(":scope > ol, :scope > ol *"))
+    part.style.visibility = part.matches(".box") ? "visible" : "hidden";
   const typed = sheet.querySelector(".pen")?.getBoundingClientRect();
-  return { wide, deep: corner.height * unit, mats, answer: typed && { x: (typed.left + typed.width / 2 - corner.left) * unit, z: (typed.top + typed.height / 2 - corner.top) * unit } };
+  return {
+    wide,
+    deep: corner.height * unit,
+    mats,
+    answer: typed && {
+      x: (typed.left + typed.width / 2 - corner.left) * unit,
+      z: (typed.top + typed.height / 2 - corner.top) * unit,
+    },
+  };
 }
 
 /** The app's page as a picture, and what lies on it. For the recorder, with a page that shows the worksheet. */
@@ -45,7 +66,9 @@ export async function printed(page: Page) {
 /** In the film. */
 export async function paper(name: string): Promise<Paper> {
   const [picture, places] = await Promise.all([
-    fetch(`/paper/${name}`).then((r) => r.blob()).then(createImageBitmap),
+    fetch(`/paper/${name}`)
+      .then((r) => r.blob())
+      .then(createImageBitmap),
     fetch(`/paper/${name}/places`).then((r) => r.json() as Promise<Omit<Paper, "picture">>),
   ]);
   return { picture, ...places };

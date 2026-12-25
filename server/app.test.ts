@@ -7,7 +7,8 @@ import { createApp } from "./app.ts";
 
 const dist = mkdtempSync(join(tmpdir(), "handout-loud-"));
 mkdirSync(join(dist, "assets"));
-for (const name of ["index", "about", "app"]) writeFileSync(join(dist, `${name}.html`), `<meta property="og:image" content="/social.jpg"><div id="root">${name}</div>`);
+for (const name of ["index", "about", "app"])
+  writeFileSync(join(dist, `${name}.html`), `<meta property="og:image" content="/social.jpg"><div id="root">${name}</div>`);
 writeFileSync(join(dist, "assets/page-abc123.js"), "1;".repeat(2000));
 writeFileSync(join(dist, "robots.txt"), "User-agent: *");
 after(() => rmSync(dist, { recursive: true }));
@@ -15,11 +16,18 @@ after(() => rmSync(dist, { recursive: true }));
 const app = createApp(dist, "https://example.org");
 
 test("every address opens its own page, and the preview picture has its full address", async () => {
-  for (const [path, name] of [["/", "index"], ["/about", "about"], ["/worksheet", "app"]]) {
+  for (const [path, name] of [
+    ["/", "index"],
+    ["/about", "about"],
+    ["/worksheet", "app"],
+  ]) {
     const answer = await app.request(path);
     assert.equal(answer.status, 200);
     assert.equal(answer.headers.get("cache-control"), "no-cache");
-    assert.equal(await answer.text(), `<meta property="og:image" content="https://example.org/social.jpg"><div id="root">${name}</div>`);
+    assert.equal(
+      await answer.text(),
+      `<meta property="og:image" content="https://example.org/social.jpg"><div id="root">${name}</div>`,
+    );
   }
 });
 

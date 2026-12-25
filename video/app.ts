@@ -23,7 +23,13 @@ export const until = async <T>(ready: () => T | null | undefined | false): Promi
 };
 
 /** The camera looks at a point of the page, `s` times as large. */
-export async function screen(stage: HTMLElement, address: string, width: number, height: number, lines: Parameters<typeof captions>[1]) {
+export async function screen(
+  stage: HTMLElement,
+  address: string,
+  width: number,
+  height: number,
+  lines: Parameters<typeof captions>[1],
+) {
   const view = add(stage, `<div class="view"></div>`);
   add(stage, `<div class="kerb"></div>`);
   const app = await openApp(view, address, { width, height, className: "screen" });
@@ -43,5 +49,6 @@ export async function carried(app: App) {
   const win = app.win() as Window & typeof globalThis;
   const holds = new win.DataTransfer();
   holds.items.add(new win.File([await (await fetch("/sample.docx")).blob()], FILE));
-  return (type: "dragover" | "drop") => win.dispatchEvent(new win.DragEvent(type, { dataTransfer: holds, bubbles: true, cancelable: true }));
+  return (type: "dragover" | "drop") =>
+    win.dispatchEvent(new win.DragEvent(type, { dataTransfer: holds, bubbles: true, cancelable: true }));
 }

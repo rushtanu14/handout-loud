@@ -21,7 +21,17 @@ export function createApp(dist: string, publicUrl = "") {
   app.use(compress());
   app.use(
     secureHeaders({
-      permissionsPolicy: { camera: [], microphone: [], geolocation: [], displayCapture: [], payment: [], usb: [], serial: [], hid: [], bluetooth: [] },
+      permissionsPolicy: {
+        camera: [],
+        microphone: [],
+        geolocation: [],
+        displayCapture: [],
+        payment: [],
+        usb: [],
+        serial: [],
+        hid: [],
+        bluetooth: [],
+      },
       strictTransportSecurity: "max-age=31536000",
       xFrameOptions: "DENY",
       crossOriginResourcePolicy: false, // other sites show /social.jpg

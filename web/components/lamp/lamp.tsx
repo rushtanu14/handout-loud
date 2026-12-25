@@ -28,7 +28,10 @@ export function Lamp({ children }: { children?: ReactNode }) {
   const at = useReadingAt("lamp");
   const voice = useVoiceState();
   const scene = useRef<HTMLDivElement>(null);
-  const [{ light, from, still }, setLight] = useState<{ light: Light; from?: Light; still: boolean }>(() => ({ light: crossed || byKeyboard() ? "loud" : "first", still: byKeyboard() }));
+  const [{ light, from, still }, setLight] = useState<{ light: Light; from?: Light; still: boolean }>(() => ({
+    light: crossed || byKeyboard() ? "loud" : "first",
+    still: byKeyboard(),
+  }));
   const [third, setThird] = useState<"asked" | "there">();
   const [played, setPlayed] = useState(false);
   const ask = () => setThird((now) => now ?? "asked");
@@ -119,7 +122,10 @@ function useHand(scene: RefObject<HTMLDivElement | null>, free: boolean) {
     };
     const move = ({ clientX, clientY }: MouseEvent) => {
       const { left, top, width, height } = table.getBoundingClientRect();
-      const [x, y] = reach([(clientX - left) / width, (clientY - top) / height], places[matchMedia(WIDE).matches ? "wide" : "tall"]);
+      const [x, y] = reach(
+        [(clientX - left) / width, (clientY - top) / height],
+        places[matchMedia(WIDE).matches ? "wide" : "tall"],
+      );
       go(x * width, y * height);
     };
     const home = () => go(0, 0);

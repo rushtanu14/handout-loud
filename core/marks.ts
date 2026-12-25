@@ -1,7 +1,19 @@
 // Which question every answer box belongs to, as a short mark made of that question's words. The student page keeps an
 // answer under the mark of its box, so in a corrected worksheet it comes back to the same question, or to none.
 import { type Box, type Boxes, written } from './boxes.ts';
-import { asks, FORM_LINE, headsOf, HOUSEKEEPING, isFrame, isOption, isRoom, label, POINTS_BACK, sectionTitle, typedLabel } from './questions.ts';
+import {
+  asks,
+  FORM_LINE,
+  headsOf,
+  HOUSEKEEPING,
+  isFrame,
+  isOption,
+  isRoom,
+  label,
+  POINTS_BACK,
+  sectionTitle,
+  typedLabel,
+} from './questions.ts';
 import { clip, flatText } from './text.ts';
 import type { Block, Part } from './types.ts';
 
@@ -31,13 +43,19 @@ interface Question {
   lead: string[];
   lines: Line[];
   before?: Question;
-  /** "Name: ____ Date: ____", which many worksheets have in common. The page asks for more than that before it takes two for the same. */
+  /**
+   * "Name: ____ Date: ____", which many worksheets have in common. The page asks for more than that before it takes two for the
+   * same.
+   */
   form?: true;
 }
 
 const NUMBERED = /^(?:question|problem|q)\.?\s*(\d+)\s*/i;
 const BONUS = /^(?:bonus|extra credit|challenge)\b/i;
-/** What the teacher calls the question that starts at this line: "3", "A" or "a", and "0" for a bonus. Nothing for a choice, or for room to write in. */
+/**
+ * What the teacher calls the question that starts at this line: "3", "A" or "a", and "0" for a bonus. Nothing for a choice, or
+ * for room to write in.
+ */
 export function numberOf(blocks: Block[], i: number): string {
   const b = blocks[i];
   if (b.kind === 'table' || isOption(blocks, i) || isRoom(b)) return '';
@@ -45,7 +63,8 @@ export function numberOf(blocks: Block[], i: number): string {
   return label(b) || (NUMBERED.exec(text)?.[1] ?? '') || (BONUS.test(text) ? '0' : '');
 }
 /** "Due Monday." may change, and every question stays what it is. */
-const isChore = (text: string) => text.split(/(?<=[.!])\s+/).every((sentence) => HOUSEKEEPING.test(sentence) || /^due\b/i.test(sentence));
+const isChore = (text: string) =>
+  text.split(/(?<=[.!])\s+/).every((sentence) => HOUSEKEEPING.test(sentence) || /^due\b/i.test(sentence));
 
 /** Short, the same for the same words, and different for any others. */
 export function fingerprint(text: string): string {
@@ -59,7 +78,16 @@ export function fingerprint(text: string): string {
 }
 
 /** Another picture makes another question. A better description of the same picture does not. */
-const inFile = (p: Part) => (p.type === 'text' ? p.text : p.type === 'blank' ? '_' : p.type === 'math' ? p.mathml : p.decorative ? '' : fingerprint(p.src ?? p.name + p.alt));
+const inFile = (p: Part) =>
+  p.type === 'text'
+    ? p.text
+    : p.type === 'blank'
+      ? '_'
+      : p.type === 'math'
+        ? p.mathml
+        : p.decorative
+          ? ''
+          : fingerprint(p.src ?? p.name + p.alt);
 /** The number changes when a question above is taken out. */
 const withoutNumber = (text: string) => text.slice((typedLabel(text) ?? NUMBERED.exec(text))?.[0].length ?? 0).trim();
 const withoutBoxes = (lines: Line[]) => lines.map((line) => ({ ...line, boxes: [] }));
@@ -67,8 +95,12 @@ const withoutBoxes = (lines: Line[]) => lines.map((line) => ({ ...line, boxes: [
 /** For every box its mark, and the first words of its question. */
 export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string; asks: string }> {
   const boxesOfCell = (cell: Block[]): Box[] => boxes.get(cell) ?? cell.flatMap(boxesIn);
-  const boxesIn = (b: Block): Box[] => (b.kind === 'table' ? b.rows.flat().flatMap(boxesOfCell) : [...b.parts, b].flatMap((key) => boxes.get(key) ?? []));
-  const wordsOf = (b: Block): string => (b.kind === 'table' ? b.rows.map(rowWords).join('\n') : withoutNumber(b.parts.map(inFile).join('').replace(/\s+/g, ' ').trim()) + (b.answer ? ' _' : ''));
+  const boxesIn = (b: Block): Box[] =>
+    b.kind === 'table' ? b.rows.flat().flatMap(boxesOfCell) : [...b.parts, b].flatMap((key) => boxes.get(key) ?? []);
+  const wordsOf = (b: Block): string =>
+    b.kind === 'table'
+      ? b.rows.map(rowWords).join('\n')
+      : withoutNumber(b.parts.map(inFile).join('').replace(/\s+/g, ' ').trim()) + (b.answer ? ' _' : '');
   const rowWords = (row: Block[][]): string => row.map((cell) => (cell.length ? cell.map(wordsOf).join(' ') : '_')).join(' | '); // an empty cell counts the same without its box, so "No boxes here" moves no answer
 
   // 1. Cut the worksheet into questions.
@@ -79,14 +111,20 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
   let titles: string[] = [];
   let lead: string[] = [];
   let since: Line[] = []; // the lines since the last box, which the next question is read after
-  const lineOf = (words: string, boxes: Box[], more: Partial<Line> = {}): Line => ({ words, boxes, above: page.push(words) - 1, ...more });
+  const lineOf = (words: string, boxes: Box[], more: Partial<Line> = {}): Line => ({
+    words,
+    boxes,
+    above: page.push(words) - 1,
+    ...more,
+  });
 
   /** `within`: the question that has these lines in a cell of its table. */
   function visit(blocks: Block[], within?: Question, sort?: string): void {
     const siblings = blocks.flatMap((b) => (b.kind === 'table' && isFrame(b) && b.rows[0][0].length ? b.rows[0][0] : [b]));
     let question: Question = { ...(within ?? { number: NaN, asks: '', titles, lead }), lines: withoutBoxes(within?.lines ?? []) };
     questions.push(question);
-    const begin = (number = NaN, asks = '') => questions.push((question = { number, asks, titles, lead, lines: [], before: question }));
+    const begin = (number = NaN, asks = '') =>
+      questions.push((question = { number, asks, titles, lead, lines: [], before: question }));
 
     for (const [i, b] of siblings.entries()) {
       if (b.kind === 'table') {
@@ -105,10 +143,15 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
         if (over.length) lead = over.map(({ words }) => words);
         [since, sort] = [[], own];
         begin(parseInt(number), clip(withoutNumber(written(b.parts)).replace(/(?<=[.?!:])(?: blank)+$/, ''), 12));
-      } else if (!own && !line.boxes.length && (b.kind === 'heading' || ((sectionTitle(b) || b.title || !line.above) && !/[.?!:]["”’)\]]*$/.test(text)))) {
+      } else if (
+        !own &&
+        !line.boxes.length &&
+        (b.kind === 'heading' || ((sectionTitle(b) || b.title || !line.above) && !/[.?!:]["”’)\]]*$/.test(text)))
+      ) {
         if (!isChore(text)) {
           const isOwn = titled ? b === titled : !titles.length && b.kind !== 'heading';
-          // A line that only looks like a heading takes the place of the last one, but not of a "Chapter 2" on level 1, which it stands under.
+          // A line that only looks like a heading takes the place of the last one, but not of a "Chapter 2" on level 1, which it
+          // stands under.
           const level = isOwn ? 0 : b.kind === 'heading' ? b.level : Math.max(titles.length - 1, 2);
           titles = titles.slice(0, level);
           titles[level] = line.words;
@@ -130,11 +173,17 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
     const outside = [titles, lead, since] as const;
     const heads = headsOf(t);
     for (const [r, row] of t.rows.entries()) {
-      const head = heads[r] === undefined || heads[r] === r ? [] : [{ words: rowWords(t.rows[heads[r]]), boxes: [], above: page.length }];
+      const head =
+        heads[r] === undefined || heads[r] === r ? [] : [{ words: rowWords(t.rows[heads[r]]), boxes: [], above: page.length }];
       // "1. What is iron? ____" in a cell is a question itself. In "Iron | ____" the row says what goes into the box.
-      const asking = row.filter((cell) => boxesOfCell(cell).length && cell.some((b) => b.kind !== 'table' && label(b) && !isRoom(b)));
+      const asking = row.filter(
+        (cell) => boxesOfCell(cell).length && cell.some((b) => b.kind !== 'table' && label(b) && !isRoom(b)),
+      );
       const here = row.map((cell) => (asking.includes(cell) ? [] : boxesOfCell(cell)));
-      const line = lineOf(rowWords(row), here.flat(), { room: row.flat().every(isRoom), cells: here.flatMap((boxes, c) => boxes.map((_, k) => `${c}.${k}`)) });
+      const line = lineOf(rowWords(row), here.flat(), {
+        room: row.flat().every(isRoom),
+        cells: here.flatMap((boxes, c) => boxes.map((_, k) => `${c}.${k}`)),
+      });
       questions.push({ ...question, lines: [...withoutBoxes(question.lines), ...head, line] });
       for (const cell of asking) {
         since = [...outside[2], ...head];
@@ -154,7 +203,11 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
     const text = all.join(' ').replaceAll('_', ' ').trim();
     const isShort = text.split(/\s+/).length < 8;
     // A corrected title changes no question, unless it says what to do: "Write the opposite" over "1. hot ____".
-    const above = [...(sections.length || asks(text) || FORM_LINE.test(text) ? sections : [title]), ...lead, ...(before && isShort && POINTS_BACK.test(text) ? before.lines.map(({ words }) => words) : [])];
+    const above = [
+      ...(sections.length || asks(text) || FORM_LINE.test(text) ? sections : [title]),
+      ...lead,
+      ...(before && isShort && POINTS_BACK.test(text) ? before.lines.map(({ words }) => words) : []),
+    ];
     return lines.flatMap(({ boxes, room, ...line }, i) => {
       // What comes after the box counts too, up to the next one: it may be what there is to choose from.
       const next = lines.findIndex((line, k) => k > i && line.boxes.length);
@@ -169,8 +222,10 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
 
   // 3. A question that is on the page twice is told apart by everything above it.
   const same = Map.groupBy(found, ({ words }) => words);
-  return new Map(found.map(({ box, asks, words, above, elsewhere, form }) => {
-    const all = elsewhere || same.get(words)!.length > 1 ? ['twice', ...page.slice(0, above), words].join('\n') : words;
-    return [box, { mark: box.who ? 'name' : `${form ? 'form-' : ''}${fingerprint(all)}`, asks }];
-  }));
+  return new Map(
+    found.map(({ box, asks, words, above, elsewhere, form }) => {
+      const all = elsewhere || same.get(words)!.length > 1 ? ['twice', ...page.slice(0, above), words].join('\n') : words;
+      return [box, { mark: box.who ? 'name' : `${form ? 'form-' : ''}${fingerprint(all)}`, asks }];
+    }),
+  );
 }

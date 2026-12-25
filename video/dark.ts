@@ -13,7 +13,11 @@ export const again: Scene = {
   length: 33,
   async build(stage) {
     stage.className = "night";
-    const app = await openApp(add(stage, `<div class="fill"></div>`), await kept("all"), { width: 1440, height: 810, className: "screen" });
+    const app = await openApp(add(stage, `<div class="fill"></div>`), await kept("all"), {
+      width: 1440,
+      height: 810,
+      className: "screen",
+    });
     // On from the scene before: nothing is left to do, and one can try the page with the light off.
     (await until(() => find(app.doc(), "button", /^Finish$/))).click();
     const off = await until(() => find(app.doc(), "button", /^Turn the light off/));

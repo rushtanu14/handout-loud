@@ -32,7 +32,12 @@ const only = process.argv.slice(looking ? 3 : 2);
 
 const kept = join(work, "clips");
 await mkdir(kept, { recursive: true });
-await build({ root: here, base: "/film/", logLevel: "warn", build: { outDir: join(work, "page"), emptyOutDir: true, rolldownOptions: { input: join(here, "film.html") } } });
+await build({
+  root: here,
+  base: "/film/",
+  logLevel: "warn",
+  build: { outDir: join(work, "page"), emptyOutDir: true, rolldownOptions: { input: join(here, "film.html") } },
+});
 
 const frames = new Map<string, Buffer>();
 const waiting = new Map<string, (frame: Buffer) => void>();
@@ -45,7 +50,7 @@ web.get("/paper/:name", (c) => c.body(new Uint8Array(papers.get(c.req.param("nam
 web.get("/paper/:name/places", (c) => c.json(papers.get(c.req.param("name"))!.places));
 web.get("/frame/:scene/:n", async (c) => {
   const id = `${c.req.param("scene")}/${c.req.param("n")}`;
-  const frame = frames.get(id) ?? await new Promise<Buffer>((resolve) => waiting.set(id, resolve));
+  const frame = frames.get(id) ?? (await new Promise<Buffer>((resolve) => waiting.set(id, resolve)));
   frames.delete(id);
   return c.body(new Uint8Array(frame));
 });
@@ -64,7 +69,10 @@ web.get("/voice", (c) => {
 web.get("/words/:scene", async (c) => c.json(JSON.parse(await readFile(join(kept, `${c.req.param("scene")}.json`), "utf8"))));
 web.get("/voices/:clip", async (c) => c.body(new Uint8Array(await readFile(join(here, "voice", c.req.param("clip"))))));
 web.get("/quiz.docx", async (c) => c.body(new Uint8Array(await other)));
-web.use("/film/*", serveStatic({ root: relative(process.cwd(), join(work, "page")), rewriteRequestPath: (path) => path.replace(/^\/film/, "") }));
+web.use(
+  "/film/*",
+  serveStatic({ root: relative(process.cwd(), join(work, "page")), rewriteRequestPath: (path) => path.replace(/^\/film/, "") }),
+);
 web.route("/", createApp(join(here, "../dist")));
 // The app forbids being framed. The film is the one place that needs to.
 const outer = new Hono();
@@ -77,7 +85,10 @@ outer.route("/", web);
 const server = serve({ fetch: outer.fetch, port: PORT });
 
 // A sealed page gets a process of its own, and there Chrome forgets the size of the pretended screen (seen in Chrome 159).
-const browser = await chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--disable-features=IsolateSandboxedIframes"] });
+const browser = await chromium.launch({
+  channel: "chrome",
+  args: ["--hide-scrollbars", "--force-color-profile=srgb", "--disable-features=IsolateSandboxedIframes"],
+});
 const url = `http://localhost:${PORT}/film/film.html`;
 
 /** The other worksheet, with its picture. */
@@ -108,16 +119,28 @@ function voice(lines: Record<string, { text: string; seconds: number; marks: num
       const [clip, { seconds, marks }] = entry;
       film.cues.push((last = { clip: clip as Cue["clip"], at: film.now, to: seconds }));
       line.onstart?.({} as SpeechSynthesisEvent);
-      [...line.text.matchAll(/\S+/g)].forEach(({ index }, i) => setTimeout(() => mine === run && line.onboundary?.({ name: "word", charIndex: index } as SpeechSynthesisEvent), marks[i] * 1000));
+      [...line.text.matchAll(/\S+/g)].forEach(({ index }, i) =>
+        setTimeout(
+          () => mine === run && line.onboundary?.({ name: "word", charIndex: index } as SpeechSynthesisEvent),
+          marks[i] * 1000,
+        ),
+      );
       setTimeout(() => mine === run && line.onend?.({} as SpeechSynthesisEvent), (seconds + 0.3) * 1000);
     },
   });
   Object.defineProperty(window, "speechSynthesis", { value: synth });
-  Object.defineProperty(window, "SpeechSynthesisUtterance", { value: function (this: { text: string }, text: string) { this.text = text; } });
+  Object.defineProperty(window, "SpeechSynthesisUtterance", {
+    value: function (this: { text: string }, text: string) {
+      this.text = text;
+    },
+  });
 }
 const lines = JSON.parse(await readFile(join(here, "voice/lines.json"), "utf8"));
 
-interface Plan { name: string; length: number }
+interface Plan {
+  name: string;
+  length: number;
+}
 const list = await browser.newPage();
 await list.goto(url);
 const all = await list.evaluate<Plan[]>("scenes");
@@ -154,13 +177,19 @@ async function print() {
 }
 await print();
 
-interface Words { lines: [from: number, to: number, text: string][]; cues: Cue[] }
+interface Words {
+  lines: [from: number, to: number, text: string][];
+  cues: Cue[];
+}
 
 async function film({ name, length }: Plan) {
   const began = performance.now();
   const context = await browser.newContext({
-    viewport: { width: 1920, height: 1080 }, deviceScaleFactor: looking ? 1 : SCALE,
-    timezoneId: "America/Los_Angeles", locale: "en-US", colorScheme: "light",
+    viewport: { width: 1920, height: 1080 },
+    deviceScaleFactor: looking ? 1 : SCALE,
+    timezoneId: "America/Los_Angeles",
+    locale: "en-US",
+    colorScheme: "light",
   });
   const page = await context.newPage();
   page.on("pageerror", (e) => console.log(`${name}: ${e.message}`));
@@ -172,12 +201,19 @@ async function film({ name, length }: Plan) {
   await page.clock.pauseAt(await page.evaluate("Date.now() + 3000"));
   await page.evaluate("settle()");
   for (const inner of page.frames().filter((frame) => frame.parentFrame())) {
-    const [has, needs] = [await inner.evaluate(() => innerWidth), await (await inner.frameElement()).evaluate((frame) => (frame as HTMLElement).clientWidth)];
+    const [has, needs] = [
+      await inner.evaluate(() => innerWidth),
+      await (await inner.frameElement()).evaluate((frame) => (frame as HTMLElement).clientWidth),
+    ];
     if (has !== needs) throw new Error(`${name}: a page in the app is drawn for a window ${has} pixels wide, not ${needs}`);
   }
   const devtools = await context.newCDPSession(page);
   const shoot = async () => {
-    const { data } = await devtools.send("Page.captureScreenshot", { format: "jpeg", quality: looking ? 80 : 96, optimizeForSpeed: true });
+    const { data } = await devtools.send("Page.captureScreenshot", {
+      format: "jpeg",
+      quality: looking ? 80 : 96,
+      optimizeForSpeed: true,
+    });
     return Buffer.from(data, "base64");
   };
 
@@ -193,16 +229,19 @@ async function film({ name, length }: Plan) {
       if (now.x !== was.x || now.y !== was.y) await page.mouse.move(now.x, now.y);
       if (now.down && !was.down) await page.mouse.down();
       if (!now.down && was.down) await page.mouse.up();
-      for (const key of now.typed?.slice(was.typed?.length) ?? "") await (key === "\t" ? page.keyboard.press("Tab") : page.keyboard.type(key));
+      for (const key of now.typed?.slice(was.typed?.length) ?? "")
+        await (key === "\t" ? page.keyboard.press("Tab") : page.keyboard.type(key));
       was = now;
     }
-    await page.clock.runFor(Math.round((n + 1) * 1000 / FPS) - Math.round(n * 1000 / FPS));
+    await page.clock.runFor(Math.round(((n + 1) * 1000) / FPS) - Math.round((n * 1000) / FPS));
     if (acts) await page.evaluate(`draw(${t})`); // the camera looks at what the press opened
     await page.evaluate("follow()");
     if (looking) {
       // Skipping most pictures runs faster than real time, and reading a file needs real time.
-      if (["chair", "press", "sentence", "other", "hand", "again"].includes(name)) await new Promise((done) => setTimeout(done, 15));
-      if (Math.floor(t / every) !== Math.floor((n - 1) / FPS / every) || n === count - 1) stills.push({ t, picture: await shoot() });
+      if (["chair", "press", "sentence", "other", "hand", "again"].includes(name))
+        await new Promise((done) => setTimeout(done, 15));
+      if (Math.floor(t / every) !== Math.floor((n - 1) / FPS / every) || n === count - 1)
+        stills.push({ t, picture: await shoot() });
       continue;
     }
     const picture = await shoot();
@@ -238,11 +277,13 @@ async function encode({ name, length }: Plan) {
 }
 
 const queue = [...chosen];
-await Promise.all(Array.from({ length: Math.min(AT_ONCE, queue.length) }, async () => {
-  for (let scene = queue.shift(); scene; scene = queue.shift()) {
-    await Promise.all([film(scene), looking ? null : encode(scene)]);
-  }
-}));
+await Promise.all(
+  Array.from({ length: Math.min(AT_ONCE, queue.length) }, async () => {
+    for (let scene = queue.shift(); scene; scene = queue.shift()) {
+      await Promise.all([film(scene), looking ? null : encode(scene)]);
+    }
+  }),
+);
 
 if (!looking) {
   for (const { name } of all.filter((s) => !clips.has(s.name))) clips.set(name, await readFile(join(kept, `${name}.mp4`)));
@@ -261,7 +302,14 @@ if (!looking) {
     const words = JSON.parse(await readFile(join(kept, `${name}.json`), "utf8")) as Words;
     const said = words.cues.map(({ clip, at, from = 0, to = lines[clip].seconds }): Words["lines"][number] => {
       const { text, marks } = lines[clip] as { text: string; marks: number[] };
-      return [at, at + to - from + 0.4, `[Reading voice: ${text.split(" ").filter((_, i) => marks[i] >= from && marks[i] < to).join(" ")}]`];
+      return [
+        at,
+        at + to - from + 0.4,
+        `[Reading voice: ${text
+          .split(" ")
+          .filter((_, i) => marks[i] >= from && marks[i] < to)
+          .join(" ")}]`,
+      ];
     });
     for (const [from, to, text] of [...words.lines, ...said].sort((a, b) => a[0] - b[0])) {
       titles.push(`${titles.length + 1}\n${stamp(start + from)} --> ${stamp(start + to)}\n${text}\n`);
