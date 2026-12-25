@@ -24,7 +24,10 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
         await stands(page, 14);
         assert.ok(await inSight(title(page)));
         await openNext(page);
-        await page.getByLabel("What does the picture show?").fill("A graph.");
+        const field = page.getByLabel("What does the picture show?");
+        await hasFocus(field);
+        assert.ok((await inSight(field)) && (await inSight(page.getByText("Say what the picture shows, not the answer."))));
+        await field.fill("A graph.");
         await button(page, "Use this description").click();
         await stands(page, 13);
         await hasFocus(button(page, "Next spot"));
