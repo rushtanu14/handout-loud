@@ -65,7 +65,7 @@ export function Column({ bench, children, offer, onFinish }: Props) {
           {offer}
           {!(done && !spots.length) && (
             <Button variant={spots.length ? "secondary" : "primary"} onClick={onFinish}>
-              {spots.length ? `Finish with ${spots.length === 1 ? "1 spot" : `${spots.length} spots`} left` : "Finish"}
+              Finish
             </Button>
           )}
         </div>
