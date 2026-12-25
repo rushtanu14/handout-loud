@@ -25,7 +25,7 @@ export interface Strip {
 export const WIDE = 760;
 const STRIP = 18;
 const SHORT = 36; // a strip that stands beside the words, not on them
-const LEAST = 14; // a minus is only 5 wide, which nobody can hit
+const LEAST = 7; // a colon is only 4 wide, and the digits beside it stay in sight. A press near a strip opens it too
 const ROOM = 3; // a box is a little higher than the strip it takes the place of
 
 /** What the browser drew for a node, piece by piece. An equation or a picture is one piece. */
