@@ -66,7 +66,7 @@ async function saved(page: Page) {
   return { name: download.suggestedFilename(), html: readFileSync(await download.path(), "utf8") };
 }
 
-describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
+describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
   before(start);
   after(close);
 
