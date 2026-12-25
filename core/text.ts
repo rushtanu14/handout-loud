@@ -1,5 +1,5 @@
 // Finds answer blanks and typed math in the words of a block. Used when a file is read and again when a teacher rewords it.
-import { LABEL, type Lost, lostDashes, lostSigns, SAID } from './signs.ts';
+import { EQUATION, LABEL, type Lost, lostColons, lostDashes, lostSigns, SAID } from './signs.ts';
 import type { Block, Part, Picture } from './types.ts';
 
 /** A problem with the file or the typed equation, not a bug. Its message is written for the teacher. */
@@ -252,11 +252,21 @@ export function wordsAround(parts: Part[], at: number): [from: number, to: numbe
   return [from, to];
 }
 
+/** The colons that are lost. Math that is typed counts as the equation it becomes, so the same ones are lost before and after. */
+function colonsIn(parts: Part[], ratios?: boolean): Lost[] {
+  if (!parts.some((p) => p.type === 'text' && p.text.includes(':'))) return [];
+  const line = parts.map((p) => (p.type === 'text' ? p.text : p.type === 'blank' ? '\uFFFC' : EQUATION)).join('');
+  let [text, at] = ['', 0];
+  for (const { start, end } of typedMath(parts)) (text += line.slice(at, start) + EQUATION.repeat(end - start)), (at = end);
+  return lostColons(text + line.slice(at), ratios);
+}
+
 /** The signs of a line that are lost on somebody who listens. Brackets with raised letters or a link between them are left out, because no words can take their place. */
-export function lostIn(parts: Part[]): Lost[] {
+export function lostIn(parts: Part[], ratios?: boolean): Lost[] {
   const text = flatText(parts);
-  const signs = lostSigns(text).filter(({ from, to, words }) => !words.length || placeOf(parts, to - 1)[0] < wordsAround(parts, placeOf(parts, from)[0])[1]);
-  if (!/[-–—]/.test(text)) return signs;
+  const words = lostSigns(text);
+  const signs = [...words, ...colonsIn(parts, ratios).filter(({ from }) => !words.some((one) => from >= one.from && from < one.to))].filter(({ from, to, words }) => !words.length || placeOf(parts, to - 1)[0] < wordsAround(parts, placeOf(parts, from)[0])[1]);
+  if (!/[-–—]/.test(text)) return signs.sort((a, b) => a.from - b.from);
   // In math with raised letters the dash still goes to the voice, which may pause there. The equation brings the minus.
   const covered = new Uint8Array(text.length);
   for (const { from, to } of signs) covered.fill(1, from, to);

@@ -135,6 +135,28 @@ test('a formula in words keeps its minus signs, its bars and the brackets that c
   ]) assert.deepEqual(signs(line), [], line);
 });
 
+test('a ratio gets its real sign and an analogy its words, with the one press', () => {
+  const press = (...all: string[]) => groups(all.map((line) => p(run(line))).join('')).sure.flatMap(({ kind, spots, now }) => (kind === 'boxes' ? [] : [[kind, spots.length, now]]));
+  for (const [line, kind, count, now] of [
+    ['Simplify the ratio 12:16.', 'ratio', 1, 'Simplify the ratio 12 ratio 16.'], ['3:4 = x:12', 'ratio', 2, '3 ratio 4 equals x ratio 12'], ['The angles have the ratio 1:2:3.', 'ratio', 2, 'The angles have the ratio 1 ratio 2 ratio 3.'],
+    ['The map has a scale of 1 : 50,000.', 'ratio', 1, 'The map has a scale of 1 ratio 50,000.'], ['5 : 8', 'ratio', 1, '5 ratio 8'],
+    ['Scale: 1 cm : 5 km', 'ratio', 1, 'Scale: 1 cm ratio 5 km'], ['AB : BC = 3 : 5', 'ratio', 2, 'AB ratio BC equals 3 ratio 5'],
+    ['1. puppy : dog :: kitten : cat', 'analogy', 1, '1. puppy is to dog as kitten is to cat'], ['hot:cold::up:down', 'analogy', 1, 'hot is to cold as up is to down'], ['3:4 :: 6:8', 'analogy', 1, '3 is to 4 as 6 is to 8'],
+  ] as const) assert.deepEqual(press(line), [[kind, count, now]], line);
+  // Under words about ratios "12:16" is no time, and under words about clocks "3 : 40" is one.
+  assert.deepEqual([press('Simplify each ratio.', '12:16', '8:20'), press('Draw each time on a clock.', '12:16', '3 : 40')], [[['ratio', 2, '12 ratio 16']], []]);
+  for (const line of ['School starts at 8:15.', 'Read John 3:16.', 'Final score 3 : 2', '1 : 5 + 3 = 8', 'Question 3 : 4 points', '90 : A', 'Word : Meaning', 'Given: x = 5  Find: y', 'The scale is due at 3:15.', 'std::cout',
+    'Read Genesis 1:1-5.', 'Psalm 23:1', 'Work 1:1 with a partner.', 'numbers[1:3]', 'We won 5:3.', 'Ratio: a comparison of two numbers', 'The movie lasts 1:45:30.']) {
+    const { sure, yours } = groups(p(run(line)));
+    assert.deepEqual([sure.filter(({ kind }) => kind !== 'boxes'), yours.filter(({ problem }) => problem.code !== 'no-place')], [[], []], line);
+  }
+  // These may mean something else, so the teacher is asked, with the words ready.
+  for (const [line, ready] of [
+    ['Mix the paint 2:1.', 'Mix the paint 2 to 1.'], ['Is 3:4 the same as 6:8?', 'Is 3 to 4 the same as 6 to 8?'], ['3 cats : 4 dogs', '3 cats to 4 dogs'], ['The plants were 9:3:3:1.', 'The plants were 9 to 3 to 3 to 1.'],
+    ['What is the ratio of boys : girls?', 'What is the ratio of boys to girls?'], ['Due: Monday :: Period: 3', 'Due is to Monday as Period is to 3'],
+  ]) assert.deepEqual(groups(p(run(line))).yours.filter(({ problem }) => problem.code !== 'no-place').map(({ problem }) => [problem.code, problem.ready![0].line]), [['sign', ready]], line);
+});
+
 test('a bold line becomes a heading without asking only where it can be nothing else', () => {
   const bold = (text: string) => p(run(text, '<w:b/>'));
   const real = (line: string, level: number) => p(run(line), `<w:pStyle w:val="Heading${level}"/>`);

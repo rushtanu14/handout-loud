@@ -9,11 +9,17 @@ export interface Lost {
   words: string[];
   /** A dash that can only be a minus. One press makes it the real sign, which is said. */
   minus?: true;
+  /** The colon of a ratio. One press makes it the real sign, which is said too. */
+  ratio?: true;
+  /** Its first words are the only ones it can have. */
+  sure?: true;
   /** It stands in a row of dots with no words beside it. They only matter when the words next to the line say to count. */
   alone?: true;
 }
 
 const FIGURE = String.raw`(?:(?:[△∆Δ]|[Tt]riangle|[Rr]ectangle|[Qq]uadrilateral|[Pp]olygon)\s*)?`;
+/** Stands for an equation or a picture where a blank has to be told apart from them. */
+export const EQUATION = '\uE000';
 const CORNERS = String.raw`(?:\p{Lu}['’′]?){3,8}(?!\p{L})`; // "ABC", "A'B'C'"
 const LETTER = String.raw`(?<!\p{L})\p{L}(?!\p{L})`;
 /** The words in front of a number that is no part of the math after it, as in "Step 2 - x^2" and "Quiz 3 · 20 points". */
@@ -112,6 +118,9 @@ const RULES: [sign: RegExp, words: (found: string, before: string, after: string
   [/(?<=\p{N})(?:["”]|''|’’)/gu, (_, before, __, closes) => (closes ? undefined : measure(before, ['inch', 'inches', 'seconds']))], // 2", but not "Room 5"
   [/∆(?=\s?\p{L})/gu, (_, __, after) => (/^\s?\p{Lu}{3}/u.test(after) ? ['triangle', 'change in'] : ['change in', 'triangle'])], // ∆ABC, ∆x. The Greek letter Δ is said.
   [/✕/g, (_, before, after) => [/[\d)\]\p{L}]\s*$/u.test(before) && /^\s*[-−$£€]?[\d(√]/.test(after) ? 'times' : 'cross']],
+  // "puppy : dog :: kitten : ____"
+  [/(?<=[:∶][^:∶]{1,40})(?:::|∷)|(?:::|∷)(?=[^:∶]{1,40}[:∶])/gu, () => ['as']],
+  [/(?<!:)[:∶](?=[^:∶]{1,40}(?:::|∷))|(?<=(?:::|∷)[^:∶]{1,40})[:∶](?!:)/gu, () => ['is to']],
   [new RegExp(`[${MEANT}]`, 'g'), (found) => [MEANS[found]]], // 90˚ with a small ring too. The real degree sign is said.
   [/(?<=(?<![\p{L}:\\])\p{Lu}\s?)\\(?=\s?\p{Lu}(?!\p{L}))/gu, () => ['without']], // A \ B
 ];
@@ -173,7 +182,7 @@ function groupings(text: string): Lost[] {
 /** Shapes that a voice passes over, and what to call them. It does say □, ■, △, • and 🍎. */
 const SHAPE: Record<string, string> = { '●': 'dot', '⬤': 'dot', '○': 'circle', '◯': 'circle', '★': 'star', '☆': 'white star', '▲': 'black triangle', '▼': 'black upside-down triangle', '▽': 'upside-down triangle', '◇': 'diamond', '◊': 'diamond', '♡': 'heart', '|': 'tally mark' };
 export const SHAPES = Object.keys(SHAPE).join('');
-const ANY = new RegExp(`[\\^{}[\\]~·(!'’"”∆<>✕\\\\${MEANT}${SHAPES}]|/\\s?[-–—]`); // most lines have none of them
+const ANY = new RegExp(`[\\^{}[\\]~·(!'’"”∆<>✕\\\\${MEANT}${SHAPES}∷]|::|/\\s?[-–—]`); // most lines have none of them
 const DRAWN = `[■-◿${SHAPES}]`; // also the shapes that are said, as in "▲ △ ▲ △"
 /** Three of them side by side. */
 export const ROW = new RegExp(`${DRAWN}(?:\\s?${DRAWN}){2}`);
@@ -235,15 +244,65 @@ export function lostSigns(text: string): Lost[] {
   };
   const groups = groupings(text);
   for (const one of groups) if (text[one.from] !== '(' || !one.words.length) add(one); // "3 × [4 + 6]" is no interval, "{2 + 3} × 4" no set, and the equation of "(3! + 2) × 4" has the "!" too
+  const sure = ANALOGY.test(text) && { sure: true as const };
   for (const [sign, meaning] of RULES) {
     for (const { 0: found, index: from } of text.matchAll(sign)) {
       const to = from + found.length;
       const words = meaning(found, text.slice(Math.max(0, from - 200), from), text.slice(to, to + 200), quotes.has(from));
-      if (words) add({ from, to, words });
+      if (words) add({ from, to, words, ...(/^(?:as|is to)$/.test(words[0]) && sure) });
     }
   }
   for (const one of [...groups, ...shapes(text)]) add(one);
   return out.sort((a, b) => a.from - b.from);
+}
+
+/** What an analogy compares: "puppy", "ice cream", "T-shirt", "2.5", "?" or a blank. */
+const TERM = String.raw`(?:(?:[\p{L}\p{N}'’]|[ -](?=[\p{L}\p{N}])|[.,](?=\d)){1,40}|\?|\uFFFC)`;
+/** Nothing but an analogy, maybe with a number: "1. puppy : dog :: kitten : ____", but not "Due: Monday :: Period: 3" */
+const ANALOGY = new RegExp(String.raw`^\s*(?:\(?\w{1,2}[.)]\s*)?${TERM}(\s?)[:∶]\1(?!\s)${TERM}\s?(?:::|∷)\s?${TERM}(?:\1[:∶]\1|\s?[:∶]\s?(?=\uFFFC|\?|$))${TERM}?[.\s]*$`, 'u');
+
+/** Words that tell what a colon between two numbers means. */
+export const RATIO = /\b(?:ratios?|proportion(?:s|al)?|scales?|odds|simplify|simplest form|lowest terms)\b/i;
+export const CLOCK = /\b(?:time|(?:the|these|each|start|end|bus|train) times|clocks?|o['’]clock)\b/i;
+const SCORE = /\b(?:scores?|scored|won|wins?|lost|beat|tied?|led|games?)\b/i;
+/** "Flour : sugar = 3 : 1" and "3:4 = x:12", but not "Given: x = 5  Find: y" */
+const EQUAL = /^[^:∶=]{1,40}?(\s?)[:∶]\1(?!\s)[^:∶=]{1,40}=[^:∶=]{1,40}?(\s?)[:∶](?:\2(?!\s)[^:∶=]|\s*(?:\uFFFC|$))/u;
+/** "a) boys : girls" and nothing else. */
+const ONLY_TWO = new RegExp(String.raw`^\s*(?:\(?\w{1,2}[.)]\s*)?${TERM}(\s?):\1(?!\s)${TERM}[.\s\uFFFC]*$`, 'u');
+/** What stands on the sides of a ratio: "12", "$2.50", "1/2", "3x^2", "5 cm", "2 cups", "AB", "∠A", "H2O", "?", a blank or an equation. */
+const SIDE = String.raw`(?:[$£€√]?(?:\d+(?:[.,]\d+)*|\.\d+)(?:/\d+)?%?(?:[\p{Ll}\d^²³]{1,12}\.?|\s\p{Ll}{2,12}\.?|["”″'’′])?|[∠△∆]?(?:\p{Lu}\p{Ll}?\d*){1,6}|\p{L}[\d^²³]{0,4}|\?|\uFFFC|${EQUATION}+)`;
+const CHAIN = new RegExp(String.raw`(?:(?<![\p{L}\p{N}.,/:∶])${SIDE}|[)\]])(?:\s?[:∶](?!:)\s?(?:${SIDE}(?![\p{L}\p{N}])|[([]))+`, 'gu');
+/** How a question starts, as in "Is 3:4 the same as 6:8?". Another name in front of "3:4" is a book. */
+const OPENING = /(?:^|[.?!)]\s)\s*(?:Are|Change|Compare|Convert|Divide|Do|Does|Draw|Express|Find|Give|Graph|If|Is|Let|Make|Mix|Reduce|Share|Show|Solve|Split|The|Use|What|Which|Write)\s$/;
+/**
+ * The colons of ratios. In "the ratio 12:16", "3:4 = x:12" and "3 : 4" they can be nothing else. "Mix the paint 2:1", "3 cats : 4 dogs" and "the ratio of boys : girls" are for the teacher.
+ * Not "at 8:15", "1 : 5 + 3 =", "John 3:16", "x[1:3]", "Final score 3 : 2" or "1:1 with a partner". `about`: the words above are about ratios, or about clocks.
+ */
+export function lostColons(text: string, about?: boolean): Lost[] {
+  if (!text.includes(':')) return [];
+  const [equal, told] = [EQUAL.test(text), RATIO.test(text)];
+  const quiet = about === false || CLOCK.test(text) || SCORE.test(text);
+  const numbers = Array.from(text.matchAll(CHAIN)).flatMap(({ 0: found, index }) => {
+    const chain = /\d\s\p{Ll}[^:∶]*[:∶]/u.test(found) ? found : found.replace(/(?<=\d)\s\p{Ll}+\.?$/u, ''); // "1 cm : 5 km", but only "2:3" of "2:3 or 5:8"
+    const [before, after] = [text.slice(Math.max(0, index - 80), index), text.slice(index + chain.length, index + chain.length + 80)];
+    const [sides, gaps] = [chain.split(/\s?[:∶]\s?/), Array.from(chain.matchAll(/(\s?)[:∶](\s?)/g))];
+    const only = (side: RegExp) => sides.every((one) => side.test(one));
+    const [even, spaced] = [gaps.every(([, left, right]) => !left === !right), gaps.every(([, left, right]) => left && right)];
+    const time = sides.length < 4 && +sides[0] < 25 && sides.slice(1).every((side) => /^[0-5]\d(?:\s?[ap]\.?m\.?)?$/.test(side));
+    if (/\[$/.test(before) || (time && (/\b(?:at|by|until|till|from|before|after|time)\s*$/i.test(before) || /m\.?$/.test(sides.at(-1)!) || /^\s?[ap]\.?m\b/i.test(after)))) return [];
+    const label = LABEL.test(before) || (!equal && spaced && sides.length === 2 && /^\s*\(?$/.test(before) && new RegExp(`\\p{L}|[-−–—+×÷*${EQUATION}]`, 'u').test(after));
+    const verse = /^[-–]\d/.test(after) || (/\p{Lu}\p{L}+\.?\s$/u.test(before) && !OPENING.test(before));
+    const areNumbers = only(/^(?:[$£€√]?[\d.,/]+%?|\?|\uFFFC)$/) && /\d/.test(chain);
+    const sure = !label && even && (told || equal || (about && (!time || !/\p{L}{2}/u.test(text))) || (spaced && areNumbers && !quiet));
+    const maybe = !label && !quiet && (told || spaced ? only(/^\W?\d/) : areNumbers && !time && even && chain !== '1:1' && !verse);
+    return sure || maybe ? gaps.filter(([gap]) => gap.includes(':')).map((gap): Lost => {
+      const from = index + gap.index + gap[0].indexOf(':');
+      return { from, to: from + 1, words: ['to'], ...(sure && { ratio: true }) };
+    }) : [];
+  });
+  if (!told && !equal && !(about && ONLY_TWO.test(text))) return numbers;
+  const words = Array.from(text.matchAll(equal ? /(?<=(\p{L}{2,})(\s?)):(?!:)(?=\2(?:\p{L}{2}|\uFFFC))/gu : /(?<=(\p{L}{2,})(\s?)):(?!:)(?=\2\p{L}{2})/gu));
+  return [...numbers, ...words.flatMap(({ index, 1: word }) => (RATIO.test(word) || numbers.some(({ from }) => from === index) ? [] : [{ from: index, to: index + 1, words: ['to'] }]))];
 }
 
 /** What a number is worth: "1,200", "3/4", "1½". */

@@ -1,6 +1,7 @@
 // Which lines are open questions with no space to answer, so the student page can add a box.
 // These are rules of thumb: the teacher can change every one with the 'answer-space' fix.
-import { flatText, ONLY_TICKS, TICKS } from './text.ts';
+import { CLOCK, RATIO } from './signs.ts';
+import { flatText, ONLY_TICKS, textBlocks, TICKS } from './text.ts';
 import type { Block, Letters, Part, Picture, Problem, TableBlock, TextBlock } from './types.ts';
 
 const ORDERS =
@@ -1081,6 +1082,18 @@ export function markAsked(blocks: Block[], inTable = false): void {
     const b = blocks[i];
     if (b.kind === 'table') listsOf(b).forEach((lines) => markAsked(lines, true));
     else (joinedFrom.get(b) ?? b).asks = true;
+  }
+}
+
+/** Marks the lines with a colon under "Simplify each ratio." or a title such as "Ratios", and those under "Write the time.", once, when the file is read. */
+export function markRatios(blocks: Block[]): void {
+  let [title, order] = ['', ''];
+  for (const b of blocks) {
+    const text = b.kind === 'table' ? '' : words(b);
+    if (b.kind === 'heading' || sectionTitle(b)) title = text;
+    const about = CLOCK.test(order) ? false : RATIO.test(`${title} ${order}`) || (CLOCK.test(title) ? false : undefined);
+    if (about !== undefined) for (const { block } of textBlocks([b])) if (flatText(block.parts).includes(':')) block.ratios = about;
+    if (/\p{L}{2}/u.test(text)) order = text;
   }
 }
 

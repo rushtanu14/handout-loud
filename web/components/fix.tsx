@@ -66,7 +66,10 @@ export function FixForm(props: FormProps) {
   if (problem.code === "equation-picture") return <Equation {...props} typed={[]} other={<Button onClick={() => setDescribing(true)}>It is not an equation</Button>} />;
   if (problem.code === "typed-math") return <Equation {...props} typed={(block as TextBlock).parts} />;
   if (problem.code === "equation-unsure") return <Equation {...props} typed={[]} />;
-  if (problem.code === "minus") return <Form {...props} action="Make it a minus sign" onSubmit={() => props.onFix({ kind: "minus", part: problem.part!, from: problem.from! })}>{() => null}</Form>;
+  if (problem.code === "minus" || problem.code === "ratio") {
+    const kind = problem.code;
+    return <Form {...props} action={`Make it a ${kind} sign`} onSubmit={() => props.onFix({ kind, part: problem.part!, from: problem.from! })}>{() => null}</Form>;
+  }
   return (
     <Form {...props} asks={advice}>
       {() => (

@@ -18,7 +18,7 @@ export const SYMBOL: Record<string, [name: string, level: number]> = {
   '=': ['equals', 1], '+': ['plus', 1], '−': ['minus', 1], '×': ['times', 1], '⋅': ['times', 1], '÷': ['divide by', 1], '*': ['star', 1], '/': ['slash', 1], '%': ['percent', 1], '#': ['number', 1], '&': ['and', 1], '@': ['at', 1], '°': ['degrees', 1], '<': ['less', 1], '>': ['greater', 1], '□': ['white square', 1], '•': ['bullet', 1], '✓': ['check', 1],
   '±': ['plus or minus', 1], '≈': ['almost equal to', 1], '≅': ['approximately equal to', 1], '∼': ['similar to', 1], '∞': ['infinity', 1], '△': ['triangle', 1], '∠': ['angle', 1], '⊥': ['perpendicular to', 1], '∥': ['parallel to', 1], '∪': ['union', 1], '∩': ['intersection', 1], '∈': ['element of', 1], '⊂': ['subset of', 1], '⊆': ['subset of or equal to', 1], '∅': ['empty set', 1], '¬': ['not', 1], '∧': ['and', 1], '∨': ['or', 1], '′': ['prime', 1], '″': ['double prime', 1],
   '←': ['left arrow', 1], '→': ['right arrow', 1], '↑': ['up arrow', 1], '↓': ['down arrow', 1], '¼': ['one quarter', 1], '½': ['one half', 0], '¾': ['three quarters', 1], '⅓': ['one third', 1], '⅔': ['two thirds', 1], '⅛': ['one eighth', 1],
-  '≤': ['less-than or equal to', 0], '≥': ['greater-than or equal to', 0], '≠': ['not equal to', 0], '√': ['square root', 0],
+  '≤': ['less-than or equal to', 0], '≥': ['greater-than or equal to', 0], '≠': ['not equal to', 0], '√': ['square root', 0], '∶': ['ratio', 0], '∝': ['proportional to', 0],
   '_': ['line', 2], '^': ['caret', 2], '-': ['dash', 2], '(': ['left paren', 2], ')': ['right paren', 2], '|': ['bar', 2], '[': ['left bracket', 2], ']': ['right bracket', 2], '{': ['left brace', 2], '}': ['right brace', 2], '~': ['tilda', 2], '·': ['middle dot', 2], '\\': ['backslash', 2], '●': ['black circle', 2], '○': ['white circle', 2],
 };
 const HAS_SHAPE = new RegExp(`[${SHAPES}]`);
@@ -26,7 +26,7 @@ const SMALL = /[⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉₊₋]/u; // raised and lowered
 // Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
 const PASSED_ON = new Set(['-', '(', ')']);
 /** Signs that the voice passes over, as eSpeak does, which comes with NVDA. */
-const QUIET = new RegExp(`^[-–—()!'’"”∆✕${MEANT}${SHAPES}]+$`);
+const QUIET = new RegExp(`^[-–—()!'’"”:∆✕${MEANT}${SHAPES}]+$`);
 const SIGNS = new RegExp(String.raw`(${SAID.source})|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|.`, 'gsu'); // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
 
 /** What is said for one letter or sign, or for a row of the same one. Nothing when the voice leaves it out. */
@@ -112,7 +112,7 @@ export const sayBox = ({ name, rows }: Box, level = DEFAULT) => join(tidy([{ tex
 export function hear(block: Block, { level = DEFAULT, boxes }: Hearing = {}): Sound[] {
   if (block.kind === 'table') return hearTable(block, { level, boxes });
   const boxesAt = (key: object, at?: { part: number }): Sound[] => (boxes?.get(key) ?? []).map((box) => ({ text: ` ${sayBox(box, level)} `, ...at, box }));
-  const lost = new Set(lostIn(block.parts).flatMap(({ from, to }) => Array.from({ length: to - from }, (_, k) => from + k)));
+  const lost = new Set(lostIn(block.parts, block.ratios).flatMap(({ from, to }) => Array.from({ length: to - from }, (_, k) => from + k)));
   const partOf = (i: Part, part: number): Sound[] => {
     const whole = (text: string): Sound => ({ text, part, ...(!text.trim() && { silent: true }) });
     if (i.type === 'math') return [whole(` ${sayMath(boxes ? numberBlanks(i.mathml) : i.mathml).replace(/ (?=(?:Case|Line) \d+: )/g, LINE_BREAK)} `), ...boxesAt(i, { part })];
@@ -347,7 +347,7 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
 function lostWords(block: TextBlock, counts?: boolean, sums?: boolean): Problem[] {
   const { parts } = block;
   const typed = typedMath(parts);
-  const lost = lostIn(parts).filter(({ from, to, alone }) => (counts || !alone) && !typed.some(({ start, end }) => from >= start && to <= end))
+  const lost = lostIn(parts, block.ratios).filter(({ from, to, alone }) => (counts || !alone) && !typed.some(({ start, end }) => from >= start && to <= end))
     .map((one) => (sums && one.words.includes('minus') ? { ...one, words: ['minus'], minus: true as const } : one));
   if (!typed.length && !lost.length) return [];
   const text = flatText(parts);
@@ -366,7 +366,8 @@ function lostWords(block: TextBlock, counts?: boolean, sums?: boolean): Problem[
   };
   const place = (at: number) => { const [part, from] = placeOf(parts, at); return { part, from }; };
   const dashes = Array.from(text.matchAll(/[-−–—]/g), ({ index }) => index); // a mended one still counts, so the next one keeps its id
-  const words = Map.groupBy(lost.filter(({ minus }) => !minus), ({ from }) => wordsAround(parts, placeOf(parts, from)[0])[0]);
+  const colons = Array.from(text.matchAll(/[:∶]/g), ({ index }) => index);
+  const words = Map.groupBy(lost.filter(({ minus, ratio }) => !minus && !ratio), ({ from }) => wordsAround(parts, placeOf(parts, from)[0])[0]);
   return [
     ...typed.map(({ text: found, start, end, from: [part, from], to: [last] }): Problem => {
       const small = parts.slice(part, last + 1).flatMap((p) => (p.type === 'text' && p.script) || []);
@@ -374,13 +375,14 @@ function lostWords(block: TextBlock, counts?: boolean, sums?: boolean): Problem[
       return { code: 'typed-math', why: `The student hears "${clip(sayWords(heard.slice(start, end)))}", because this math is typed as plain text and ${reason}.`, part, from, found };
     }),
     ...lost.filter(({ minus }) => minus).map(({ from }): Problem => ({ code: 'minus', why: why(from, ['-']), ...place(from), found: text[from], id: dashes.indexOf(from) })),
+    ...lost.filter(({ ratio }) => ratio).map(({ from }): Problem => ({ code: 'ratio', why: why(from, [':']), ...place(from), found: text[from], id: colons.indexOf(from) })),
     ...Array.from(words.values(), (here): Problem => {
       const [{ from, to }] = here;
       const [start, end] = wordsAround(parts, place(from).part).map((k) => startOf(parts, k));
       const signs = here.flatMap((one) => [...text.slice(one.from, one.to)].filter((sign, k) => sign.trim() && !heard[one.from + k].trim())).map((sign) => sign.replace(/[–—]/, '-'));
       const meanings = here.map(({ words }) => words).reduce((most, words) => (words.length > most.length ? words : most));
       return {
-        code: 'sign', why: why(from, [...new Set(signs)]), ...place(from), found: text.slice(from, to),
+        code: 'sign', why: why(from, [...new Set(signs)]), ...place(from), found: text.slice(from, to), ...(here.every(({ sure }) => sure) && { sure: true }),
         ready: meanings.map((means, k) => {
           const all = inWords(line, here.map((one) => ({ ...one, words: [one.words.includes(means) ? means : one.words[k] ?? one.words[0]] })));
           return { means, line: all.slice(start, all.length - (text.length - end)) };

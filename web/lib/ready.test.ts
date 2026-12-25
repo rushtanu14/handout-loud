@@ -93,6 +93,12 @@ const SHEETS: [sheet: string, missing: string, boxes: string, heard?: string[]][
   ["Find each difference.\n45 - 17 | 62 - 28\n90 - 41 | 53 - 26", "no-place", "", ["table with 2 rows and 2 columns row 1, column 1, 45 minus 17, column 2, 62 minus 28 row 2, 45 minus 17, column 1, 90 minus 41, 62 minus 28, column 2, 53 minus 26"]],
   ["Calculate the totals on these pages:\n12 - 15\n1. What is iron? ____", "2 sign", "1 3"],
   ["Evaluate each expression.\n5(3) + 2\n3 × (4 + 1)\n2(8) + 7", "", "2 3 4"],
+  ["# Ratios\nWrite each ratio in simplest form.\n1. 12:16 ____\n2. 8:20 ____\n3. What is the ratio of boys : girls? ____", "5 sign", "3 4 5", ["1. 12 ratio 16", "2. 8 ratio 20", "3. What is the ratio of boys girls?"]],
+  ["Which ratio is equivalent to 3:4?\na) 6:8\nb) 9:16", "", "3", ["Which ratio is equivalent to 3 ratio 4?", "a) 6 ratio 8", "b) 9 ratio 16"]],
+  ["Mix raisins and nuts 2:1. How many cups of nuts do you need? ____\nScale: 1 cm : 5 km", "1 sign", "1", ["Scale: 1 cm ratio 5 km"]],
+  ["# Analogies\n1. puppy : dog :: kitten : ____\n2. hot:cold::up:____\n3. Glove : hand = sock : ____", "4 sign", "2 3 4", ["1. puppy is to dog as kitten is to", "2. hot is to cold as up is to"]],
+  ["What time is it?\n1. ____ : ____\n2. 3 : ____\n3. 10 : 30 ____", "", "2 2 3 4"],
+  ["Period 1: 8:00 - 8:50\nLunch : 11:30\nFinal score 4 : 1\nRead Matthew 5:3-10.\nRatio: a comparison\n1. Which period starts at 8:55? ____", "", "6"],
 ];
 
 /** The words of a line, with a real tab for each tab. */
