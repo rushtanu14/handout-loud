@@ -154,17 +154,18 @@ export function boxesOf(blocks: Block[]): Boxes {
     const row = t.rows[r];
     const words = (blocks: Block[] = []) => (blocks.some(hasBlank) ? '' : isSign(blocks) ? withNumber(blocks[0] as TextBlock).trim() : wordsOf(blocks)); // a cell to fill in names nothing
     const over = (k: number) => (head === undefined ? undefined : t.rows[head][namedBy(t, r, k, head) ?? -1]);
-    const asking = withoutMatches(row);
-    const filled = [...row.keys()].filter((k) => asking.includes(row[k]) && words(row[k]) && !ANSWER.test(words(row[k])));
+    const says = (cells: Block[][]) => [...row.keys()].filter((k) => cells.includes(row[k]) && words(row[k]) && !ANSWER.test(words(row[k])));
+    const matched = says(withoutMatches(row));
+    const filled = matched.length ? matched : says(row); // "1. osmosis | a. ____"
     const numbers = filled.filter((k) => isSign(row[k]));
     const places = row.filter((blocks, k) => isEmptyCell(t, r, k) || blocks.some(hasBlank)).length;
     const first = placesFirst(t, r);
     return (c) => {
       const column = short(words(over(c)));
       // Where the columns have names, the first cell says what the row is about. Elsewhere the cell before this one says what goes in it.
-      const says = [filled.filter((k) => !numbers.includes(k)), numbers].map((cells) => cells.filter((k) => k !== c)).find((cells) => cells.length) ?? [];
+      const others = [filled.filter((k) => !numbers.includes(k)), numbers].map((cells) => cells.filter((k) => k !== c)).find((cells) => cells.length) ?? [];
       const between = numbers.includes(c - 1) && filled.includes(c + 1) && !numbers.includes(c + 1); // "1. | ____ | osmosis"
-      const beside = (column ? undefined : first || between ? says.find((k) => k > c) : says.findLast((k) => k < c)) ?? says[0] ?? -1;
+      const beside = (column ? undefined : first || between ? others.find((k) => k > c) : others.findLast((k) => k < c)) ?? others[0] ?? -1;
       const value = short(words(row[beside]));
       const isQuestion = (text: string) => (asks(text) && /\S\s+\S+\s+\S/.test(text)) || (!column && WHOLE.test(text));
       const from = questions.get(row[c]) ?? (value ? row[beside] : column ? over(c)! : []);

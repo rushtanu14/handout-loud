@@ -626,7 +626,7 @@ const TABLES: [above: string, rows: string[], names: string[]][] = [
   ['3. Solve each.', ['a) 5 + 7 = |', 'b) 8 + 6 = |'], ['Answer to 3a) 5 + 7 =', 'Answer to 3b) 8 + 6 =']],
   ['3. Complete the table.', ['Part | Answer', 'a) 5 + 7 = |', 'b) 8 + 6 = |'], ['Answer to 3a) 5 + 7 =', 'Answer to 3b) 8 + 6 =']],
   ['3. Draw each shape.', ['a) | b)', '|'], ['Answer to 3a)', 'Answer to 3b)']],
-  ['3. Name four rivers.', ['a) | b)', 'c) | d)'], ['Answer to 3. Name four rivers.', 'no box in line 2']],
+  ['3. Name four rivers.', ['a) | b)', 'c) | d)'], ['a', 'b', 'c', 'd'].map((letter) => `Question 3${letter}, after Name four rivers`)],
   // Lines to write on belong to the question above the table, with the numbers they have.
   ['5. Name four rivers.', ['1. ____ | 3. ____', '2. ____ | 4. ____'], [1, 3, 2, 4].map((n) => `Question 5, blank ${n} of 4, after Name four rivers`)],
   ['5. Name two rivers.', ['a) ____ | b) ____'], ['Question 5a, after Name two rivers', 'Question 5b, after Name two rivers']],
@@ -648,8 +648,16 @@ const TABLES: [above: string, rows: string[], names: string[]][] = [
   ]),
   ['', ['Question 1: | What is iron? |', 'Q2. | Salt is a ____.'], ['Answer to Question 1: What is iron?', 'Question 2, after Salt is a']],
   ['3. Solve each.', ['a) | 5 + 7 =', 'b) | 8 + 6 ='], ['Answer to 3a) 5 + 7 =', 'Answer to 3b) 8 + 6 =']],
+  // With nothing next to it or under it, it is a place to write. In a proof the other column is printed.
+  ['', ['Statements | Reasons', '1. AB = CD | 1. Given', '2. BC = BC | 2.', '3. | 3. Reflexive', '4. | 4.'], ['Answer to 2. BC = BC', 'Answer to 3. Reflexive', 'Statements, table 1, row 5', 'Reasons, table 1, row 5']],
+  ['', ['Rivers | Lakes', '1. | 1.', '2. | 2.'], ['Rivers, table 1, row 2', 'Lakes, table 1, row 2', 'Rivers, table 1, row 3', 'Lakes, table 1, row 3']],
+  ['', ['1. | 2. | 3.', '4. | 5. | 6.'], [1, 2, 3, 4, 5, 6].map((n) => `Question ${n}`)],
+  ['', ['Word | Meaning', '1. osmosis | a.', '2. cell | b.'], ['Answer to 1. osmosis', 'Answer to 2. cell']],
+  ['', ['Question | 1. | 2.', 'Answer | B | A'], ['no box in line 1']],
   // Next to an example, or over empty cells, it needs no place itself.
   ['', ['No. | Word | Opposite', '1. | hot | cold', '2. | big |'], ['Opposite where Word is big, table 1, row 3']],
+  ['', ['Word | Opposite', '1. hot | cold', '2. big |'], ['Answer to 2. big']],
+  ['', ['1. iron | 2. salt', '3. tin |'], ['Answer to 1. iron', 'Answer to 2. salt', 'Answer to 3. tin']],
   ['', ['| 1. | 2.', 'Ann | |'], ['Ann for 1, table 1, row 2', 'Ann for 2, table 1, row 2']],
   ['', ['1. | 2.', 'Lima | Rome', '____ | ____'], ['Answer to 1.', 'Answer to 2.']],
   // Word's own number is a line to write on when it is the only place, or stands where a word should go.
@@ -683,6 +691,15 @@ const TABLES: [above: string, rows: string[], names: string[]][] = [
   ['8. Match.', ['____ | 1. osmosis | ____ | 2. cell', '____ | 3. tissue | |'], ['Answer to 1. osmosis', 'Answer to 2. cell', 'Answer to 3. tissue']],
   ['', ['| 1. What is iron? | ____ | 2. What is salt? | ____'], ['Answer to 1. What is iron? 1 of 2', 'Answer to 1. What is iron? 2 of 2', 'Answer to 2. What is salt?']],
   ...['T F | 1. Iron is hard. | T F | 2. Tin is soft.', '1. Iron is hard. | T F | 2. Tin is soft. | T F', '1. | T F | Iron is hard. | 2. | T F | Tin is soft.'].map((row): (typeof TABLES)[number] => ['', [row], ['Answer to 1. Iron is hard.', 'Answer to 2. Tin is soft.']]),
+  // What to choose from has the only box of its row, also next to a question or without a full stop.
+  ...['T   F', 'Yes / No', '☐ True ☐ False'].flatMap((pair) => ['1. Is iron hard? | 2. Is tin soft?', '1. Iron is hard | 2. Tin is soft', 'Is iron hard? | Is tin soft?'].flatMap((both): typeof TABLES => {
+    const said = both.split(' | ');
+    return [(one: string) => `${one} | ${pair}`, (one: string) => `${pair} | ${one}`].map((row) => ['', said.map(row), said.map((one) => `Answer to ${one}`)]);
+  })),
+  ['', ['Iron is hard | T   F', 'Tin is soft | T   F'], ['Iron is hard, table 1, row 1', 'Tin is soft, table 1, row 2']],
+  ['', ['1. | Is iron hard? | T   F', '2. | Is tin soft? | T   F'], ['Answer to 1. Is iron hard?', 'Answer to 2. Is tin soft?']],
+  ['', ['1. Is iron hard? | Yes   No | Why?'], ['Answer to 1. Is iron hard?', 'Answer to Why?']],
+  ['', ['Statement | T   F', 'Iron is hard. | T   F'], ['T F where Statement is Iron is hard, table 1, row 2']],
   ['', ['T F | 1. Iron is hard. | T F | 2. Tin is soft.', 'T F | 3. Air is wet. | |'], ['Answer to 1. Iron is hard.', 'Answer to 2. Tin is soft.', 'Answer to 3. Air is wet.']],
   // Under "1." nothing is written when its words stand next to it.
   ['', ['1. | What is iron?', '| ____', '2. | What is salt?', '|'], ['Answer to 1. What is iron?', 'Answer to 2. What is salt?']],

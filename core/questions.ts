@@ -1,6 +1,6 @@
 // Which lines are open questions with no space to answer, so the student page can add a box.
 // These are rules of thumb: the teacher can change every one with the 'answer-space' fix.
-import { flatText, TICKS } from './text.ts';
+import { flatText, ONLY_TICKS, TICKS } from './text.ts';
 import type { Block, Letters, Picture, Problem, TableBlock, TextBlock } from './types.ts';
 
 const ORDERS =
@@ -121,7 +121,9 @@ function startsIn(row: Block[][]): number[] {
   return startsOf.get(row)!;
 }
 const startsOf = new WeakMap<Block[][], number[]>(); // every empty cell of the row asks again
-const pairInRow = (row: Block[][]) => row.some(([first]) => !!first && isPair(first));
+/** "T   F" or "□ True □ False" with nothing asked before it. */
+const isToChoose = (b: Block) => isPair(b) || (b.kind !== 'table' && TICKS.test(words(b)) && ONLY_TICKS.test(words(b)));
+const pairInRow = (row: Block[][]) => row.some(([first]) => !!first && isToChoose(first));
 const isSentence = ([first]: Block[]) => !!first && first.kind !== 'table' && /[.?!]["”’)]*$/.test(words(first));
 /** A row that asks something itself, so it names no columns: "4. Name a river.", "5 + 7 =", or "The sun is a star." next to "T   F". */
 const asksItself = (row: Block[][]) => row.some(isProblem) || (pairInRow(row) && row.some(isSentence));
@@ -137,7 +139,7 @@ const onlyAsks = (row: Block[][]) => {
 export function isGrid(table: TableBlock): boolean {
   const { rows, names = 0 } = table;
   const [first, next] = [rows[names], rows.find((_, r) => r > names && !isSpace(table, r))];
-  if (isLines(table)) return true;
+  if (isLines(table) || (!!next && [first, next].every(pairInRow) && !first.some(([b]) => !!b && b.kind !== 'table' && NO_STATEMENT.test(words(b))))) return true; // "Whales are fish | T   F", but not "Statement | T   F"
   return !!next && ((asksItself(first) && asksItself(next)) || (onlyAsks(first) && (onlyAsks(next) || (first.length > 1 && isAsking(next[0]))))); // the last question may stand alone in its row
 }
 
@@ -147,7 +149,8 @@ export function headsOf(table: TableBlock): (number | undefined)[] {
   const usual = isGrid(table) ? undefined : names;
   let near = 0; // the last row with words in it
   return rows.map((row, r) => {
-    if (!isSpace(table, r)) near = r;
+    // "3. ____ | 3. ____" goes on from "2. Taxes rose. | 2. ____" and does not stand under it.
+    if (!isSpace(table, r) || row.some((cell, c) => numbered(cell[0]) && numbered(rows[near][c]?.[0]) && label(cell[0] as TextBlock) !== label(rows[near][c][0] as TextBlock))) near = r;
     // "1. What is iron? | 2. What is salt?" has its space there, and so has "Examples | Non-examples" between two such rows. "Ann | 12" is an example of how to fill in the table.
     const asked = rows[near].every((cell, c) => isProblem(cell) || isSign(rows[near][c - 1] ?? []) || isLeftOver(table, near, c)) || onlyAsks(rows[near]) || (isSpace(table, near - 1) && rows[near].length === row.length && rows[near].every((cell) => cell.length));
     return near < r && asked ? near : usual;
@@ -619,11 +622,23 @@ export function questionsIn(table: TableBlock): Map<Block[], Block[]> {
   return found;
 }
 
+/** "Is iron a metal? | T   F" is answered where the letters are, and "2. BC = BC | 2. ____" on the line with its number. */
+function hasPlaceBeside(row: Block[][], cell: Block[], grid: boolean): boolean {
+  if (cell.every(isLine) || pairInRow([cell])) return false;
+  if (row.some((other) => other.length && other.every(isLine) && (!grid || label(other[0] as TextBlock) === label(cell[0] as TextBlock)))) return true;
+  const cells = row.filter((other) => other.length && !isSign(other));
+  return pairInRow([cells[cells.indexOf(cell) + (pairInRow([cells[0] ?? []]) ? -1 : 1)] ?? []]);
+}
+
 /** The rows of a table where every question needs a box of its own: not the names of the columns, and not a row with a place to write in it or under it. */
 function openRows(table: TableBlock, questions: Map<Block[], Block[]>): Block[][][] {
   const asked = new Set(questions.values());
   const heads = headsOf(table);
   const grid = isGrid(table);
+  const isOpen = (row: Block[][], c: number) => table.rows.some((other, r) => other.length === row.length && (isEmptyCell(table, r, c) || (other[c].length > 0 && other[c].every(isLine))));
+  // "1. AB = CD | 1. Given" over "2. BC = BC | 2. ____" is an example: what the other rows leave open is filled in.
+  const isExample = (row: Block[][]) => row.some((cell, c) => cell.length > 0 && !cell.some(asksFor) && isOpen(row, c) && row.some((other, k) => k !== c && other.length > 0 && !isSign(other)
+    && (numbered(cell[0]) ? label(cell[0] as TextBlock) === label(other[0] as TextBlock) : numbered(other[0]) || !isOpen(row, k))));
   let pairs = false; // words to match, and then maybe "c. a rock" with no word next to it
   return table.rows.map((row) => {
     const rest = row.some((cell) => questions.has(cell)) ? row : pairs && row.flat().every(isLetter) ? [] : withoutMatches(row);
@@ -635,7 +650,7 @@ function openRows(table: TableBlock, questions: Map<Block[], Block[]>): Block[][
     const next = table.rows[r + 1];
     const below = isSpace(table, r + 1) && next.length >= row.length && heads[r + 1] === r; // the places under the questions are for them
     if (names || below) return [];
-    if (!row.some((_, c) => isToFill(table, r, c))) return rest;
+    if (!row.some((_, c) => isToFill(table, r, c))) return isExample(row) ? [] : rest.filter((cell) => !hasPlaceBeside(row, cell, grid));
     // In "1. … | 2. … | (empty)" the place is for 2, so 1 has none.
     const starts = heads[r] === undefined || heads[r] === r ? startsIn(row).filter((c) => rest.includes(row[c]) && !questions.has(row[c])) : [];
     return starts.flatMap((from, k) => {
@@ -743,7 +758,7 @@ export function withoutSpace(blocks: Block[]): number[] {
       const lacks = (cell: Block[], row: Block[][]) => withoutSpace(lists.get(cell) ?? []).length && !(isSign(cell) && (gaps || row.some((inside) => hasBox(inside) || asked.has(inside))));
       return lettersAt(blocks, i)?.are !== 'choices' && b.rows.some((row) => !pairInRow(row) && row.some((cell) => lacks(cell, row))) ? [i] : [];
     }
-    if (answered.has(b) || (isNote(b) && answered.has(blocks[i - 1] as TextBlock))) return [];
+    if (answered.has(b) || isOption(blocks, i) || (isNote(b) && answered.has(blocks[i - 1] as TextBlock))) return [];
     if (b.kind === 'picture') return !lettersAt(blocks, i) && maybeAsks(blocks, i) ? [i] : [];
     const next = blocks[i + 1];
     const loose = isPair(b) && !isOption(blocks, i) && !pairBelow(blocks, i) && next?.kind === 'paragraph' && !numbered(next) && isFact(words(next)); // "True / False" over "The sun is hot."
