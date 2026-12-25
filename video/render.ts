@@ -74,7 +74,8 @@ outer.use(async (c, next) => {
 outer.route("/", web);
 const server = serve({ fetch: outer.fetch, port: PORT });
 
-const browser = await chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb"] });
+// A sealed page gets a process of its own, and there Chrome forgets the size of the pretended screen (seen in Chrome 159).
+const browser = await chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--disable-features=IsolateSandboxedIframes"] });
 const url = `http://localhost:${PORT}/film/film.html`;
 
 /** Filming has no speakers, so the app gets a voice that keeps time like the recorded one and notes what it said and when. */
@@ -159,6 +160,10 @@ async function film({ name, length }: Plan) {
   await page.waitForFunction("window.ready", undefined, { polling: 100, timeout: 40_000 });
   await page.clock.pauseAt(await page.evaluate("Date.now() + 3000"));
   await page.evaluate("settle()");
+  for (const inner of page.frames().filter((frame) => frame.parentFrame())) {
+    const [has, needs] = [await inner.evaluate(() => innerWidth), await (await inner.frameElement()).evaluate((frame) => (frame as HTMLElement).clientWidth)];
+    if (has !== needs) throw new Error(`${name}: a page in the app is drawn for a window ${has} pixels wide, not ${needs}`);
+  }
   const devtools = await context.newCDPSession(page);
   const shoot = async () => {
     const { data } = await devtools.send("Page.captureScreenshot", { format: "jpeg", quality: looking ? 80 : 96, optimizeForSpeed: true });
