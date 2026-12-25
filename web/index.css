@@ -387,6 +387,11 @@
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
   }
+  /* In the list a long name goes on in the next row, and it is still one box. The full stop after it has room beside it. */
+  li > [data-stop] .answer {
+    display: inline-block;
+    max-width: calc(100% - 0.5em);
+  }
 
   /* The word that is being said. */
   .reading {
