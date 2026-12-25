@@ -68,6 +68,7 @@ const RULES: [sign: RegExp, words: (found: string, before: string, after: string
   [/(?<![^\s(=,:;∪∩])\{[^{}\uFFFC]+\}/gu, braces],
   [/\[[^[\]\uFFFC]+\]|\[[^[\](),\uFFFC]+,[^[\](),\uFFFC]+\)|\([^[\](),\uFFFC]+,[^[\](),\uFFFC]+\]/gu, brackets],
   [/(?<=\bP\([^()|]{1,20})\|(?=[^()|]{1,20}\))/gu, () => ['given']], // P(A|B)
+  [/(?<=\b(?:[Dd]oes|[Ii]f|since|that|then|and)\s+(?:\d{1,4}|\d*[a-z])\s?)\|(?=\s?(?:\d{1,4}|\d*[a-z])(?![\p{L}\d]))/gu, () => ['divides']], // "Does 3 | 12?", but not "How many? 3 | 4 | 5"
   // What people type when a sign is not on their keyboard: "AB || CD", but not "Ana || May 3", then "x != 0", "3 +/- 2", "A -> B" and "A <-> B", but not "-> Start here"
   [/(?<=(?<!\p{L})(?:\p{Lu}{2}|\p{L}\d?)\s*)\|\|(?=\s*(?:(?:line|segment|side|ray)\s+)?(?:\p{Lu}{2}|\p{L}\d?)(?![\p{L}\d]))/gu, () => ['parallel to']],
   // A formula in words: "Profit = income – cost" and "final level - starting level = volume", but not "S = subject – V = verb" or "1 foot = 12 inches – learn it"
@@ -150,17 +151,22 @@ const DOTS = SHAPES.replace('|', '');
 const SIDE_BY_SIDE = new RegExp(`\\|(?:\\s*\\|)*|[${DOTS}](?:\\s*[${DOTS}])*`, 'gu');
 const IN_SUM = new RegExp(`[${SHAPES}]\\s?[-−–—+=×÷<>]|[-−–—+=×÷<>]\\s?[${SHAPES}]`, 'u');
 /** The words of a line that make the row of dots beside it something to count. Tally marks are nothing else. */
-export const COUNTS = /\b(?:how many|count|counting|tally|numbers?|more|fewer|less|compare|equal|add|total|altogether|in all|fraction|pattern|next)\b|\|{3}/i;
+export const COUNTS = /\b(?:how many|count|counting|tally|numbers?|more|fewer|less|bigger|larger|greater|smaller|compare|equal|add|total|altogether|in all|fraction|pattern|next)\b|[<>]|\|{3}/i;
 
 /** The words of a line without its number and the names of shapes: nothing of "3. ●● ____ dots". */
-export const besideShapes = (text: string) => text.replace(/^\s*\(?(?:\d{1,3}|\p{L})[.)]\s|\b(?:dots|circles|stars|triangles|diamonds|hearts|shapes|tally marks)\b/giu, '');
+export const besideShapes = (text: string) => text.replace(/^\s*\(?(?:\d{1,3}|\p{L})[.)]\s|\b(?:dots?|circles?|stars?|triangles?|diamonds?|hearts?|shapes|tally marks?)\b/giu, '');
+
+/** Such a row in words, as the teacher gets it: "3 dots" and "dot dot dot". The one next to it still has to be said. */
+const SAID_ROW = /\b(?:\d+ (?:white |black )?(?:dot|circle|star|triangle|diamond|heart|tally mark)s?|(dot|circle|star|triangle|diamond|heart|mark) (?:tally )?\1)\b/;
 
 /** Shapes to count or to work with: "How many? ● ● ● ● ●", "●●● + ●● =" and "★ + 5 = 12", but not "★★★ Bonus ★★★", "○ 6 ○ 8" or "● How many cells?" */
 function shapes(text: string): Lost[] {
   const [rest, isRow] = [besideShapes(text), ROW.test(text)];
+  const hasRow = isRow || SAID_ROW.test(text);
   const inSum = IN_SUM.test(text) && MATH.test(text);
-  const alone = isRow ? !/\p{L}{2}/u.test(rest) : ONLY_SHAPES.test(rest);
-  const asked = COUNTS.test(text) && (isRow || AFTER_WORDS.test(text));
+  const alone = hasRow ? !/\p{L}{2}/u.test(rest) : ONLY_SHAPES.test(rest);
+  const beside = alone && hasRow && text.includes('\uFFFC'); // a row next to a place to write is there to work with, whatever the words above it say
+  const asked = COUNTS.test(text) && (hasRow || AFTER_WORDS.test(text));
   if (!inSum && !alone && !asked) return [];
   const tally = text.includes('||') || /^[\s|\uFFFC]*$/.test(rest); // "x = 2 | x = 5" has none
   const all = Array.from(text.matchAll(SIDE_BY_SIDE), ({ 0: found, index: from }) => (
@@ -173,7 +179,7 @@ function shapes(text: string): Lost[] {
     if (to === from + 1 && !inSum && !isRow && /[○◯☆♡◇◊▽]/.test(text[from])) return []; // a circle to tick
     const names = rows.map(({ name, count }) => Array(count).fill(name).join(' '));
     const words = several ? [rows.map(({ name, count }) => `${count} ${name}${count > 1 ? 's' : ''}`).join(', '), names.join(', ')] : [names.join(' ')];
-    return [{ from, to, words, ...(alone && !inSum && { alone }) }];
+    return [{ from, to, words, ...(alone && !inSum && !beside && { alone }) }];
   });
 }
 

@@ -1,6 +1,6 @@
 // One fix by the teacher -> a new worksheet. The old one is never changed, so undo means keeping it.
 import { safeMathml } from './mathml.ts';
-import { listsOf, withBlanks, withLetters } from './questions.ts';
+import { listsOf, withBlanks, withLetters, withoutSpace } from './questions.ts';
 import { cutBlanks, sameLook, textBlocks, type TextPart, typedMath, wordsAround } from './text.ts';
 import type { Block, Fix, Part, Path, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -31,6 +31,8 @@ export function applyFix(worksheet: Worksheet, path: Path, fix: Fix): Worksheet 
   return { ...worksheet, blocks: swap(worksheet.blocks, path, (siblings, i) => {
     if (fix.kind === 'letters') return withLetters(siblings, i, fix.are);
     const now = siblings.with(i, fixed(worksheet, block, fix));
+    // In other words a line still asks for what it asked for.
+    if (fix.kind === 'reword' && withoutSpace(siblings).includes(i)) return now.with(i, { ...now[i], asks: true } as TextBlock);
     return fix.kind === 'blanks' ? withBlanks(siblings, now, i) : now;
   }) };
 }
@@ -159,7 +161,7 @@ function withEquation(block: TextBlock, at: number, equation: Part, found?: stri
  */
 export function sameBlocks(was: Block[], now: Block[]): Map<number, number> {
   // Numbers and room to write depend on the lines around a block, and `id` and `checked` on how it was fixed, so they do not count as a change.
-  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'space', 'number', 'sub', 'part', 'id', 'checked'].includes(key) ? undefined : key === 'list' ? value?.level : value));
+  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'space', 'number', 'sub', 'part', 'asks', 'id', 'checked'].includes(key) ? undefined : key === 'list' ? value?.level : value));
   const [before, after] = [was.map(text), now.map(text)];
   const places = new Map<number, number>();
   const between = (lines: string[], from: number, to: number) => Map.groupBy(Array.from(lines.slice(from + 1, to).keys(), (k) => from + 1 + k), (i) => lines[i]);

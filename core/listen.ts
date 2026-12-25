@@ -423,6 +423,14 @@ function keyProblem(blocks: Block[], i: number): Problem[] {
 /** "Part" for "Part B" and "Part B: Graphs". */
 const partOf = (block: Block) => (block.kind === 'table' ? undefined : /^\s*(\p{L}+) (?:\d+|[A-Z])\s*(?:[:.–-]|$)/u.exec(flatText(block.parts))?.[1]);
 
+/** "Find someone who…" as a heading, right over a table or as the name of a column goes on in the lines below it, so its dots are no gap. */
+function goesOn(blocks: Block[], i: number, { code, at, found = '' }: Problem): boolean {
+  if (code !== 'gap' || !/(?:…|\.{3,5})$/.test(found)) return false;
+  const [block, next] = [blocks[i], blocks[i + 1]];
+  if (block.kind === 'table') return at?.[1] === (block.names ?? 0) && block.rows.length > at[1] + 1;
+  return flatText(block.parts).trimEnd().endsWith(found) && !!next && (block.kind === 'heading' || next.kind === 'table');
+}
+
 /** Every block with its problems, plus anything in the file that the student page leaves out. */
 export function review(worksheet: Worksheet): { blocks: { block: Block; path: Path; problems: Problem[] }[]; file: Problem[] } {
   const parts = Array.from(textBlocks(worksheet.blocks), ({ block }) => block.parts).flat();
@@ -445,7 +453,7 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
     if (block.kind === 'heading') above = block.level;
     const level = Math.min(levels.get(partOf(block)) ?? (above ? Math.max(2, above) : 1), 6);
     // Floating boxes in a row are one question to the teacher, not one for each line in them.
-    const found = problems(block, { level, path: [i], hues, looks, usedNames, counts: counts(i) }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box)
+    const found = problems(block, { level, path: [i], hues, looks, usedNames, counts: counts(i) }).filter((one) => (one.code !== 'text-box' || !worksheet.blocks[i - 1]?.box) && !goesOn(worksheet.blocks, i, one))
       .map(({ ready, ...problem }): Problem => (problem.code === 'sign' && ready?.[0]?.means === 'minus' && isDifference(i) ? { ...problem, code: 'minus', id: 0 } : { ...problem, ...(ready && { ready }) }));
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
     const key = keyProblem(worksheet.blocks, i); // then nobody needs to know whether it is a heading or what its letters are

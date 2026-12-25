@@ -705,13 +705,13 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   if (kids(ofType('comments')).length) keeps.push('comments');
   if ([root, ...places.map(({ n }) => n)].some((n) => ['ins', 'del', 'moveFrom', 'moveTo'].some((name) => all(n, name).length))) keeps.push('tracked changes');
 
+  markQuestions(blocks);
   const parts = Array.from(textBlocks(blocks), ({ block }) => block.parts).flat();
   let count = 0;
   for (const part of parts) if (part.type === 'blank') part.n = ++count; // numbered as they are read, now that lines are joined
   const readable = parts.some((p) => p.type !== 'image') || blocks.some((b) => b.kind === 'table');
   if (!readable && !lost.length) throw new NotReadable(blocks.length ? 'This Word file has pictures but no text to read. If it is a scan, type the worksheet in Word first.' : 'This Word file has no text to read. Check that it is the right file.');
 
-  markQuestions(blocks);
   const lang = val(all(styleSheet, 'lang')[0]) ?? '';
   return { lang: /^[a-z]{2,3}(?:-[a-z\d]{2,8})*$/i.test(lang) ? lang : 'en-US', blocks, lost, elsewhere: [...elsewhere.values()], ...(keeps.length && { keeps }) };
 }
