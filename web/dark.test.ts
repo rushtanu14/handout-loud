@@ -33,7 +33,7 @@ async function open(page: Page, ...left: number[]) {
     steps.filter(({ path }) => !left.includes(path[0] + 1)),
   );
   await page.reload();
-  await page.getByText(left.length ? /\d spots? left/ : /No spots left/).first().waitFor();
+  await page.getByText(left.length ? /\d spots? a blind student would miss/ : /No spots left/).first().waitFor();
 }
 /** The first line of each question. */
 const LINES = [4, 7, 10, 14];
