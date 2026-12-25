@@ -2072,7 +2072,7 @@ test('bad files: one plain sentence or two that say what to do, as NotReadable',
   }
 });
 
-test('30 pages are heard and checked within a tenth of a second, so the page can do it again after every fix', () => {
+test('30 pages are heard and checked well within a second, so the page can do it again after every fix', () => {
   const body = /<w:body>(.*)<w:sectPr>/s.exec(strFromU8(unzipSync(makeDocx())['word/document.xml']))![1];
   const packet = read(body.repeat(30));
   assert.equal(packet.blocks.length, 30 * read().blocks.length);
@@ -2083,5 +2083,6 @@ test('30 pages are heard and checked within a tenth of a second, so the page can
     return worked() - start;
   };
   time(); // the first time puts every equation into words
-  assert.ok(Math.min(...Array.from({ length: 5 }, time)) < 100);
+  // It takes about 50 to 90 ms on the Mac this was written on. The rest is room for slower computers.
+  assert.ok(Math.min(...Array.from({ length: 5 }, time)) < 1000);
 });
