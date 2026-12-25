@@ -26,7 +26,7 @@ const SMALL = /[⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉₊₋]/u; // raised and lowered
 // Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
 const PASSED_ON = new Set(['-', '(', ')']);
 /** Signs that the voice passes over, as eSpeak does, which comes with NVDA. */
-const QUIET = new RegExp(`^[-–—()!'’"”∆${MEANT}${SHAPES}]+$`);
+const QUIET = new RegExp(`^[-–—()!'’"”∆✕${MEANT}${SHAPES}]+$`);
 const SIGNS = new RegExp(String.raw`(${SAID.source})|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|.`, 'gsu'); // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
 
 /** What is said for one letter or sign, or for a row of the same one. Nothing when the voice leaves it out. */
@@ -377,7 +377,7 @@ function lostWords(block: TextBlock, counts?: boolean): Problem[] {
       return {
         code: 'sign', why: why(from, [...new Set(signs)]), ...place(from), found: text.slice(from, to),
         ready: meanings.map((means, k) => {
-          const all = inWords(line, here, k);
+          const all = inWords(line, here.map((one) => ({ ...one, words: [one.words.includes(means) ? means : one.words[k] ?? one.words[0]] })));
           return { means, line: all.slice(start, all.length - (text.length - end)) };
         }),
       };
