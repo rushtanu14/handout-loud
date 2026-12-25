@@ -46,9 +46,9 @@ export const built: Scene = {
       [0.5, 3.7, "A Word file is a zip full of text."],
       [4.3, 7.7, "Your browser reads it. Nothing is uploaded."],
       [8, 11.8, "Where the file has something and the voice has nothing, it lays domes."],
-      [12.1, 14, "Every fix goes into a copy."],
-      [14.2, 16.4, "Then the copy is read again to check it."],
-      [16.7, 18.7, "Built with Claude Code, in TypeScript."],
+      [12.1, 13.8, "Every fix goes into a copy."],
+      [14, 16.6, "Then the copy is read again to check it."],
+      [16.8, 18.7, "Built with Claude Code, in TypeScript."],
       [19, 23.7, "Nobody blind has tried it yet. If you use a screen reader, tell us what is wrong."],
     ]);
     return (t) => {
