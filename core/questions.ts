@@ -23,7 +23,7 @@ export const FORM_WORDS = /^(?:\W*\b(?:first|last|full|final|total|your|students
 /** Bold so that nobody skips it: "Directions: Read every question" or "Show all your work". */
 export const ADVICE = /^(?:directions?|instructions?|note|remember|reminder|hint|tip|important|warning)\s*[:–-]\s*\S|^(?:please )?show (?:all )?(?:your|all) (?:work|working|steps)\W*$/i;
 /** Starts something new, also when it is not bold: "Part B", "Complete the table.", "Use the word bank to fill in the blanks." or "Exit ticket". */
-const NEW = /^(?:directions?|instructions?|complete|fill|match|(?:use|read|look at|choose|write)\b.*\b(?:complete|fill|missing|word (?:bank|box)|blanks?)|(?:part|section|activity|exercise|task|station)\s+(?:\d+|[ivx]+|[a-z])(?!\s+of\b)|word (?:bank|box)|vocabulary|spelling|bonus|extra credit|challenge|exit (?:ticket|slip)|warm[- ]?up|do now|reflect(?:ion)?|closing)\b/i;
+export const NEW = /^(?:directions?|instructions?|complete|fill|match|(?:use|read|look at|choose|write)\b.*\b(?:complete|fill|missing|word (?:bank|box)|blanks?)|(?:part|section|activity|exercise|task|station)\s+(?:\d+|[ivx]+|[a-z])(?!\s+of\b)|word (?:bank|box)|vocabulary|spelling|bonus|extra credit|challenge|exit (?:ticket|slip)|warm[- ]?up|do now|reflect(?:ion)?|closing)\b/i;
 const TRUE_FALSE = /\btrue\b\W+(?:or\W+)?false\b|\bT\s*(?:\/|or)\s*F\b|\bT\b[^.?!]{1,30}\btrue\b[^.?!]{1,20}\bF\b|\byes\s*(?:\/|or)\s*no\b/i;
 
 // "T   F", "Yes / No" or "○ True ○ False" to circle, before or after the words it is about. A letter on its own only counts as a capital.

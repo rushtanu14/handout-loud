@@ -3,7 +3,7 @@
 import type { Box, Boxes } from './boxes.ts';
 import { applyFix, blockAt, ends } from './fix.ts';
 import { review, say, sayCell, tableLines } from './listen.ts';
-import { asks, DO, FORM_WORDS, isPair, label } from './questions.ts';
+import { asks, DO, FORM_LINE, FORM_WORDS, isPair, label, NEW } from './questions.ts';
 import { raisedMath } from './raised.ts';
 import { clip, flatText, textBlocks, typedMath } from './text.ts';
 import type { Block, Fix, Path, Problem, TableBlock, TextBlock, Worksheet } from './types.ts';
@@ -46,6 +46,15 @@ function heardAt(worksheet: Worksheet, path: Path, boxes?: Boxes): string {
   return (lines[path.at(-2)! + 1] ?? lines[0]).map(({ before, cell }) => before + (cell ? sayCell(table, cell, { boxes }) : '')).join(', ');
 }
 
+/** What a bold line may be instead of a heading. */
+const NO_HEADING = [
+  /\t|[ \u00a0]{4}/, // two things side by side: "Mitosis     Meiosis"
+  /^(?:mrs?|ms|miss|dr|by)\b/i, // a name: "Mrs. Johnson, Room 12"
+  /^(?:fig(?:ure)?|table|chart|graph|map|diagram|picture|photo|source)\b\.?\s*(?:\d|\p{L}\b|:)/iu, // a caption: "Figure 1: The water cycle", but not "Map Skills"
+  /\bdue\b|^(?:\W*\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|febr)uary|march|april|may|june|july|august|(?:sept|nov|dec)ember|october|\d+(?:st|nd|rd|th)?)\b)+\W*$/i, // a date: "Friday, May 3", but not "Friday Quiz"
+  /^No\b|\b(?:is|are|may|must|can|cannot|should|will|not|only)\b/, // a rule: "Calculators are not allowed", but not "What Is Matter"
+];
+
 /** Whether a bold line can only be a heading: "Part B" or "Study Guide", but not "Directions:", "1. Forces", "Read the text" or "x = 5". */
 function isHeading(blocks: ReturnType<typeof review>['blocks'], i: number, level: number): boolean {
   const block = blocks[i].block as TextBlock;
@@ -54,12 +63,18 @@ function isHeading(blocks: ReturnType<typeof review>['blocks'], i: number, level
   if (block.title) return true; // Word's own style for it
   const long = text.split(/\s+/).slice(1).filter((word) => word.length > 3);
   const order = (asks(text) || DO.test(text)) && !(long.length && long.every((word) => /^\p{Lu}\p{Ll}/u.test(word)));
-  if (order || /^\P{L}*\p{Ll}|=/u.test(text) || label(block) || isPair(block)) return false;
+  if (order || /^\P{L}*\p{Ll}|=/u.test(text) || label(block) || isPair(block) || NO_HEADING.some((other) => other.test(text))) return false;
   // Above the title of the page there is nothing but the line for the name.
   if (level === 1 && !blocks.some(({ block }) => block.kind === 'heading' && block.level === 1)) return Array.from(textBlocks(blocks.slice(0, i).map((above) => above.block)), (above) => flatText(above.block.parts)).every((above) => !/\p{L}/u.test(above) || FORM_WORDS.test(above));
   // Any other one stands under a title and over something. Bold lines in a row may be a list of words.
   const suggested = (k: number) => blocks[k]?.problems.find(({ code }) => code === 'fake-heading')?.suggest ?? 0;
-  return blocks.slice(0, i).some((above, k) => above.block.kind === 'heading' || suggested(k)) && i + 1 < blocks.length && suggested(i + 1) < 2 && suggested(i - 1) < 2;
+  if (!blocks.slice(0, i).some((above, k) => above.block.kind === 'heading' || suggested(k)) || i + 1 === blocks.length || suggested(i + 1) > 1 || suggested(i - 1) > 1) return false;
+  // "Whale" between "Shark" and "Trout" under a question is one of its choices.
+  const wordsAt = (k: number) => { const { block } = blocks[k]; return block.kind === 'table' ? '' : flatText(block.parts).trim(); };
+  const isChoice = (k: number) => { const { block } = blocks[k]; return block.kind === 'paragraph' && !suggested(k) && !label(block) && /^[^\s.,;:?!\uFFFC]+(?: [^\s.,;:?!\uFFFC]+){0,5}$/.test(wordsAt(k)); };
+  let over = i - 1;
+  while (over && (isChoice(over) || blocks[over].block.kind === 'picture')) over--;
+  return NEW.test(text) || !(isChoice(i - 1) || isChoice(i + 1)) || !asks(wordsAt(over)) || FORM_LINE.test(wordsAt(over));
 }
 
 /** The equation for typed math, where nobody could have meant another one. */

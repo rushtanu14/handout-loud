@@ -77,6 +77,13 @@ test('a bold line becomes a heading without asking only where it can be nothing 
   for (const line of ['Part B', 'Word Bank', 'Part 2: Reading a map', 'Study Guide', 'How Plants Grow', 'Grade 5 Math Review']) assert.deepEqual(headings(title + bold(line) + text), [[[1, 2]], []], line);
   for (const line of ['Directions:', '1) Solve for x', 'T   F', 'x = 5', 'Read the passage', 'Match each word with its meaning', 'mitochondria']) assert.deepEqual(headings(title + bold(line) + text), [[], [1]], line);
   for (const line of ['Name:', 'Name   Date', 'Total points:', 'Answer', 'Directions: Read each question', 'Show all your work']) assert.deepEqual(headings(title + bold(line) + text), [[], []], line); // no heading, so no spot
+  // A name, a caption, a date, a rule and two things side by side may be more than a heading, and so may one of the choices under a question.
+  for (const line of ['Mrs. Johnson, Room 12', 'by Gary Paulsen', 'Figure 1: The water cycle', 'Table A', 'Due Friday, May 3', 'October 5, 2026', 'Calculators are not allowed', 'No talking', 'Mitosis\tMeiosis']) assert.deepEqual(headings(title + bold(line) + text), [[], [1]], line);
+  for (const line of ['Friday Quiz', 'Map Skills', 'What Is Matter', 'The Sun and the Moon', 'Lesson 3-4']) assert.deepEqual(headings(title + bold(line) + text), [[[1, 2]], []], line);
+  const [ask, shark, trout, next] = ['1. Which one is a mammal?', 'Shark', 'Trout', '2. What is a cell?'].map((line) => p(run(line)));
+  for (const [body, line] of [[shark + bold('Whale') + trout, 3], [bold('Whale') + shark + trout, 2], [shark + trout + bold('Whale'), 4]] as const) assert.deepEqual(headings(title + ask + body + next), [[], [line]]);
+  assert.deepEqual(headings(title + ask + shark + trout + bold('Part B') + next), [[[4, 2]], []]);
+  assert.deepEqual(headings(title + p(run('Name: ____ Date: ____')) + bold('Word Sort') + shark + trout), [[[2, 2]], []]);
   // It stands over something, and a list of bold words does not. The title has nothing above it but the line for the name.
   assert.deepEqual(headings(title + bold('Atom') + bold('Cell') + bold('Nucleus') + text), [[], [1, 2, 3]]);
   assert.deepEqual(headings(title + text + bold('Good luck')), [[], [2]]);
