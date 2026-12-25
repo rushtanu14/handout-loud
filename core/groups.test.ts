@@ -33,6 +33,7 @@ test('typed math becomes an equation without asking only where its small letters
     ['x{2} - 5x + 6 = 0', 'x squared minus 5 x plus 6 equals 0'], ['3{x}+1 = 27', '3 to the x-th power plus 1 equals 27'], ['3{x + 1} = 27', '3 raised to the x plus 1 power equals 27'], ['Is 2{3} · 2{4} = 2{7}?', 'Is 2 cubed times 2 to the fourth power equals 2 to the seventh power?'],
     ['v{2} = v[0]{2} + 2ad', 'v squared equals v sub 0 squared plus 2 a d'], ['2(x + 3){2} - 1', '2 times open paren x plus 3 close paren squared minus 1'], ['AB{2} + BC{2} = AC{2}', 'A B squared plus B C squared equals A C squared'],
     ['x{a+b} = x{a}x{b}', 'x raised to the a plus b power equals x to the a-th power x to the b-th power'], ['Volume (in cm{3})', 'Volume (in cm cubed)'], ['Area = 12 in{2}', 'Area equals 12 in squared'], ['x{2} (or y{2}).', 'x squared (or y squared).'], ['10{-3} m', '10 to the negative 3 power m'],
+    ['It speeds up at 9.8 m/s{2}.', 'It speeds up at 9.8 m divided by s squared.'], ['The density is 2.7 g/cm{3}', 'The density is 2.7 g divided by cm cubed'], ['Give it in mol/dm{3}', 'Give it in mol divided by dm cubed'], ['1 N = 1 kg·m/s{2}', '1 N equals 1 kg times m divided by s squared'],
     ['Solve x{2} + y{2} = 4 and z{2} + 1 = 5 or w{2}.', 'Solve x squared plus y squared equals 4 and z squared plus 1 equals 5 or w squared.'], // the first one takes away what the others were counted from
   ]) {
     const sheet = read(small(line));
@@ -40,9 +41,9 @@ test('typed math becomes an equation without asking only where its small letters
     assert.deepEqual([sure.map(({ kind, now }) => [kind, now]), yours], [[['math', heard[0]]], []], line);
   }
   for (const line of [
-    'x^2 - 5x + 6 = 0', '3^x+1 = 27', 'x^1/2', '√(9 + x{2})', 'x{2}/2', '9.8 m/s{2}', '|x{2}|', // a typed sign leaves open what belongs to it
+    'x^2 - 5x + 6 = 0', '3^x+1 = 27', 'x^1/2', '√(9 + x{2})', 'x{2}/2', 'a/b{2}', 'm/2s{2}', '|x{2}|', // a typed sign leaves open what belongs to it, unless it stands between two units
     'x2 + y{2} = 4', 'x{2} 3', 'x{2} <= 4', 'x{2}--4', '(x + ){2}', '4(x + 1){2}) = 3', '1,000{2}', 'Ca{2+} + x{2}', 'v[avg] = x{2} + 1', // something was lost already, or is no math of this kind
-    '40{0} + x{2}', 'in 1990{2} the war', 'vitamin C{2} is', 'CO{2}', 'Na{2} + x{2}', 'on page 12{3}', 'x{1}', // degrees, notes and names
+    '40{0} + x{2}', 'in 1990{2} the war', 'vitamin C{2} is', 'CO{2}', 'Na{2} + x{2}', 'on page 12{3}', 'x{1}', '5 m/s{1}', // degrees, notes and names
   ]) {
     const { sure, yours } = groups(small(line));
     assert.deepEqual([sure, yours.map(({ problem }) => problem.code)], [[], ['typed-math']], line);

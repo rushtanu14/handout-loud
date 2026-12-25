@@ -1,12 +1,14 @@
 // Turns typed math into an equation without asking, where there is no doubt: its raised and lowered letters are really in the file,
-// as in "x² - 5x + 6 = 0". A typed ^ or / and a root leave open what belongs to them, so those stay with the teacher.
+// as in "x² - 5x + 6 = 0". A typed ^ or / and a root leave open what belongs to them, so those stay with the teacher. Only the / of a unit does not: "m/s²".
 import { esc } from './omml.ts';
 import { LABEL } from './signs.ts';
 import { ENGLISH, flatText, type TypedMath } from './text.ts';
 import type { Part } from './types.ts';
 
-const TOKEN = /(\s*)(?:(\d+(?:\.\d+)?)|(\p{L}+)|([-−–+=<>≤≥≠±×·⋅÷])|(\()|(\)))/guy;
-const UNIT = /^(?:[cdkmn]m|ft|yd|mi)$/;
+const TOKEN = /(\s*)(?:(\d+(?:\.\d+)?)|(\p{L}+)|([-−–+=<>≤≥≠±×·⋅÷/])|(\()|(\)))/guy;
+const UNIT = /^(?:[cdkmn]m|ft|yd|mi|mol|[km]g|lb|m[LJs]|k[NJW]|k?Pa)$/;
+const SHORT = /^(?:[mgshNJWVALKC]|in)$/; // a unit only beside a slash
+const isUnit = (text = '') => UNIT.test(text) || SHORT.test(text);
 const RAISED = /^[-−–]?(?:\d{1,3}\p{L}?|\p{L})(?:[-−–+](?:\d{1,3}|\p{L}))?$/u; // 2, -3, 2x, n + 1
 const LOWERED = /^(?:\d{1,3}|\p{L})$/u;
 
@@ -14,7 +16,7 @@ const write = (sign: string) => (/\d/.test(sign) ? `<mn>${sign}</mn>` : /\p{L}/u
 const small = (text: string) => `<mrow>${(text.match(/\d+|\S/g) ?? []).map(write).join('')}</mrow>`;
 
 /** A number, a letter, a sign or a bracket with all that is in it, and what is raised and lowered beside it. */
-interface Item { base: string; sort: 'number' | 'letter' | 'sign' | 'bracket'; sup?: string; sub?: string }
+interface Item { base: string; sort: 'number' | 'letter' | 'sign' | 'bracket'; sup?: string; sub?: string; unit?: boolean }
 const element = ({ base, sup, sub }: Item) => (sup && sub ? `<msubsup>${base}${sub}${sup}</msubsup>` : sup ? `<msup>${base}${sup}</msup>` : sub ? `<msub>${base}${sub}</msub>` : base);
 
 /** The equation, or nothing where it could be anything else than what stands on the paper. */
@@ -46,8 +48,11 @@ export function raisedMath(parts: Part[], typed: TypedMath): string | undefined 
       } else if (letters) {
         const raised = at === text.length && parts[k + 1]?.type === 'text' && (parts[k + 1] as { script?: string }).script === 'sup';
         const unit = UNIT.test(letters) || (letters === 'in' && raised);
-        if (unit ? before && before.sort !== 'number' : letters.length > 1 && (letters.length > 2 || ENGLISH.test(letters) || /\p{Lu}\p{Ll}/u.test(letters))) return;
-        for (const letter of unit ? [letters] : letters) row.push({ base: write(letter), sort: 'letter' });
+        if (unit ? before && before.sort !== 'number' && !/[·⋅/]/.test(before.base) : letters.length > 1 && (letters.length > 2 || ENGLISH.test(letters) || /\p{Lu}\p{Ll}/u.test(letters))) return;
+        for (const letter of unit ? [letters] : letters) row.push({ base: write(letter), sort: 'letter', unit: isUnit(letters) });
+      } else if (sign === '/') {
+        if (!before?.unit || !isUnit(/^\s?(\p{L}+)/u.exec(text.slice(at))?.[1])) return;
+        row.push({ base: write(sign), sort: 'sign' });
       } else if (sign) {
         if (before?.sort === 'sign' && (!/[-−–±]/.test(sign) || /[-−–]{2}/.test(text) || row.at(-2)?.sort === 'sign')) return; // "= -3", but not "<=" or "--"
         row.push({ base: write(sign), sort: 'sign' });
