@@ -57,6 +57,7 @@ export function FixForm(props: FormProps) {
   if (problem.code === "fake-heading") return <Heading {...props} />;
   if (problem.code === "table-no-header") return <Columns {...props} />;
   if (problem.code === "choices-or-parts") return <ChoicesOrParts {...props} />;
+  if (problem.code === "gap") return <Gap {...props} />;
   if (problem.code in ASK && block?.kind !== "table") return <Reword {...props} />;
   if (problem.code === "picture-no-description" || describing) return <Describe {...props} draft={draft?.describing ? draft : undefined} />;
   if (problem.code === "equation-picture") return <Equation {...props} typed={[]} other={<Button onClick={() => setDescribing(true)}>It is not an equation</Button>} />;
@@ -198,6 +199,25 @@ function ChoicesOrParts({ problem, onFix }: FormProps) {
       {() => (
         <p id={asks} className="text-lg font-semibold">
           Are {range} choices, or parts to answer one by one?
+        </p>
+      )}
+    </Form>
+  );
+}
+
+function Gap({ problem, onFix, onLeave }: FormProps) {
+  const asks = useId();
+  return (
+    <Form
+      problem={problem}
+      asks={asks}
+      action="Yes, a blank"
+      other={<Button onClick={onLeave}>No, nothing</Button>}
+      onSubmit={() => onFix({ kind: "blanks", blanks: problem.blanks! })}
+    >
+      {() => (
+        <p id={asks} className="text-lg font-semibold">
+          Is this a place to write?
         </p>
       )}
     </Form>

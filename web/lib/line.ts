@@ -61,6 +61,7 @@ const SPOT: Record<Exclude<ProblemCode, "blank" | "not-read">, string> = {
   "text-box": "Floating text box",
   "choices-or-parts": "Choices or parts?",
   sign: "Sign that is not said",
+  gap: "Place to write?",
   "outside-page": "Not heard",
 };
 export const kindOf = ({ problem, part, said }: Spot) => (problem ? SPOT[problem.code as keyof typeof SPOT] : part !== undefined ? "Blank, not heard" : said ? "Empty cell" : "Room for an answer, not heard");

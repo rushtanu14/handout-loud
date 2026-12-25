@@ -198,9 +198,14 @@ export function useBench(open: Open) {
     });
     if (line === undefined) document.getElementById("standing")!.focus(); // the button that had the focus is gone
   }
-  /** One answer can go for all the lines that look the same: a worksheet may have twenty questions with a), b), c) under them. */
-  const alike = ({ fix, problem }: Step): Step[] =>
-    fix?.kind !== "letters" ? [] : spots.flatMap((spot) => (spot.problem?.letters?.guess === problem!.letters!.guess ? [{ path: spot.path, fix, problem: spot.problem }] : []));
+  /** One answer can go for all the lines that look the same: a worksheet may have twenty questions with a), b), c) under them, or twenty words like "c_t". */
+  const alike = ({ fix, problem }: Step): Step[] => {
+    if (fix?.kind !== "letters" && problem?.code !== "gap") return [];
+    return spots.flatMap(({ path, problem: other }) => {
+      if (other?.code !== problem!.code || other.letters?.guess !== problem!.letters?.guess || other.found?.includes("_") !== problem!.found?.includes("_")) return [];
+      return [{ path, fix: fix?.kind === "blanks" ? { ...fix, blanks: other.blanks! } : fix, problem: other }];
+    });
+  };
 
   return { open, sheet, blocks, boxes, count, given, noSpace, questions, stops, spots, sure, yours, outside, notes, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
 }

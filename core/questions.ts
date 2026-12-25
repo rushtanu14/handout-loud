@@ -925,6 +925,16 @@ export function withLetters(blocks: Block[], i: number, letters: Letters): Block
   });
 }
 
+/** The blocks once the gaps of line `i` are blanks. Its own box goes, and the one of "Write the missing letters." above it, as when the file is read like this. */
+export function withBlanks(was: Block[], now: Block[], i: number): Block[] {
+  const [before, after] = [was, now].map((blocks) => spaces(blocks, Math.max(0, i - FAR), i));
+  return now.map((b, k) => {
+    if (b.kind === 'table' || !before.has(k) || after.has(k)) return b;
+    const { answer, ...rest } = b;
+    return rest;
+  });
+}
+
 /** A picture that may be a question itself: its description asks something, or nobody described it and no line next to it speaks of it. */
 function maybeAsks(blocks: Block[], i: number): boolean {
   const pictures = (blocks[i] as TextBlock).parts.filter((p) => p.type === 'image' && !p.decorative) as Picture[];

@@ -20,6 +20,8 @@ const SQUARE = String.raw`[□▢⬜⬚☐]|\[[ \u00a0]+\]|\([ \u00a0]{2,}\)`;
 const TICK = String.raw`${SQUARE}|\([ \u00a0]\)`;
 const BLANK = new RegExp(String.raw`${LINE}|${SQUARE}|\([ \u00a0]\)(?<=(?:^|\n)\P{L}{0,99})`, 'gu');
 const LINE_ONLY = new RegExp(LINE, 'gu');
+/** "5 ◯ 7     3 cm ◯ 9 cm": <, > or = goes into the circle. Every circle has two numbers of its own, or they are all to tick: "○ 5 ○ 7", "1 ○ 2 ○ 3". */
+const COMPARES = /^[^○◯]*\d\s{0,3}(?:\p{L}{1,3}\s{0,3})?(?:[○◯]\s{0,3}[-−.$£€]?\d\S*\s[^○◯]*\d\s{0,3}(?:\p{L}{1,3}\s{0,3})?)*[○◯]\s{0,3}[-−.$£€]?\d[^○◯]*$/u;
 /** Two squares or more, each in front of a word, at the start of a line or a sentence: "□ Yes □ No". That is one choice to make, not a blank for each square. */
 export const TICKS = new RegExp(`(?:^\\s*|[.?!:]\\s+)(?:${TICK})\\s*\\p{L}.*(?:${TICK})\\s*\\p{L}`, 'u');
 
@@ -43,7 +45,8 @@ function leads(text: string, start: number, end: number): boolean {
 /** Cuts the answer blanks out of a run of text parts. A blank may be spread over several of them. */
 export function cutBlanks(parts: TextPart[], newBlank: () => number, spots: [start: number, end: number][] = []): Part[] {
   const text = parts.map((p) => p.text).join('');
-  const found = [...spots, ...Array.from(text.matchAll(TICKS.test(text) ? LINE_ONLY : BLANK), (m): [number, number] => [m.index, m.index + m[0].length]).filter(([start, end]) => !leads(text, start, end))].sort((a, b) => a[0] - b[0]);
+  const signs = [...text.matchAll(TICKS.test(text) ? LINE_ONLY : BLANK), ...(COMPARES.test(text) ? text.matchAll(/[○◯]/g) : [])];
+  const found = [...spots, ...signs.map((m): [number, number] => [m.index, m.index + m[0].length]).filter(([start, end]) => !leads(text, start, end))].sort((a, b) => a[0] - b[0]);
   const joined: [number, number][] = [];
   for (const [start, end] of found) {
     const last = joined.at(-1);
