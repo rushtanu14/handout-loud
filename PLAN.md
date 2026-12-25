@@ -67,9 +67,9 @@ everything around it stays plain.
 The first version had the page on one side and the words on the other. Teachers would have had to look back and forth between
 two columns, so it was built again as one sheet of paper that you listen to.
 
-- **Colors:** concrete gray behind, paper for how it looks, ink for text, and one tactile yellow that always means
-  "something is here" or "press this". Yellow is never text on a light surface. Nothing is said by color alone. The values are in
-  `web/index.css`, for light and dark.
+- **Colors:** concrete gray behind, paper for how it looks, ink for text and buttons, and one tactile yellow that marks
+  what a blind student would miss, and nothing else but the name. Yellow is never text on a light surface. Nothing is said by
+  color alone. The values are in `web/index.css`, for light and dark.
 - **Type:** Atkinson Hyperlegible Next, drawn by the Braille Institute for readers with low vision. The spoken words are
   the largest thing on the page.
 - **Movement:** the mark that follows the voice, domes that sink back into the paper when a spot is fixed, and the light that
