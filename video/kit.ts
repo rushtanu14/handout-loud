@@ -12,8 +12,8 @@ export interface Scene {
   build: (stage: HTMLElement) => Promise<(t: number) => Pointer | void | Promise<Pointer | void>>;
 }
 
-/** Where the mouse is on the stage, and whether its button is down. The recorder makes the real mouse follow. */
-/** `typed` is what has been typed so far with the real keyboard, into whatever was pressed last. */
+/** Where the mouse is on the stage, and whether its button is down. The recorder makes the real mouse follow.
+ * `typed` is what has been typed so far with the real keyboard, "\t" for the Tab key, into whatever has the focus. */
 export interface Pointer { x: number; y: number; down: boolean; typed?: string }
 
 export const out = (p: number) => 1 - (1 - p) ** 4;

@@ -1,7 +1,12 @@
 // What the scenes share that film the real app: it fills the picture, and the film's words get a kerb of their own below it.
 import { add, captions, look, openApp } from "./kit.ts";
 
-export const FILE = "Motion and quadratics.docx";
+export const FILE = "Motion practice.docx";
+/** The other worksheet, and where the recorder serves it. */
+export const QUIZ = { name: "Cells quiz.docx", from: "/quiz.docx" };
+
+/** The sheet and the column next to it, as large as the picture allows, in a window that is 1440 wide. */
+export const BOTH = { x: 708, y: 290, s: 1.55 };
 
 /** Waits for something in the app. The film's clock stands still, so this counts messages instead of time. */
 export const until = async <T>(ready: () => T | null | undefined | false): Promise<T> => {

@@ -7,6 +7,7 @@ import { CHAIR } from "./chair.ts";
 import { DARK } from "./dark.ts";
 import { HAND, PRESS, WRITE } from "./desk.ts";
 import { ASKED, CUT, LIT, OFF, OTHERS, RISES } from "./night.ts";
+import { KEY } from "./other.ts";
 
 const RATE = 48_000;
 const BEAT = 0.75;
@@ -31,7 +32,9 @@ const SONG: Record<string, { chords: string[]; loud: number; bright: number; mov
   press: { chords: ["Bb", "F/A", "Gm", "Dm7", "Bbmaj", "C"], loud: 0.55, bright: 900, moves: "a little" },
   sentence: { chords: ["Dm7", "Bbmaj", "F/A", "C", "Gm", "C"], loud: 0.6, bright: 1000, moves: "a little" },
   hand: { chords: ["Bb", "F/A", "Gm", "C"], loud: 0.6, bright: 1100, moves: "a little" },
-  built: { chords: ["Bbmaj", "F/A", "Gm", "Bb", "C", "Gm", "Bb", "C"], loud: 0.6, bright: 900, moves: "a little" },
+  built: { chords: ["Bbmaj", "F/A", "Gm", "Bb", "C"], loud: 0.6, bright: 900, moves: "a little" },
+  other: { chords: ["Gm", "Bb", "C"], loud: 0.6, bright: 1000, moves: "a little" },
+  honest: { chords: ["", "", ""], loud: 0, bright: 420 },
   again: { chords: Array(11).fill(""), loud: 0, bright: 420 },
   light: { chords: ["", "F", "C/E"], loud: 0.9, bright: 1200 },
   end: { chords: ["Bb", "F", ""], loud: 1.1, bright: 1500 },
@@ -321,7 +324,7 @@ export async function score(length: number, starts: Record<string, number>, cues
       tune(at + WRITE.files, 0.9, MISSING.slice(0, 1));
     },
     hand(at) {
-      for (const key of HAND.answers) for (const [before, loud] of [[0.5, 1], [0.05, 0.5]]) click(at + key - before, loud);
+      for (const [key] of HAND.keys) click(at + key, 0.5);
       click(at + HAND.save - 0.1);
       chime(at + HAND.save + 0.5, ["F5", "A5", "C6"], 0.09, 0.7);
     },
@@ -331,6 +334,11 @@ export async function score(length: number, starts: Record<string, number>, cues
       for (const part of CHECKED.slice(0, -1)) click(at + part, 0.7);
       chime(at + CHECKED.at(-1)!, ["F5", "A5", "C6"], 0.09, 0.85);
     },
+    other(at) {
+      click(at + KEY);
+      thud(at + KEY + 0.15, 0.8);
+    },
+    honest(at) { click(at + 0.05, 2.2); },
     again(at) {
       click(at + DARK.off, 2.2);
       for (const key of DARK.keys) click(at + key - 0.05, 0.5);

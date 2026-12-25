@@ -1,4 +1,4 @@
-// Puts the sample worksheet where the app keeps it, with what the teacher has done to it so far, so that a scene can begin in the middle.
+// Puts a worksheet where the app keeps it, with what the teacher has done to it so far, so that a scene can begin in the middle.
 import { boxesOf } from "../core/boxes.ts";
 import { groupsOf } from "../core/groups.ts";
 import type { Step } from "../web/lib/desk.ts";
@@ -11,9 +11,9 @@ import { byHand } from "./teacher.ts";
 export type Done = "nothing" | "sure" | "question 3" | "all";
 
 /** Gives the address that opens it. */
-export async function kept(done: Done): Promise<string> {
+export async function kept(done: Done, { name, from } = { name: FILE, from: "/sample.docx" }): Promise<string> {
   await ready;
-  const bytes = new Uint8Array(await (await fetch("/sample.docx")).arrayBuffer());
+  const bytes = new Uint8Array(await (await fetch(from)).arrayBuffer());
   const sheet = readDocx(bytes);
   const { sure, yours } = groupsOf(sheet, boxesOf(sheet.blocks));
   const steps: Step[] = done === "nothing" ? [] : [
@@ -26,7 +26,7 @@ export async function kept(done: Done): Promise<string> {
   ];
   const id = "film";
   await shelf("readwrite", (works, files) => {
-    works.put({ id, name: FILE, at: Date.now(), lines: linesOf(sheet), steps, drafts: new Map() });
+    works.put({ id, name, at: Date.now(), lines: linesOf(sheet), steps, drafts: new Map() });
     files.put(bytes, id);
     return () => {};
   });

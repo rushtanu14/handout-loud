@@ -1,6 +1,6 @@
 // The other chair: the viewer was the student, and is the teacher who made that page now.
-import { carried, FILE, screen, until } from "./app.ts";
-import { add, find, linear, look, mouse, path, ramp, type Scene } from "./kit.ts";
+import { BOTH, carried, FILE, screen, until } from "./app.ts";
+import { add, find, inOut, linear, look, mouse, path, ramp, type Scene } from "./kit.ts";
 
 /** When the lamp crosses the table, and when the file is let go. The sounds use these too. */
 export const CHAIR = { lamp: 0.7, drop: 5.2 };
@@ -27,7 +27,13 @@ export const chair: Scene = {
         [0, { x: 520, y: 452, s: 2.04 }],
         [2.3, { x: 508, y: 454, s: 2 }, linear],
         [3.6, { x: 720, y: 336, s: 1.334 }],
+        [6.3, { x: 720, y: 336, s: 1.334 }, linear],
+        [7.9, BOTH],
       ]));
+      // The window gets higher meanwhile, so the band at its foot leaves the picture.
+      const high = Math.round(672 + 228 * ramp(t, 6.3, 1.6, inOut));
+      app.el.style.height = `${high}px`;
+      app.frame.height = String(high);
       if (t >= CHAIR.lamp && !isLit) {
         isLit = true;
         light(/^Out loud/).click();

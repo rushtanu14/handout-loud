@@ -195,7 +195,7 @@ npm run film
 
 `npm run film lamp light` films only those two scenes again and keeps the rest. To add your own voice, record yourself, save it as
 `video/voice.m4a` and film again. `VITE_DIVISION="..."` prints a line at the start, and `VITE_ADDRESS="..."` prints your web address
-at the end.
+under the call for blind testers and at the end.
 
 ## Where things are
 

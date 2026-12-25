@@ -17,6 +17,7 @@ import { build } from "vite";
 import { createApp } from "../server/app.ts";
 import type { Cue } from "./kit.ts";
 import { printed } from "./paper.ts";
+import { CELL, quiz } from "./quiz.ts";
 
 const FPS = Number(process.env.FPS ?? 60);
 /** Drawn this many times larger, then shrunk, so slow camera moves do not shimmer. */
@@ -62,6 +63,7 @@ web.get("/voice", (c) => {
 });
 web.get("/words/:scene", async (c) => c.json(JSON.parse(await readFile(join(kept, `${c.req.param("scene")}.json`), "utf8"))));
 web.get("/voices/:clip", async (c) => c.body(new Uint8Array(await readFile(join(here, "voice", c.req.param("clip"))))));
+web.get("/quiz.docx", async (c) => c.body(new Uint8Array(await other)));
 web.use("/film/*", serveStatic({ root: relative(process.cwd(), join(work, "page")), rewriteRequestPath: (path) => path.replace(/^\/film/, "") }));
 web.route("/", createApp(join(here, "../dist")));
 // The app forbids being framed. The film is the one place that needs to.
@@ -77,6 +79,15 @@ const server = serve({ fetch: outer.fetch, port: PORT });
 // A sealed page gets a process of its own, and there Chrome forgets the size of the pretended screen (seen in Chrome 159).
 const browser = await chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--disable-features=IsolateSandboxedIframes"] });
 const url = `http://localhost:${PORT}/film/film.html`;
+
+/** The other worksheet, with its picture. */
+const other = (async () => {
+  const page = await browser.newPage({ viewport: { width: 900, height: 480 } });
+  await page.setContent(`<body style="margin:0">${CELL}`);
+  const file = quiz(await page.screenshot());
+  await page.close();
+  return file;
+})();
 
 /** Filming has no speakers, so the app gets a voice that keeps time like the recorded one and notes what it said and when. */
 function voice(lines: Record<string, { text: string; seconds: number; marks: number[] }>) {
@@ -177,18 +188,20 @@ async function film({ name, length }: Plan) {
   for (let n = 0; n < count; n++) {
     const t = n / FPS;
     const now = await page.evaluate<typeof was | null>(`draw(${t})`);
+    const acts = now && (now.down !== was.down || now.typed !== was.typed);
     if (now) {
       if (now.x !== was.x || now.y !== was.y) await page.mouse.move(now.x, now.y);
       if (now.down && !was.down) await page.mouse.down();
       if (!now.down && was.down) await page.mouse.up();
-      if (now.typed && now.typed !== was.typed) await page.keyboard.type(now.typed.slice(was.typed?.length));
+      for (const key of now.typed?.slice(was.typed?.length) ?? "") await (key === "\t" ? page.keyboard.press("Tab") : page.keyboard.type(key));
       was = now;
     }
     await page.clock.runFor(Math.round((n + 1) * 1000 / FPS) - Math.round(n * 1000 / FPS));
+    if (acts) await page.evaluate(`draw(${t})`); // the camera looks at what the press opened
     await page.evaluate("follow()");
     if (looking) {
       // Skipping most pictures runs faster than real time, and reading a file needs real time.
-      if (["chair", "press", "sentence", "hand", "again"].includes(name)) await new Promise((done) => setTimeout(done, 15));
+      if (["chair", "press", "sentence", "other", "hand", "again"].includes(name)) await new Promise((done) => setTimeout(done, 15));
       if (Math.floor(t / every) !== Math.floor((n - 1) / FPS / every) || n === count - 1) stills.push({ t, picture: await shoot() });
       continue;
     }

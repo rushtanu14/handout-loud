@@ -4,14 +4,13 @@ import { toPage } from "../core/page.ts";
 import { readDocx } from "../core/read-docx.ts";
 import { writeDocx } from "../core/write-docx.ts";
 import { withSteps } from "../web/lib/engine.ts";
-import { type App, FILE, screen, until } from "./app.ts";
-import { add, find, inOut, linear, look, middle, mix, mouse, path, ramp, type Scene, type } from "./kit.ts";
+import { type App, BOTH, FILE, screen, until } from "./app.ts";
+import { add, find, linear, look, middle, mouse, path, ramp, type Scene, type } from "./kit.ts";
 import { kept } from "./kept.ts";
 import { fixes, QUESTION, SENTENCE } from "./teacher.ts";
 
 const button = (app: App, words: RegExp) => find(app.doc(), "button", words);
 const strip = (app: App) => app.doc().querySelector("button.strip");
-const WHOLE = { x: 720, y: 336, s: 1.3334 };
 /** Does each thing once, as soon as it is its time. */
 function inTime(...acts: [at: number, act: () => void][]) {
   let next = 0;
@@ -28,28 +27,25 @@ export const press: Scene = {
   length: 18,
   async build(stage) {
     stage.className = "";
-    const app = await screen(stage, await kept("nothing"), 1440, 672, [
+    const app = await screen(stage, await kept("nothing"), 1440, 900, [
       [0.3, 2.9, "Ten of the 14 can be done for you."],
-      [11.6, 14.3, "It does what it can know."],
-      [14.7, 17.8, "Four need a teacher."],
+      [14.2, 17.8, "The other four need someone who knows the lesson."],
     ]);
     const all = await until(() => strip(app) && button(app, /^Do these 10/));
     const row = button(app, /^Now ".*x2 - 5x/)!;
-    const { left, top, height } = row.getBoundingClientRect();
-    /** Close, but above the band. */
-    const band = app.doc().querySelector("[aria-label=Listen]")!.getBoundingClientRect().top;
-    const near = { x: left - 24 + 960 / 3, y: Math.min(top + height / 2, band - 452 / 3), s: 3 };
-    /** How far the page moves up meanwhile, so that the band hides nothing of what is read. */
-    const up = Math.max(0, top + height + 14 - band);
+    const { left, top, width, height } = row.getBoundingClientRect();
+    /** So close that the column fills the picture. */
+    const near = { x: left + width / 2, y: top + height / 2 - 24, s: 4.6 };
+    /** The names of the four that are left. */
+    const four = { x: 1095, y: 292, s: 1.9 };
     const cursor = mouse(stage, { x: 1700, y: 1130 }, [
       { at: 1.2, over: 1, to: () => middle(app.frame, row, 0.03, 0.25), click: true },
-      { at: 3.4, over: 0.8, to: () => ({ x: 700, y: 830 }) },
+      { at: 3.4, over: 0.8, to: () => ({ x: 1810, y: 830 }) },
       { at: PRESS.all - 1.3, over: 1.1, to: () => middle(app.frame, all), click: true },
       { at: PRESS.all + 0.6, over: 1, to: () => ({ x: 1990, y: 760 }) },
     ]);
     return (t) => {
-      app.doc().scrollingElement!.scrollTop = up * (ramp(t, 1, 2, inOut) - ramp(t, 10.6, 1, inOut));
-      app.camera(path(t, [[0, WHOLE], [1, WHOLE, linear], [3, near], [10.6, { ...near, s: 3.08 }, linear], [11.6, WHOLE], [18, { x: 716, y: 334, s: 1.35 }, linear]]));
+      app.camera(path(t, [[0, BOTH], [1, BOTH, linear], [3, near], [10.6, { ...near, s: 4.66 }, linear], [11.8, BOTH], [14, BOTH, linear], [15.6, four], [18, { ...four, s: 1.93 }, linear]]));
       app.words(t);
       return cursor(t);
     };
@@ -78,7 +74,7 @@ export const sentence: Scene = {
     const app = await screen(stage, await kept("sure"), 1440, 1560, [
       [0.3, 3.1, "No AI guesses what a graph shows."],
       [3.4, 6.7, "A teacher knows what the question needs."],
-      [7.8, 10.6, "One sentence, two files."],
+      [7.2, 10.6, "The same sentence goes into the Word file and the student's page."],
       [11, 14.1, "“The red line” says nothing to someone who cannot see it."],
       [14.6, 17.7, "So the question gets new words too."],
     ]);
@@ -95,28 +91,31 @@ export const sentence: Scene = {
     const files = add(stage, `<div class="both"><p>The Word file<code>descr="<mark>${word}</mark>"</code></p><p>The student's page<code>alt="<mark>${page}</mark>"</code></p></div>`);
     const [first, second] = [...files.children] as HTMLElement[];
 
-    /** The camera stays right of the sheet, because nobody has seen the graph yet. */
-    const S = 2.2;
-    const focus = () => {
-      const box = field()?.getBoundingClientRect();
-      return box ? box.top + 48 : app.doc().querySelector("#standing")!.getBoundingClientRect().top + 130;
+    // Nobody has seen the graph yet, so the sheet stays covered and the camera stays with the column.
+    add(app.el, `<div class="cover" style="right:auto;width:916px;background:${app.el.parentElement!.style.background}"></div>`);
+    /** How close, and how far below the top of the text box or the headline the middle of the picture is, so that its edges cut no line. */
+    const looks = { graph: [2.4, 36], files: [2.2, 124], question: [2.4, 23], column: [2.55, 155] };
+    let [filmed, since] = ["graph" as keyof typeof looks, 0];
+    /** The form while one is open, and else the head of the column. Between them the picture is cut, as the app does it too. */
+    const shot = (t: number) => {
+      const writes = field();
+      const { left, top, width } = (writes ?? app.doc().querySelector("#standing")!).getBoundingClientRect();
+      const now = writes ? (t < WRITE.next ? "graph" : "question") : t < WRITE.usedToo ? "files" : "column";
+      if (filmed !== now) [filmed, since] = [now, t];
+      const s = looks[now][0] * (1 + 0.003 * (t - since));
+      return { x: now === "files" ? left - 41 + 960 / s : left + width / 2, y: top + looks[now][1], s };
     };
-    let [from, to, since] = [focus(), focus(), -9];
-    const moved = (t: number) => () => ([from, since] = [mix(from, to, ramp(t, since, 0.8, inOut)), t]);
     const texts = rewritten("Use the red line in the graph on the right to find the speed of the cart.");
     if (texts.at(-1) !== QUESTION) throw new Error("The new question is another one now.");
-    const go = inTime([WRITE.used, moved(WRITE.used)], [WRITE.next, moved(WRITE.next)], [WRITE.usedToo, moved(WRITE.usedToo)]);
     const cursor = mouse(stage, { x: 1500, y: 1130 }, [
       { at: 5.8, over: 1, to: () => middle(app.frame, button(app, /^Use this description/)), click: true },
       { at: 9.6, over: 0.9, to: () => middle(app.frame, button(app, /^Next spot/)), click: true },
       { at: 11.2, over: 0.8, to: () => ({ x: 1180, y: 800 }) },
       { at: 13.2, over: 1, to: () => middle(app.frame, button(app, /^Use these words/)), click: true },
-      { at: 15, over: 1, to: () => ({ x: 1990, y: 760 }) },
+      { at: 14.7, over: 1, to: () => ({ x: 1990, y: 760 }) },
     ]);
     return (t) => {
-      go(t);
-      to = focus();
-      app.camera({ x: 904 + 960 / S, y: mix(from, to, ramp(t, since, 0.8, inOut)), s: S });
+      app.camera(shot(t));
       const box = field();
       const typing = ([start, end]: readonly [number, number], many: number) => Math.floor(ramp(t, start, end - start, linear) * many);
       if (box && t < WRITE.used) {
@@ -135,51 +134,38 @@ export const sentence: Scene = {
   },
 };
 
-/** When the student's two answers are typed, and when the Word file is saved. The sounds use these too. */
-export const HAND = { answers: [2.7, 4], save: 7.5 } as const;
+/** Which keys are pressed in the student's page and when, and when the Word file is saved. The sounds use these too. */
+export const HAND = { keys: [[1.4, "\t"], [1.85, "\t"], [2.3, "\t"], [2.9, "2"], [3.6, "\t"], [4.2, "3"]], save: 7.4 } as const;
 
 export const hand: Scene = {
   name: "hand",
   length: 12,
   async build(stage) {
     stage.className = "";
-    const app = await screen(stage, await kept("all"), 1440, 900, [
-      [0.3, 3.3, "The student gets a page of their own."],
-      [3.7, 6.7, "One file. It works offline, with the keyboard alone."],
-      [8, 11.7, "And the Word file gets the same fixes."],
+    const app = await screen(stage, await kept("all"), 1440, 1200, [
+      [0.3, 2.9, "The student gets a page of their own."],
+      [3.1, 6.6, "It is one file. It works offline, and with the keyboard alone."],
+      [7.3, 11.8, "The Word file gets the same fixes. The answer boxes are only on the page."],
     ]);
     (await until(() => button(app, /^Finish$/))).click();
     const live = await until(() => app.doc().querySelector<HTMLIFrameElement>("iframe[sandbox]"));
-    // That page is sealed, so a copy of it says where its boxes are.
-    const { width, height } = live.getBoundingClientRect();
-    const twin = add(stage, `<iframe width="${width}" height="${height}"></iframe>`) as HTMLIFrameElement;
-    twin.srcdoc = live.srcdoc;
-    await until(() => twin.contentDocument?.readyState === "complete" && twin.contentDocument.querySelector("input"));
-    // Only the sealed one says that it keeps nothing.
-    Object.assign(twin.contentDocument!.querySelector<HTMLElement>("#note")!, { hidden: false, textContent: /This view does not keep your answers[^']*/.exec(live.srcdoc)![0] });
-    const boxes = Array.from(twin.contentDocument!.querySelectorAll("input"), (box) => box.getBoundingClientRect()).slice(2, 4);
-    twin.remove();
-    const inBox = (i: number) => () => {
-      const place = middle(app.frame, live, (boxes[i].left + 30) / width, (boxes[i].top + boxes[i].height / 2) / height)!;
-      return place;
-    };
-    const save = button(app, /^Save the Word file/)!;
     const page = live.getBoundingClientRect();
-    const question = { x: page.left + width / 2 - 20, y: page.top + boxes[0].top - 90, s: 2.3 };
-    const cursor = mouse(stage, { x: 1300, y: 1130 }, [
-      { at: 1.1, over: 1, to: inBox(0), click: true },
-      { at: 3, over: 0.6, to: inBox(1), click: true },
-      { at: 6.2, over: 1.1, to: () => middle(app.frame, save), click: true },
+    /** From the line for the name to the first two answers. */
+    const question = { x: page.left + 304, y: page.top + 326, s: 2.6 };
+    const save = button(app, /^Save the Word file/)!;
+    const offer = save.parentElement!.getBoundingClientRect();
+    /** The button and what comes of it, from the rule above them on. */
+    const file = { x: offer.left + offer.width / 2, y: offer.top - 26 + 448 / 2.55, s: 2.55 };
+    const go = inTime([1.2, () => live.focus()]);
+    const cursor = mouse(stage, { x: 1990, y: 300 }, [
+      { at: 6.1, over: 1.1, to: () => middle(app.frame, save), click: true },
       { at: 8, over: 0.9, to: () => ({ x: 1990, y: 700 }) },
     ]);
-    const column = () => {
-      const { top, height } = save.parentElement!.getBoundingClientRect();
-      return { x: 980, y: top + height / 2 - 14, s: 2.1 }; // so far to the left and up that the window fills the picture, and nothing of the player shows
-    };
     return (t) => {
-      app.camera(path(t, [[0, { x: 720, y: 330, s: 1.3334 }], [0.7, { x: 720, y: 330, s: 1.3334 }, linear], [2, question], [5.2, { ...question, s: 2.36 }, linear], [6.6, column()], [12, { ...column(), s: 2.16 }, linear]]));
+      go(t);
+      app.camera(path(t, [[0, BOTH], [0.3, BOTH, linear], [1.4, question], [5.2, { ...question, s: 2.64 }, linear], [6.6, file], [12, { ...file, s: 2.59 }, linear]]));
       app.words(t);
-      return { ...cursor(t), typed: "23".slice(0, HAND.answers.filter((at) => t >= at).length) };
+      return { ...cursor(t), typed: HAND.keys.flatMap(([at, key]) => (t >= at ? [key] : [])).join("") };
     };
   },
 };

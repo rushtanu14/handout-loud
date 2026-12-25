@@ -17,7 +17,7 @@ export const again: Scene = {
     // On from the scene before: the page is ready, and one can try it with the light off.
     (await until(() => find(app.doc(), "button", /^Finish$/))).click();
     const off = await until(() => find(app.doc(), "button", /^Turn the light off/));
-    app.doc().scrollingElement!.scrollTop = 240; // the sentence under the button stands behind the band otherwise
+    off.parentElement!.scrollIntoView({ block: "center" }); // the sentence under the button may stand behind the band otherwise
     const { left, top, height } = off.getBoundingClientRect();
     /** Close to the button and its sentence. */
     const near = { x: Math.max(1920 - 1440 * NEAR, 110 - left * NEAR), y: 540 - (top + height / 2) * NEAR, s: NEAR };
