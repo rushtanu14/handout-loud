@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { serve } from "@hono/node-server";
 import { chromium, type Page } from "playwright-core";
 import { build } from "vite";
-import { makeDocx, p, run } from "../core/sample.ts";
+import { image, makeDocx, p, run } from "../core/sample.ts";
 import { createApp } from "../server/app.ts";
 
 const browser = await chromium.launch({ channel: "chrome" }).catch((problem) => {
@@ -58,6 +58,15 @@ describe("in Chrome", { skip: !browser && "Google Chrome is not installed, so no
     await page.close();
   });
 
+  test("a minus that is not said becomes the real sign with one press", async () => {
+    const page = await openSpot("Minus that is not said", p(run("1. 8 - 3 = ____")));
+    await page.getByText('The student hears "8 3 equals". The sign - is not said.').waitFor();
+    await button(page, "Make it a minus sign").click();
+    await page.getByText("1. 8 minus 3 equals").first().waitFor();
+    assert.equal(await button(page, "Minus that is not said").count(), 0);
+    await page.close();
+  });
+
   test("a table with a title across the top offers the row under it", async () => {
     const cell = (text: string, wide = 1) => `<w:tc><w:tcPr><w:gridSpan w:val="${wide}"/></w:tcPr>${p(run(text))}</w:tc>`;
     const rows = [cell("Summer 1914", 2), cell("Month") + cell("Event"), cell("June") + cell("Two shots in Sarajevo")];
@@ -72,7 +81,8 @@ describe("in Chrome", { skip: !browser && "Google Chrome is not installed, so no
 
   for (const colorScheme of ["light", "dark"] as const) {
     test(`axe finds nothing wrong with the form for a sign in ${colorScheme}, and nothing runs off a narrow screen`, async () => {
-      const page = await openSpot("Sign that is not said", p(run("Triangle ABC ~ triangle DEF.")), { colorScheme, width: 320 });
+      const address = `https://example.org/${"cell".repeat(20)}`; // a description that is no words, but one long one
+      const page = await openSpot("Sign that is not said", p(run("Triangle ABC ~ triangle DEF.")) + p(image(1, "Picture 1", 4, 3, address)), { colorScheme, width: 320 });
       await page.getByLabel("Say the sign in words").waitFor();
       await page.evaluate(axe);
       const wrong = await page.evaluate(async () => (await (window as unknown as { axe: typeof import("axe-core") }).axe.run()).violations.flatMap(({ id, nodes }) => nodes.map(({ html }) => `${id}: ${html.slice(0, 160)}`)));

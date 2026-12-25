@@ -68,8 +68,8 @@ const RULES: [sign: RegExp, words: (found: string, before: string, after: string
   [/(?<!\d\s*)~(?=\s*[$£€]?\.?\d)(?![^~]{0,9}~)/gu, () => ['about']], // ~5 km, but not "~ 3 ~"
   // 4 · 3, but not "Quiz 3 · 20 points", "Mr. K · 2026" or "0 °C · 32 °F". "3 · x" is heard as 3x, which it is.
   [new RegExp(`(?<=(?:[\\d)\\]\\uFFFC]|${LETTER})\\s*)(?<!:\\d\\d\\s*)·(?=\\s*[-−]?[\\d(√\\uFFFC])`, 'gu'), (_, before, after) => (LABEL.test(before.replace(/[\d.]+\s*$/, '')) || (/\p{Lu}\s*$/u.test(before) && !MATH.test(before + after)) ? undefined : ['times'])],
-  // "5! =", "6!/4!" and "Find 5!", but not "I am 5!" or "2 + 3 = 5!"
-  [/(?<=\d|\)|(?<!\p{L})[a-z])!/gu, (_, before, after) => (/^\s*(?:[=+×÷*/⋅·\uFFFC]|[-−–]\s*\d)/.test(after) || /[\da-z)]!\s*[-−–=+×÷*/⋅·]/.test(before) || /\b(?:find|evaluate|simplify|calculate|compute|what is|value of)\s+(?:[\d(][^\p{L}]*|[a-z])$/iu.test(before) ? ['factorial'] : undefined)],
+  // "5! =", "6!/4!", "Find 5!" and "Write 5! as a product", but not "I am 5!" or "2 + 3 = 5!"
+  [/(?<=\d|\)|(?<!\p{L})[a-z])!/gu, (_, before, after) => (/^\s*(?:[=+×÷*/⋅·\uFFFC]|[-−–]\s*\d)/.test(after) || (/^ \p{Ll}/u.test(after) && !before.endsWith(')')) || /[\da-z)]!\s*[-−–=+×÷*/⋅·]/.test(before) || /\b(?:find|evaluate|simplify|calculate|compute|what is|value of)\s+(?:[\d(][^\p{L}]*|[a-z])$/iu.test(before) ? ['factorial'] : undefined)],
   // "f'(2)", "y'' = 2", "the point A'" and "A'B'C'", but not "Straight A's", "'A'" or "rock 'n' roll"
   [/(?<=(?<![\p{L}'‘’])\p{L})['’]{1,2}(?!['’]|\p{L}(?!['’]))|(?<=\p{Lu}['’]\p{Lu})['’]/gu, (found, _, __, closes) => (closes ? undefined : [found[1] ? 'double prime' : 'prime'])],
   // "6' tall", but not "the 1990's" or "'Room 5'". The two ends of DNA are 5' and 3'.
@@ -167,7 +167,7 @@ function isSum(math: string, before: string, after: string, asked: boolean): boo
   if (/^\p{Lu}[-–+]?$|\d(?:\s\p{L}+|\p{L}{2,})$/u.test(name) || /^\p{Lu}/u.test(result)) return false;
   if (number(low) < number(high) && ((!asked && !name) || /^[^-−–\uFFFC]/.test(result) || /^\s*\p{L}{3}/u.test(after))) return false;
   if (/[×÷⋅<>≤≥≠≈±√]|[+*=]\s?[-−–—$£€]*\s?[\p{L}\p{N}(|.√∞?■-◿★☆⬤\uFFFC]/u.test(math)) return true;
-  if (/=$/.test(math)) return !/^\s*\p{L}/u.test(after); // not "0 - 2 = low"
+  if (/=$/.test(math)) return !/^\s*\p{L}(?![.)])/u.test(after); // not "0 - 2 = low", but "b)" is the next question
   // "9 - 4 ____", "What is 9 - 4?", "Subtract: 9 - 4" and "b) 7y - y", but not "pages 5 - 7 ____", "5a - 5c" or a lone "21 - 14", which may be a score
   const [, sum = '', end] = /^([^\uFFFC]*[\p{L}\p{N})])\s*(\?|(?::|is|equals)?\s*\uFFFC|[.,;]?\s*$)/u.exec(math + after) ?? [];
   const [, , a, b] = PAIR.exec(sum) ?? [];

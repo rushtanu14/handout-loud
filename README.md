@@ -44,20 +44,23 @@ the student has already typed comes back only where the words of its question ar
 
 ## What it finds
 
-- Blanks that nobody hears, and signs that are left out, such as ~ and [ ].
+- Blanks that nobody hears, and signs that are left out, such as the minus in "8 - 3 =", ~ and [ ], or a row of dots to count.
 - Pictures with no description, and pictures that are really equations.
 - Math typed as text, such as x² where the 2 is only a small letter.
 - Bold lines that look like headings and are none, and tables whose first row is a title.
 - Directions that need sight or a pen: "the red line", "the graph on the right", "the underlined word", "circle the verb". It
   finds many of them, not all.
+- A link that says one address and opens another, and a line such as "Answer key", because all below it goes to the student.
 
 ### What one press can fix
 
 One press is only for what is certain, because a blind student cannot see that the paper said something else.
 
 - **Answer boxes** for each blank, each empty table cell and each open question that is found.
-- **Equations** where the raised letters are in the file, as in "x² - 5x + 6 = 0" or "9.8 m/s²". Math with a typed ^, with a /
-  that is not part of a unit, or with a root stays with the teacher, because "3^x+1" can be read in two ways.
+- **Minus signs** typed as a dash, as in "8 - 3 =". In "12 – 5 apples" the dash may mean something else, so the teacher is asked.
+- **Equations** where the raised letters are in the file, as in "x² - 5x + 6 = 0" or "9.8 m/s²", and sums with brackets, as in
+  "2 × (4 + 3) =". Math with a typed ^, with a / that is not part of a unit, or with a root stays with the teacher, because
+  "3^x+1" can be read in two ways.
 - **Headings** for a short bold line that can be nothing else, such as "Part B". Never for a name line, a question, an order
   such as "Read the text", or a list of bold words.
 

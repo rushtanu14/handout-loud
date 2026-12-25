@@ -183,7 +183,7 @@ test('signs that are left out without a word: found, with the line in words, and
     ['Write [2, 5) as an inequality.', '[ )', 'Write left bracket 2, 5 right parenthesis as an inequality.'], ['(-∞, 4]', '( - ]', 'left parenthesis −∞, 4 right bracket'], ['Solve 2[x + 3] = 10.', '[ ]', 'Solve 2 left bracket x + 3 right bracket = 10.'],
     ['4 · 3 =', '·', '4 times 3 ='], ['What is (-2)·(-3)?', '·', 'What is (-2) times (-3)?'],
     ['Is {2} a subset of {1, 2, 3}?', '{ }', 'Is the set 2 a subset of the set 1, 2, 3?'], ['A = {x | x > 3}', '{ | }', 'A = the set of x such that x > 3'], ['P(A|B) = 0.5', '|', 'P(A given B) = 0.5'],
-    ['5! =', '!', '5 factorial ='], ['Evaluate 6!/4!', '!', 'Evaluate 6 factorial /4 factorial'], ["Find f'(2).", "'", 'Find f prime (2).'], ["Where is the point A'?", "'", 'Where is the point A prime?'], ['Is y’’ = 4?', '’', 'Is y double prime = 4?'],
+    ['5! =', '!', '5 factorial ='], ['Write 5! as a product.', '!', 'Write 5 factorial as a product.'], ['Evaluate 6!/4!', '!', 'Evaluate 6 factorial /4 factorial'], ["Find f'(2).", "'", 'Find f prime (2).'], ["Where is the point A'?", "'", 'Where is the point A prime?'], ['Is y’’ = 4?', '’', 'Is y double prime = 4?'],
     [`He is 6' 2" tall.`, `' "`, 'He is 6 feet 2 inches tall.', 'He is 6 minutes 2 seconds tall.'], ['A 12” ruler', '”', 'A 12 inches ruler', 'A 12 seconds ruler'], ["The angle is 35°20'.", "'", 'The angle is 35°20 minutes.', 'The angle is 35°20 feet.'], ["From the 5' end to the 3' end", "'", 'From the 5 prime end to the 3 prime end', 'From the 5 feet end to the 3 feet end'],
     ['∆ABC has a 90˚ angle.', '∆ ˚', 'triangle ABC has a 90 degrees angle.', 'change in ABC has a 90 degrees angle.'], ['Find ∆x.', '∆', 'Find change in x.', 'Find triangle x.'], ['What is A \\ B?', '\\', 'What is A without B?'],
   ];
@@ -216,6 +216,9 @@ test('a dash that is not said: a minus for certain, a question where it may be s
     '8 - 3 = ?', '8 - △ = 3', '50¢ - 20¢ = ____', '88 - 29 ≈ ____', 'x⁴ - 1 = 0', 'x squared - 9 = 0', '"8 - 3 = 5"', 'Maya says "8 - 3 = 4." Is she right?', '∠A - 30 = 60',
   ]) assert.deepEqual([unsaid(line), silent(line)], [['sure'], 1], line);
   assert.deepEqual([unsaid('a) 8 - 3 = ____ b) 10 - 3 - 2 = ____'), unsaid('5! - 3 = ____'), unsaid('8 - ▲ = 3')], [['sure', 'sure', 'sure'], ['sure', 'factorial'], ['sure', 'triangle']]);
+  // Two sums on one line, with nothing but room behind each "=", and what the student hears of each.
+  for (const line of ['1. 8 - 3 =\t2. 15 - 7 =', '8 - 3 =    15 - 7 =', 'a) 8 - 3 =    b) 15 - 7 =']) assert.deepEqual(unsaid(line), ['sure', 'sure'], line);
+  assert.deepEqual(problems(read(p(run('1. 8 - 3 = ____    2. 15 - 7 = ____'))).blocks[0]).flatMap(({ code, why }) => (code === 'minus' ? [why] : [])), ['The student hears "8 3 equals". The sign - is not said.', 'The student hears "15 7 equals". The sign - is not said.']);
   for (const [line, means] of [
     ['Maya has 12 – 5 apples.', 'minus or to'], ['Read pages 5 - 7.', 'to or minus'], ['Read pages 5–7.', 'to or minus'], ['A = 90 – 100', 'to or minus'], ['3 - 5 = 2 points', 'to or minus'], ['Do parts a-d.', 'to or minus'], ['Do parts A-D.', 'to or minus'],
     ['It was –5 degrees.', 'minus'], ['What is -x?', 'minus'], ['52 - 19', 'minus or to'], ['5a - 5c', 'minus or to'], ['- 5 + 3 = ____', 'minus'], ['C-14 = ____', 'minus'], // a score, parts of a question, a line with a bullet, and carbon

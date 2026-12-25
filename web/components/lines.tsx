@@ -33,7 +33,7 @@ export function Lines({ bench, onFinish, offer }: Props) {
         {blocks.map((_, i) => (
           <li key={i} id={`line-${i + 1}`} tabIndex={-1}>
             {stops.filter(({ line }) => line === i).map((stop) => (
-              <p key={stop.id} data-stop={stop.id} aria-current={stop === current || undefined} className="border-l-4 border-transparent py-1.5 pl-2.5 text-xl leading-[1.5] break-words aria-[current]:border-foreground">
+              <p key={stop.id} data-stop={stop.id} aria-current={stop === current || undefined} className="border-l-4 border-transparent py-1.5 pl-2.5 text-xl leading-[1.5] wrap-anywhere aria-[current]:border-foreground">
                 <Heard pieces={stop.pieces} buttons opened={opened?.key} />
               </p>
             ))}

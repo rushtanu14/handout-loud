@@ -148,7 +148,7 @@ function pieces(text: string, math: string, places: number[]): [start: number, e
     const between = word && text.slice(Math.min(words[k].end, words[near].end), Math.max(words[k].start, words[near].start));
     if (!word || /[\uFFFC\t\n]|\s{2}/.test(between!) || isLabel(k)) return false; // "x² = 9     x² = 16" are two equations
     // A sign alone stands between two things: "= 6s^2" after "Surface area" starts with 6, and in "x^2 = 4 - see page 5" the dash is no minus.
-    if (/^[-−–—+=<>≤≥≠±×·⋅*÷/]$/.test(word)) return (signs < 2 && belongs(2 * k - near, k, signs + 1)) || (k > near ? /^\s*(?:\uFFFC|$)/.test(text.slice(words[k].end)) : /\uFFFC\s*$/.test(before(k)));
+    if (/^[-−–—+=<>≤≥≠±×·⋅*÷/]$/.test(word)) return (signs < 2 && belongs(2 * k - near, k, signs + 1)) || (k > near ? (word === '=' ? /^(?:\s*(?:\uFFFC|$)|\t|\n|\s{2})/ : /^\s*(?:\uFFFC|$)/).test(text.slice(words[k].end)) : /\uFFFC\s*$/.test(before(k)));
     return mathy(word.replace(/[;:?!]+$/, '')) && (!ENGLISH.test(word.replace(/^\(|\)$/g, '')) || /[=+\-−–—*×·⋅÷/<>]$/.test(words[near].word));
   };
   const out: [number, number][] = [];

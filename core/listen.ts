@@ -346,7 +346,8 @@ function lostWords(block: TextBlock, counts?: boolean): Problem[] {
   const line = signed.join('');
   const why = (at: number, signs: string[]) => {
     const near = Math.max(0, at - 400); // enough for the words that are shown, also of a line as long as a page
-    const words = clip(sayWords(clipAround(heard.slice(near, at + 400), at - near)));
+    const next = text.slice(at, at + 400).search(/[\s\uFFFC]{2,}\(?\w{1,2}[.)]\s/); // another question on the same line
+    const words = clip(sayWords(clipAround(heard.slice(near, at + (next < 0 ? 400 : next)), at - near)));
     return `The student hears ${words ? `"${words}"${/[.?!]$/.test(words) ? '' : '.'}` : 'nothing here.'} The sign${signs.length > 1 ? `s ${signs.slice(0, -1).join(', ')} and ${signs.at(-1)} are` : ` ${signs[0]} is`} not said.`;
   };
   const place = (at: number) => { const [part, from] = placeOf(parts, at); return { part, from }; };
