@@ -213,6 +213,9 @@ const PEN = new RegExp(`(?:^\\P{L}*|[.,:;!?)–—-]\\s+|\\b(?:and|[Tt]hen|[Nn]o
   '[Cc]onnect (?:the|each|all) (?:\\p{L}+ )?(?:dots?|points?|pairs?)\\b',
   '[Ff]ill in (?:the|one|each|all) (?:\\p{L}+ )?(?:bubbles?|circles?|ovals?)\\b',
   '(?:[Pp]ut|[Pp]lace|[Mm]ake) (?:an?|the|your) (?:circle|line|box|[Xx]|check(?: ?mark)?|tick|star|cross) (?:around|under|through|over|on|next|beside|by|in)\\b',
+  '[Cc]ut (?:out|along|and (?:paste|glue))\\b|[Gg]lue(?=\\s+(?:the|them|it|each|your)\\b)',
+  '(?:[Mm]ark|[Ss]how|[Pp]lace|[Pp]ut|[Ll]ocate)(?=\\s+(?:\\S+\\s+){1,5}on (?:the|a|your) (?:number line|map|graph|grid|diagram|clock)\\b)',
+  '(?:[Cc]opy|[Ww]rite|[Pp]ractice)(?=[^.?!]{1,60}\\b(?:handwriting|(?<!pre)cursive)\\b)',
   '(?<=\\bby )(?:circling|underlining|highlighting|crossing out|shading|colou?ring|drawing)\\b',
 ].join('|')})`, 'u');
 
@@ -225,6 +228,8 @@ const LOOKS: [look: Look, direction: RegExp][] = [
   ['struck', /\bcrossed[- ]out\b|\bstruck[- ](?:out|through)\b/i],
 ];
 type Look = 'line' | 'bold' | 'italic' | 'struck';
+/** Puzzles that nobody can solve by ear: "Do the crossword.", but not "When was the first crossword printed?" */
+const BY_EYE = /(?<=\b(?:the|this|your|each)\s{1,4}(?:\p{L}+\s{1,4})?)(?:word ?search(?:es)?|crosswords?|mazes?|jigsaw|dot[- ]to[- ]dot)(?=\s*(?:puzzles?\s*)?(?:[^\p{L}\s]|$|(?:and|below|to|with|using|on|about)\b))|\bhidden words\b|\bcolou?r[- ]by[- ]numbers?\b|\bspot the differences?\b|\bfollow the (?:arrows|path)\b/iu;
 
 /** What a program writes when nobody described a picture: a file name or path, a web address, the words of a search for it, "Picture 3". */
 const NOT_MEANT = /\.(?:png|jpe?g|gif|bmp|webp|emf|wmf|svg|tiff?)$|^(?:https?:\/\/|www\.)\S+$|^image result for\b|^related image$|^see the source image$|^(?:image|picture|img|photo|screenshot|graphic|chart|diagram)[\s_-]*\d*$/i;
@@ -317,6 +322,8 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
   }
   const pointed = LOOKS.map(([look, direction]) => (looks?.has(look) ? direction.exec(text) : null)).find((m) => m);
   if (pointed) flag('needs-look', `The student hears "${pointed[0]}", but not which words those are.`, { part: partAt(pointed.index), found: pointed[0] });
+  const eye = block.kind !== 'heading' && BY_EYE.exec(text);
+  if (eye && !pointed) flag('needs-look', `"${eye[0]}" only works by eye, so the student cannot do it by ear.`, { part: partAt(eye.index), found: eye[0] });
   const pen = PEN.exec(/\p{Ll}/u.test(text) ? text : text.toLowerCase()); // a line in capitals has no small words to go by
   if (pen && !blanks.length && !out.some(({ code, found = '' }) => code === 'needs-colour' && /^colou?r/i.test(found))) {
     const at = pen.index + pen[0].length - pen[1].length;

@@ -56,7 +56,7 @@ question are the same.
 - Lines that ask something and have no place to answer, a sheet that has none at all, and parts of the file that could not be
   read.
 - Bold lines that look like headings and are none, and tables whose first row is a title.
-- Directions that need sight or a pen: "the red line", "the graph on the right", "the underlined word", "circle the verb". It
+- Directions that need sight or a pen: "the red line", "the graph on the right", "the underlined word", "circle the verb", a crossword. It
   finds many of them, not all.
 - A link that says one address and opens another, and a line such as "Answer key", because all below it goes to the student.
 

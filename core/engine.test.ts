@@ -363,13 +363,17 @@ test('colour and position: some instructions are flagged, ordinary physics is no
 
 test('directions that need a pen are flagged, the same words in other uses are not', () => {
   const flagged = [
+    ['Cut out the words and glue them in place.', 'Cut out'], ['Cut and paste the pictures in order.', 'Cut and paste'], ['Mark 5 on the number line.', 'Mark'], ['Show the rivers on the map.', 'Show'], ['Copy the sentence in cursive.', 'Copy'],
     ['Circle the correct answer.', 'Circle'], ['2. Underline the hypothesis.', 'Underline'], ['Read the story. Then cross out the word that does not belong.', 'cross out'], ['Draw a line from each word to its meaning.', 'Draw'],
     ['Match each word to its meaning by drawing a line.', 'drawing'], ['Color the box that shows one half.', 'Color'], ['Shade 3/4 of the circle.', 'Shade'], ['Fill in the bubble next to the best answer.', 'Fill in the bubble'],
     ['Connect the dots in order.', 'Connect the dots'], ['Trace the shape and cut it out.', 'Trace'], ['Plot the points on the axes below.', 'Plot'], ['Graph y = 2x + 1.', 'Graph'], ['Sketch the graph.', 'Sketch'],
     ['On the map below, label the rivers.', 'label'], ['Put a check mark next to each true statement.', 'Put a check mark next'], ['Directions: Circle T for true or F for false.', 'Circle'], ['SHOW YOUR WORK. CIRCLE THE ANSWER.', 'CIRCLE'],
   ];
-  const fine = ['The circle has a radius of 5 cm.', 'Circle A touches circle B.', 'Draw a conclusion from the data.', 'Draw two conclusions from the table.', 'What can you draw from this?', 'Explain how to draw a tangent.', 'Color is a property of light.',
+  const fine = ['Copy and paste the link into your browser.', 'Should schools teach cursive? Write a paragraph.', 'Put the words in order.', 'Place the book on the shelf.', 'Show that x = 2.', 'The circle has a radius of 5 cm.', 'Circle A touches circle B.', 'Draw a conclusion from the data.', 'Draw two conclusions from the table.', 'What can you draw from this?', 'Explain how to draw a tangent.', 'Color is a property of light.',
     'Stand in the shade.', 'Trace the path of blood through the heart.', 'Connect the ideas in both texts.', 'Graph theory is a part of math.', 'The plot of the story is simple.', 'Highlights of the year', 'Circle the noun and type it here: ____'];
+  const eyes = (s: string) => review(read(p(run(s)))).blocks[0].problems.filter((q) => q.code === 'needs-look').map((q) => q.found);
+  for (const [line, found] of [['Find the hidden words in the puzzle.', 'hidden words'], ['Complete the crossword.', 'crossword'], ['Do the word search below.', 'word search'], ['Help the mouse find its way through the maze.', 'maze'], ['Color by number. 1 = red', 'Color by number'], ['Follow the arrows.', 'Follow the arrows']]) assert.deepEqual(eyes(line), [found]);
+  for (const line of ['When was the first crossword printed?', 'A corn maze is a maze in a field.', 'Search for each word in the text.', 'Follow the steps.']) assert.deepEqual(eyes(line), [], line);
   const pens = (s: string) => review(read(p(run(s)))).blocks[0].problems.filter((q) => q.code === 'needs-pen').map((q) => q.found);
   for (const [s, found] of flagged) assert.deepEqual(pens(s), [found], s);
   for (const s of fine) assert.deepEqual(pens(s), [], s);
