@@ -243,10 +243,12 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   const covers = (n: Element) => within(n, 'blip').length + within(n, 'imagedata').length > 0 || within(n, '*').some((c) => drawn(c) && ink.filling(c) !== undefined);
   const placeAround = (n: Node) => inside(n, (up) => up.localName === 'tc' || up.localName === 'txbxContent');
   const grounds = new Map<Element, string>();
+  /** The colour that the page has in Word. */
+  const page = (on(kid(ofType('settings'), 'displayBackgroundShape')) && ink.colour(kid(root, 'background'), 'color')) || 'ffffff';
   /** What a line stands on, as six digits: the shade of its cell, the fill of its text box, or else white paper. '' when the file does not tell. */
   function ground(n: Node): string {
     const place = placeAround(n);
-    if (!place) return 'ffffff';
+    if (!place) return page;
     let is = trail.shades.get(place) ?? grounds.get(place);
     if (is !== undefined) return is;
     const shape = place.localName === 'tc' ? undefined : inside(place, drawn);

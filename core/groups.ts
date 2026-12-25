@@ -52,7 +52,7 @@ const NO_HEADING = [
   /^(?:mrs?|ms|miss|dr|by)\b/i, // a name: "Mrs. Johnson, Room 12"
   /^(?:fig(?:ure)?|table|chart|graph|map|diagram|picture|photo|source)\b\.?\s*(?:\d|\p{L}\b|:)/iu, // a caption: "Figure 1: The water cycle", but not "Map Skills"
   /\bdue\b|^(?:\W*\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|febr)uary|march|april|may|june|july|august|(?:sept|nov|dec)ember|october|\d+(?:st|nd|rd|th)?)\b)+\W*$/i, // a date: "Friday, May 3", but not "Friday Quiz"
-  /^No\b|\b(?:is|are|may|must|can|cannot|should|will|not|only)\b/, // a rule: "Calculators are not allowed", but not "What Is Matter"
+  /^No\b|\b(?:is|are|may|must|can|cannot|should|will|not|only)\b|n['’]t\b/, // a rule: "Calculators are not allowed", but not "What Is Matter"
 ];
 
 /** Whether a bold line can only be a heading: "Part B" or "Study Guide", but not "Directions:", "1. Forces", "Read the text" or "x = 5". */
@@ -87,7 +87,8 @@ function equation(block: Block, { code, part, from, found }: Problem): Fix | und
 
 /** Whether the dash stands behind the number of a question, as in "1 - 8 + 3 = ____" with "2 - 4 + 9 = ____" under it. "5 - 1 = ____" and "6 - 1 = ____" have no numbers. */
 function isNumber(blocks: Block[], i: number, { id }: Problem): boolean {
-  const at = (k: number) => (blocks[k]?.kind === 'table' ? NaN : Number(/^\s*(\d{1,2})\s?[-–—]\s(?!\s*[\d.\uFFFC]+\s*=)/.exec(flatText((blocks[k] as TextBlock | undefined)?.parts ?? []))?.[1]));
+  const number = (name = 'NaN') => (/^[a-h]$/i.test(name) ? name.toLowerCase().charCodeAt(0) : Number(name));
+  const at = (k: number) => (blocks[k]?.kind === 'table' ? NaN : number(/^\s*(?:Q\.?\s?)?(\d{1,2}|[a-h])\s?[-–—]\s(?!\s*[\d.\uFFFC]+\s*=)/i.exec(flatText((blocks[k] as TextBlock | undefined)?.parts ?? []))?.[1]));
   return !id && (at(i - 1) === at(i) - 1 || at(i + 1) === at(i) + 1);
 }
 
