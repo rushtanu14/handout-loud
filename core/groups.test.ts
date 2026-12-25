@@ -105,12 +105,13 @@ test('brackets in a sum of numbers go with the one press, and the ones in algebr
     ['2 × (4 + 3) = ____', '2 times open paren 4 plus 3 close paren equals'], ['14 - (3 + 2) = ____', '14 minus open paren 3 plus 2 close paren equals'], ['1,200 ÷ (4 × 2) = ____', '1,200 divided by open paren 4 times 2 close paren equals'],
     ['(-2)(-3) = ____', 'negative 2 times negative 3 equals'], ['5(3) = ____', '5 times 3 equals'], ['What is 2 * (4 — 3)?', 'What is 2 times open paren 4 minus 3 close paren?'],
     ['Area = length × (4 + 3)', 'Area equals length times open paren 4 plus 3 close paren'], ['(4 + 3) × width', 'open paren 4 plus 3 close paren times width'],
+    ['2 × [3 + (4 – 1)] = ____', '2 times open bracket 3 plus open paren 4 minus 1 close paren close bracket equals'], ['{5 - 3} × 2 = ____', 'open brace 5 minus 3 close brace times 2 equals'],
   ]) {
     const { sure, yours } = groupsOf(read(p(run(line))), new Map());
     assert.deepEqual([sure.map(({ kind, now }) => [kind, now]), yours], [[['math', heard]], []], line);
   }
   // A letter or a slash leaves other meanings open. 12 may be the number of the question, and after a blank "+ (3 + 2)" would be heard as "positive".
-  for (const line of ['Expand 3(x + 2).', 'f(-3) = ____', '(4 + 3)/7 = ____', '2 x (4 + 3) = ____', '12 (3 + 4) = ____', '____ + (3 + 2) = 10']) assert.deepEqual([groups(p(run(line))).sure.filter(({ kind }) => kind !== 'boxes'), groups(p(run(line))).yours.map(({ problem }) => problem.code)], [[], ['typed-math']], line);
+  for (const line of ['Expand 3(x + 2).', 'Expand 3[x + 2].', 'f(-3) = ____', '(4 + 3)/7 = ____', '2 x (4 + 3) = ____', '12 (3 + 4) = ____', '____ + (3 + 2) = 10']) assert.deepEqual([groups(p(run(line))).sure.filter(({ kind }) => kind !== 'boxes'), groups(p(run(line))).yours.map(({ problem }) => problem.code)], [[], ['typed-math']], line);
 });
 
 test('a bold line becomes a heading without asking only where it can be nothing else', () => {

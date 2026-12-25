@@ -102,7 +102,7 @@ export interface TypedMath {
 /** Where the first bracket without its other half stands, or -1. */
 function lone(text: string): number {
   const open: number[] = [];
-  for (let at = 0; at < text.length; at++) if (text[at] === '(') open.push(at); else if (text[at] === ')' && open.pop() === undefined) return at;
+  for (let at = 0; at < text.length; at++) if (/[([{]/.test(text[at])) open.push(at); else if (/[)\]}]/.test(text[at]) && open.pop() === undefined) return at;
   return open[0] ?? -1;
 }
 const closes = (text: string) => lone(text) < 0;
@@ -164,15 +164,16 @@ function pieces(text: string, math: string, places: number[]): [start: number, e
     let { start } = words[first];
     let end = words[last].end - (/(?<![.,;:?!])[.,;:?!]+$/.exec(words[last].word)?.[0].length ?? 0);
     // Quotes and brackets around the math are no part of it, as in "Volume (in cm³)", but those of "length × (4 + 3)" are.
-    for (let was = ''; was !== text.slice(start, end) && !(start === place && text[place] === '('); ) {
+    for (let was = ''; was !== text.slice(start, end) && !(start === place && /[([{]/.test(text[place])); ) {
       was = text.slice(start, end);
       const [inside, left, right] = [was.slice(1, -1), was.slice(1), was.slice(0, -1)];
-      if (/^["“”]/.test(was) || (was[0] === '(' && (closes(left) || (was.endsWith(')') && closes(inside))))) start++;
-      if (/["“”]$/.test(was) || (was.endsWith(')') && (closes(right) || (was[0] === '(' && closes(inside))))) end--;
+      const [opens, ends] = [/^[([{]/.test(was), /[)\]}]$/.test(was)];
+      if (/^["“”]/.test(was) || (opens && (closes(left) || (ends && closes(inside))))) start++;
+      if (/["“”]$/.test(was) || (ends && (closes(right) || (opens && closes(inside))))) end--;
     }
     // Nor is the half of a pair that a blank cuts in two: "5 × (10 + 3) = (5 × ____)" ends at the "=".
     const half = start + lone(text.slice(start, end));
-    if (half > place && text[half] === '(' && /^\s?\uFFFC/.test(text.slice(end))) end = start + text.slice(start, half).trimEnd().length;
+    if (half > place && /[([{]/.test(text[half]) && /^\s?\uFFFC/.test(text.slice(end))) end = start + text.slice(start, half).trimEnd().length;
     out.push([start, end]);
   }
   return out;
@@ -225,7 +226,7 @@ export function lostIn(parts: Part[]): Lost[] {
   // In math with raised letters the dash still goes to the voice, which may pause there. The equation brings the minus.
   const covered = new Uint8Array(text.length);
   for (const { from, to } of signs) covered.fill(1, from, to);
-  for (const { start, end } of typedMath(parts)) if (!signs.some(({ from }) => text[from] === '(' && from >= start && from < end)) covered.fill(1, start, end);
+  for (const { start, end } of typedMath(parts)) if (!signs.some(({ from }) => /[([{]/.test(text[from]) && from >= start && from < end)) covered.fill(1, start, end);
   return [...signs, ...dashesIn(parts).filter(({ from }) => !covered[from])].sort((a, b) => a.from - b.from);
 }
 

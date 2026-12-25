@@ -180,7 +180,7 @@ test('signs that are left out without a word: found, with the line in words, and
     ['Is ~p true?', '~', 'Is not p true?', 'Is is similar to p true?'], ['p → ~(q ∨ r)', '~', 'p → not (q ∨ r)', 'p → is similar to (q ∨ r)'],
     ['Triangle ABC ~ triangle DEF. Explain what this means.', '~', 'Triangle ABC is similar to triangle DEF. Explain what this means.', 'Triangle ABC not triangle DEF. Explain what this means.'],
     ["△ABC~△A'B'C'", "~ '", '△ABC is similar to △A prime B prime C prime', '△ABC not △A prime B prime C prime'], ['It is ~5 km away.', '~', 'It is about 5 km away.'],
-    ['Write [2, 5) as an inequality.', '[ )', 'Write left bracket 2, 5 right parenthesis as an inequality.'], ['(-∞, 4]', '( - ]', 'left parenthesis −∞, 4 right bracket'], ['Solve 2[x + 3] = 10.', '[ ]', 'Solve 2 left bracket x + 3 right bracket = 10.'],
+    ['Write [2, 5) as an inequality.', '[ )', 'Write left bracket 2, 5 right parenthesis as an inequality.'], ['(-∞, 4]', '( - ]', 'left parenthesis −∞, 4 right bracket'],
     ['4 · 3 =', '·', '4 times 3 ='], ['What is (-2)·(-3)?', '·', 'What is (-2) times (-3)?'],
     ['Is {2} a subset of {1, 2, 3}?', '{ }', 'Is the set 2 a subset of the set 1, 2, 3?'], ['A = {x | x > 3}', '{ | }', 'A = the set of x such that x > 3'], ['P(A|B) = 0.5', '|', 'P(A given B) = 0.5'],
     ['5! =', '!', '5 factorial ='], ['Write 5! as a product.', '!', 'Write 5 factorial as a product.'], ['Evaluate 6!/4!', '!', 'Evaluate 6 factorial /4 factorial'], ["Find f'(2).", "'", 'Find f prime (2).'], ["Where is the point A'?", "'", 'Where is the point A prime?'], ['Is y’’ = 4?', '’', 'Is y double prime = 4?'],
@@ -242,9 +242,10 @@ test('brackets without which the words say another sum: the line gets its equati
   for (const [line, ...math] of [
     ['2. 2 × (4 + 3) = ____', '2 × (4 + 3) ='], ['14 - (3 + 2) = ____', '14 - (3 + 2) ='], ['(8 - 3) × 2 = ____', '(8 - 3) × 2 ='], ['24 ÷ (4 × 2) = ____', '24 ÷ (4 × 2) ='], ['2 x (4 + 3) = ____', '2 x (4 + 3) ='], ['(-2)(-3) = ____', '(-2)(-3) ='], ['5(3) = ____', '5(3) ='],
     ['Expand 3(x + 2).', '3(x + 2)'], ['Solve 4(x - 1) = 12.', '4(x - 1) = 12'], ['(4 + 3)/7 = ____', '(4 + 3)/7 ='], ['Find f(-3).', 'f(-3)'], ['5 × (10 + 3) = (5 × ____) + (5 × 3)', '5 × (10 + 3) ='],
-    ['3 × (____ + 2) = 15', 'left parenthesis', 'right parenthesis'],
+    ['2 × [3 + (4 - 1)] = ____', '2 × [3 + (4 - 1)] ='], ['3 × (4 + (6 – 2)) = ____', '3 × (4 + (6 – 2)) ='], ['[(5 + 3) × 2] – 4 = ____', '[(5 + 3) × 2] – 4 ='], ['1. {[6 × 3] – 4} ÷ 7 = ____', '{[6 × 3] – 4} ÷ 7 ='], ['Solve 2[x + 3] = 10.', '2[x + 3] = 10'],
+    ['3 × (____ + 2) = 15', 'left parenthesis', 'right parenthesis'], ['3 × [4 + ____] = 30', 'left bracket', 'right bracket'],
   ]) assert.deepEqual([unsaid(line), silent(line) > 1], [math, true], line);
-  for (const line of ['(4 + 3) = ____', '(5 × 3) + (5 × 2) = ____', 'f(x) = 3', 'The point is (2, 3).', 'P(3, 4)', 'v(m/s)', 'A (page 4)', 'Problem 2(a)', '(3 + 2 points)', 'Name(s)', 'See Smith 12(3), 45-50.', 'CO2(g) + H2O(l)']) assert.deepEqual([unsaid(line), silent(line)], [[], 0], line);
+  for (const line of ['(4 + 3) = ____', '[4 + 3] = ____', '(a) (3 + 4) = 7', '(5 × 3) + (5 × 2) = ____', '{5 × 3} + 2 = ____', 'f(x) = 3', 'The point is (2, 3).', 'P(3, 4)', 'v(m/s)', 'A (page 4)', 'Problem 2(a)', '(3 + 2 points)', 'Name(s)', 'See Smith 12(3), 45-50.', 'CO2(g) + H2O(l)']) assert.deepEqual([unsaid(line), silent(line)], [[], 0], line);
   assert.equal(review(read(p(run('2 × (4 + 3) =')))).blocks[0].problems[0].why, 'The student hears "2 times 4 plus 3 equals", because this math is typed as plain text and its brackets are silent.');
 });
 
