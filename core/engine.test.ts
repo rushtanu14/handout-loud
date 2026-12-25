@@ -672,6 +672,22 @@ test('a fix pointed at the wrong thing throws', () => {
   assert.throws(() => applyFix(w, [1], { kind: 'equation', part: 1, mathml: '<mi>x</mi>' }), TypeError);
 });
 
+test('"No boxes here" takes the boxes out of one line or one table. The others are named anew, and a question that loses its place is listed', () => {
+  const day = (...texts: string[]) => texts.map((text) => cell(p(text && run(text))));
+  const w = read(p(run('1. Read pages____to____.')) + tbl(day('Mon', 'Tue', 'Wed'), day('Gym', '', ''), day('', 'Art', '')) + p(run('2. What is 3 + 4?')) + p(run('____')) + p(run('3. Ice is ____ and steam is ____.')));
+  const names = (w: Worksheet) => Array.from(boxesOf(w.blocks).values()).flat().map(({ name }) => name);
+  const none = (...lines: number[]) => lines.reduce((now, line) => applyFix(now, [line], { kind: 'answer-space', lines: null }), w);
+  assert.equal(names(w).length, 9);
+  assert.deepEqual(names(none(0, 1)), names(w).slice(-3));
+  assert.deepEqual(names(none(1)), names(w).filter((name) => !name.includes('table')));
+  assert.deepEqual([withoutSpace(w.blocks), withoutSpace(none(0, 1, 4).blocks), withoutSpace(none(3).blocks)], [[], [], [2]]); // the blank was the place for question 2
+  // What is heard is what stands on the page, and the words around a blank stay apart.
+  const page = toPage(none(0, 1), 'Test.docx');
+  assert.equal(onPage(none(0, 1).blocks)[0], '1. Read pages to.');
+  assert.match(page, /<p>1\. Read pages to \.<\/p>/);
+  assert.equal(page.match(/<(?:input|textarea)[^>]* aria-label/g)!.length, 3);
+});
+
 test('typed equations: only the allowed MathML gets through', () => {
   for (const bad of [
     '<mi><script>alert(1)</script></mi>', '<mtext><img src=x onerror=alert(1)></mtext>', '<annotation-xml encoding="text/html"><b>x</b></annotation-xml>', '<semantics><mi>x</mi></semantics>', '<maction actiontype="toggle"><mi>x</mi></maction>',

@@ -36,7 +36,7 @@ function fixed(worksheet: Worksheet, block: Block, fix: Exclude<Fix, { kind: 'le
     if (block.kind !== 'table') throw new TypeError('Only a table has a header row.');
     return { ...block, header: true, names: fix.row ?? block.names };
   }
-  if (block.kind === 'table' && fix.kind === 'answer-space' && !fix.lines) return { ...block, answer: 0 };
+  if (block.kind === 'table' && fix.kind === 'answer-space' && !fix.lines) return { ...block, answer: fix.lines };
   if (block.kind === 'table') throw new TypeError('Point this fix at a block inside the table.');
   if (fix.kind === 'heading') return { ...block, kind: 'heading', level: fix.level, title: false };
   if (fix.kind === 'answer-space') return { ...block, answer: fix.lines };

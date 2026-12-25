@@ -34,7 +34,7 @@ export function Column({ bench, children, offer, onFinish }: Props) {
       <div className="grid gap-x-9 gap-y-4 text-lg @2xl:grid-cols-2">
         <div className="grid gap-2 @2xl:col-span-2">
           <h2 id="standing" tabIndex={-1} className="text-[2.125rem] leading-[1.1] font-bold">
-            {count === 1 ? "1 spot a blind student would miss" : count ? `${count} spots a blind student would miss` : open.steps.length ? "No spots left" : "Nothing found that a blind student would miss"}
+            {count === 1 ? "1 spot a blind student would miss" : count ? `${count} spots a blind student would miss` : "No spots left"}
           </h2>
           {open.note && <p className="font-semibold">{open.note}</p>}
           <div className="grid min-h-11 content-center gap-2">

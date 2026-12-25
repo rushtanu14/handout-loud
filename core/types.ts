@@ -8,6 +8,8 @@ export interface Worksheet {
   lost: string[];
   /** Text outside the page body: [where, text]. */
   elsewhere: [where: string, text: string][];
+  /** What the Word copy still holds and the page does not show. Missing when it holds neither. */
+  keeps?: ('comments' | 'tracked changes')[];
 }
 
 export type Hue = 'red' | 'orange' | 'brown' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink' | 'grey';
@@ -45,7 +47,7 @@ export interface TextBlock {
   /** It sat in a floating text box. */
   box?: true;
   /** Lines of answer space the student gets after this block. 0 or missing means none. */
-  answer?: 0 | 1 | 3;
+  answer?: 0 | 1 | 3 | null; // null: the teacher said "No boxes here", so its blanks get none either
   /** What the teacher said the lines a), b), c) under this question are. */
   letters?: Letters;
   /** A number that does the work of a letter: "(1) oxygen" under "3. Which gas is it?" */
@@ -67,13 +69,14 @@ export interface TableBlock {
   /** How many columns and rows each cell covers, same order as rows. 0 rows: it belongs to the joined cell above. */
   spans?: [wide: number, high: number][][];
   box?: true;
-  /** The teacher said that no box is missing in it. */
-  answer?: 0;
+  /** The teacher said that no box is missing in it, or with null that there are "No boxes here" at all. */
+  answer?: 0 | null;
 }
 
 export type Block = TextBlock | TableBlock;
 
 export type ProblemCode =
+  | 'no-box' | 'no-place' // only web/lib/missing.ts finds these two
   | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
   | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
   | 'choices-or-parts' | 'sign'
@@ -128,4 +131,5 @@ export type Fix =
   | { kind: 'equation'; part: number; mathml: string; found?: string }
   | { kind: 'reword'; part: number; text: string }
   | { kind: 'letters'; are: Letters }
-  | { kind: 'answer-space'; lines: 0 | 1 | 3 };
+  /** null takes out every box of the block, also the ones of its blanks or empty cells. */
+  | { kind: 'answer-space'; lines: 0 | 1 | 3 | null };

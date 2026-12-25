@@ -20,6 +20,8 @@ export const HOUSEKEEPING = /^(?:name\b\W*(?:date|class|period|$)|(?:write|put|p
 export const FORM_LINE = /^(?:(?:total|final|your|students?(?:['’]s)?)\s+)?(?:score|total|marks?|grade|points?|signed|signature|parents?|teacher|name(?!\s+\p{L})|date|class)\b/iu;
 /** Nothing but the words of such a line: "Name: ____  Date: ____" or "Total points". "Grade 5 Math Review" says more. */
 export const FORM_WORDS = /^(?:\W*\b(?:first|last|full|final|total|your|students?|parents?|teachers?|names?|dates?|class|period|hour|block|scores?|grades?|marks?|points?|signed|signatures?|and|out|of|\d+)\b(?:['’]s\b)?)+\W*$/i;
+/** "Name: ____  Date: ____" or "Total points", but not "Grade 5 Math Review" or "5 + 7 = ____" */
+const isForm = (b: TextBlock) => FORM_LINE.test(words(b)) && FORM_WORDS.test(words(b));
 /** Bold so that nobody skips it: "Directions: Read every question" or "Show all your work". */
 export const ADVICE = /^(?:directions?|instructions?|note|remember|reminder|hint|tip|important|warning)\s*[:–-]\s*\S|^(?:please )?show (?:all )?(?:your|all) (?:work|working|steps)\W*$/i;
 /** Starts something new, also when it is not bold: "Part B", "Complete the table.", "Use the word bank to fill in the blanks." or "Exit ticket". */
@@ -79,7 +81,7 @@ export const asksFor = (b: Block) => hasBlank(b) || (b.kind !== 'table' && (QUES
 export const isSign = (cell: Block[]) => cell.length === 1 && numbered(cell[0]) && !bare(cell[0] as TextBlock);
 const QUESTION_MARK = /\?(?:["”’)\]]|\s|$)/;
 export const asks = (text: string) => QUESTION_MARK.test(text) || STARTS.test(text) || LATER.test(text);
-export const hasBlank = (b: Block): boolean =>
+export const hasBlank = (b: Block): boolean => b.answer === null ? false :
   b.kind === 'table'
     ? b.rows.some((row, r) => row.some((cell, c) => isEmptyCell(b, r, c) || cell.some(hasBlank)))
     : b.parts.some((p) => p.type === 'blank' || (p.type === 'math' && p.mathml.includes(MATH_BLANK)));
@@ -909,6 +911,11 @@ export function markQuestions(blocks: Block[]): void {
   }
   mark(blocks);
 }
+
+/** Whether the student can answer anything here: there is a blank, an empty cell or a box after a line. "Name: ____  Date: ____" is no answer. Asked of a sheet once its lines are marked. */
+export const hasPlaceToAnswer = (blocks: Block[]): boolean => blocks.some((b) => (b.kind === 'table'
+  ? b.rows.some((row, r) => row.some((cell, c) => hasPlaceToAnswer(cell) || (isEmptyCell(b, r, c) && !row.some(([first]) => !!first && first.kind !== 'table' && isForm(first)))))
+  : (!!b.answer || hasBlank(b)) && !isForm(b)));
 
 /** The blocks once the teacher has said what the lettered lines under block `i` are. Only those lines get other boxes. */
 export function withLetters(blocks: Block[], i: number, letters: Letters): Block[] {

@@ -107,7 +107,7 @@ export function hear(block: Block, { level = DEFAULT, boxes }: Hearing = {}): So
     const whole = (text: string): Sound => ({ text, part, ...(!text.trim() && { silent: true }) });
     if (i.type === 'math') return [whole(` ${sayMath(boxes ? numberBlanks(i.mathml) : i.mathml).replace(/ (?=(?:Case|Line) \d+: )/g, LINE_BREAK)} `), ...boxesAt(i, { part })];
     if (i.type === 'blank') {
-      if (boxes) return boxesAt(i, { part });
+      if (boxes) return boxes.has(i) ? boxesAt(i, { part }) : [whole(' ')];
       const text = sayText(` ${i.raw}`, level).replace(/[▢⬜⬚☐]/gu, ' ');
       return [whole(/[\p{L}\p{N}]/u.test(text) ? text : ' ')]; // a row of dots or dashes is only a pause
     }
@@ -344,7 +344,7 @@ function lettersProblem(blocks: Block[], i: number, at?: Path): Problem[] {
   if (at) letters.range += ` of ${label(question) ? `question ${label(question)}` : `"${clip(flatText(question.parts), 4)}"`}`;
   const why = letters.guess === 'choices'
     ? `The student gets one box for ${letters.range}, because they look like choices, but may be parts to answer one by one.`
-    : `The student gets a box for each of ${letters.range}, because they look like parts to answer one by one, but may be choices.`;
+    : `The student answers ${letters.range} one by one, because they look like parts, but may be choices.`;
   return [{ code: 'choices-or-parts', why, letters, ...(at && { at }) }];
 }
 
@@ -369,7 +369,8 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
   });
   const file: Problem[] = [
     ...worksheet.lost.map((t) => ({ code: 'not-read' as const, why: `The student hears nothing for this, because it could not be read: "${clip(t)}".`, found: t })),
-    ...parts.flatMap((i) => (i.type === 'image' && !canShow(i) && !i.decorative ? [{ code: 'not-read' as const, why: `The picture${i.name && ` "${clip(i.name, 6)}"`} is not on the student page, because it is not saved in the file as a PNG or JPEG.`, found: i.name }] : [])),
+    // One that nobody has described yet has a spot of its own, and its form says the same.
+    ...parts.flatMap((i) => (i.type === 'image' && !canShow(i) && !i.decorative && !i.checked && i.alt && ownWords(i.alt) === i.alt && !looksLikeEquation(i) ? [{ code: 'not-read' as const, why: `The picture${i.name && ` "${clip(i.name, 6)}"`} is not on the student page, because it is not saved in the file as a PNG or JPEG.`, found: i.name }] : [])),
     ...worksheet.elsewhere.map(([where, t]) => ({ code: 'outside-page' as const, why: `The student does not hear this, because it is in the file's ${where}: "${clip(t)}".`, found: t })),
   ];
   return { blocks, file };

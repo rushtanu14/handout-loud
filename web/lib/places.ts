@@ -99,6 +99,13 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
     return at(startOf(element, scale) - 12 - SHORT, row.bottom - STRIP - 1 + n * (STRIP + 3), SHORT, STRIP);
   }
 
+  /** What stands nowhere on the drawn page is at the top of its left edge, one under the other. */
+  function corner(): Rect {
+    const n = beside.get("") ?? 0;
+    beside.set("", n + 1);
+    return at(zero.left - SHORT / 2, zero.top + STRIP + n * (STRIP + 3), SHORT, STRIP);
+  }
+
   /** `given`: the box for this answer is there now, so it is drawn as a box and not as domes. */
   function stripFor({ path, problem, part, nth, letters, said }: Spot, given = false): Strip {
     const beside = (rect: Rect): Strip => ({ look: given ? "box" : "beside", rects: [rect] });
@@ -109,9 +116,9 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
       return { look: "box", rects: [at(left, top - STRIP - ROOM, right - left, bottom - top + STRIP + 2 * ROOM)] };
     };
     if (!path.length) {
-      const words = problem!.found!.replace(/\s/g, "");
+      const words = problem!.found?.replace(/\s/g, "") ?? "";
       const rows = outside.filter((element) => words.includes(element.textContent.replace(/\s/g, ""))).flatMap(rowsOf);
-      return rows.length ? whole(rows) : beside(at(zero.left - SHORT / 2, zero.top + STRIP, SHORT, STRIP));
+      return rows.length ? whole(rows) : beside(corner());
     }
     const cell = cells.get(path.join())?.getBoundingClientRect();
     if (cell) return { look: given ? "box" : "foot", rects: [at(cell.left + ROOM, cell.top + ROOM, cell.width - 2 * ROOM, cell.height - 2 * ROOM)] };
@@ -124,7 +131,7 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
       const place = [(blank || thing).getBoundingClientRect()];
       return thing.localName === "math" ? over(place) : whole(place);
     }
-    if (problem) return beside(margin(path.join(), line.elements[0]));
+    if (problem && problem.code !== "no-box") return beside(margin(path.join(), line.elements[0]));
     // Room for an answer, which comes after the last word.
     const last = line.elements.at(-1)!;
     const { right, bottom } = piecesOf(last).findLast(({ width }) => width) ?? last.getBoundingClientRect();

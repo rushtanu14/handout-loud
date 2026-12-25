@@ -46,7 +46,7 @@ export const spoken = (pieces: Piece[]) => pieces.map(({ text }) => text).join("
 export const spotsIn = (stops: Stop[]) => [...new Set(stops.flatMap(({ pieces }) => pieces.flatMap(({ spot, box }) => (spot && !box ? [spot] : []))))];
 
 /** What each spot is called. */
-const SPOT: Record<Exclude<ProblemCode, "blank" | "not-read">, string> = {
+const SPOT: Record<Exclude<ProblemCode, "blank">, string> = {
   "fake-heading": "Only looks like a heading",
   "picture-no-description": "Picture with no description",
   "equation-picture": "Maybe a picture of an equation",
@@ -62,8 +62,11 @@ const SPOT: Record<Exclude<ProblemCode, "blank" | "not-read">, string> = {
   "choices-or-parts": "Choices or parts?",
   sign: "Sign that is not said",
   "outside-page": "Not heard",
+  "not-read": "Not on the student page",
+  "no-box": "No box to answer in",
+  "no-place": "No place to answer",
 };
 export const kindOf = ({ problem, part, said }: Spot) => (problem ? SPOT[problem.code as keyof typeof SPOT] : part !== undefined ? "Blank, not heard" : said ? "Empty cell" : "Room for an answer, not heard");
-export const whereOf = ({ path, problem }: Spot) => (path.length ? `line ${path[0] + 1}` : /in the file's \w+/.exec(problem!.why)![0]);
+export const whereOf = ({ path, problem }: Spot) => (path.length ? `line ${path[0] + 1}` : (/in the file's \w+/.exec(problem!.why)?.[0] ?? (problem!.code === "no-place" ? "anywhere on the sheet" : "in your Word file")));
 /** The name of the button that stands there. It starts with the words it covers, if there are any. */
 export const nameOf = (spot: Spot) => [spot.said.trim(), kindOf(spot), whereOf(spot)].filter(Boolean).join(", ");

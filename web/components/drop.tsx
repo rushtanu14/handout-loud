@@ -27,8 +27,8 @@ export function useDrop() {
     on("dragleave", (event) => event.relatedTarget === null && setOver(false));
     on("drop", (event) => {
       setOver(false);
-      const file = event.dataTransfer?.files[0];
-      if (file) void openFile(file);
+      const [file, ...others] = event.dataTransfer?.files ?? [];
+      if (file) void openFile(file, false, others.length);
     });
     return () => listening.abort();
   }, []);
