@@ -23,9 +23,10 @@ export const chair: Scene = {
     let [isLit, isDropped] = [false, false];
     return (t) => {
       app.camera(path(t, [
-        [0, { x: 720, y: 336, s: 1.334 }],
-        [5.2, { x: 726, y: 332, s: 1.36 }, linear],
-        [6.4, { x: 720, y: 336, s: 1.334 }],
+        // Close to the line on the paper and the same line as it is heard, so the graph stays out of the picture.
+        [0, { x: 520, y: 452, s: 2.04 }],
+        [2.3, { x: 508, y: 454, s: 2 }, linear],
+        [3.6, { x: 720, y: 336, s: 1.334 }],
       ]));
       if (t >= CHAIR.lamp && !isLit) {
         isLit = true;

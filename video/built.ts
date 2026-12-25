@@ -4,6 +4,7 @@ import { hear } from "../core/listen.ts";
 import { readDocx } from "../core/read-docx.ts";
 import { writeDocx } from "../core/write-docx.ts";
 import { ready } from "../web/lib/engine.ts";
+import { FILE } from "./app.ts";
 import { fixes } from "./teacher.ts";
 import { add, captions, linear, look, mix, ramp, type Scene } from "./kit.ts";
 
@@ -38,7 +39,7 @@ export const built: Scene = {
     // The other parts are checked first, the one with the text last.
     const turn = rows.map((_, i) => CHECKED[i === chosen ? files.length - 1 : i < chosen ? i : i - 1]);
     if (files.length !== CHECKED.length || proof.same !== files.length - 1) throw new Error("The receipt does not fit this scene any more.");
-    const title = add(stage, `<p class="file-name">Sample worksheet.docx</p>`);
+    const title = add(stage, `<p class="file-name">${FILE}</p>`);
     const table = add(stage, `<div class="pieces">${hear(line).map((sound, i) => `<p><code>${code(runs[i])}</code><b>${sound.silent ? `<i class="strip"></i>` : sound.text.trim()}</b></p>`).join("")}</div>`);
     const pieces = [...table.children] as HTMLElement[];
     const words = captions(stage, [
@@ -52,7 +53,7 @@ export const built: Scene = {
     return (t) => {
       const open = ramp(t, 4, 0.8) - ramp(t, BACK, 0.8);
       const away = ramp(t, 3.9, 0.4, linear) - ramp(t, BACK + 0.3, 0.4, linear);
-      title.textContent = t < 8 ? "Sample worksheet.docx" : "The copy";
+      title.textContent = t < 8 ? FILE : "The copy";
       look(title, { y: 24 * (1 - ramp(t, 0.1, 0.5)), o: ramp(t, 0.1, 0.4) - away });
       rows.forEach((row, i) => {
         const here = ramp(t, 0.9 + i * 0.09, 0.5);
