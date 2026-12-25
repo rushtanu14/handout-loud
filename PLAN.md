@@ -116,7 +116,7 @@ core/     the engine. No network, no page. Runs in the browser and in Node tests
   to-omml.ts    MathML -> Word math, for the equations the teacher typed
   sample.ts     builds the sample worksheet as a real .docx
   compare.ts    counts how many equations match what MathCAT says and texmath reads
-web/      React, Tailwind, Base UI, Motion, Phosphor icons
+web/      React, Tailwind, Base UI, Phosphor icons
   pages/workspace.tsx   one worksheet, put together from the parts below
   lib/bench.ts          everything that page knows and can do. All its parts show this one state
   lib/missing.ts        the one list of what is still missing

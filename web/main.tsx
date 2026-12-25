@@ -1,4 +1,3 @@
-import { MotionConfig } from "motion/react";
 import { Component, lazy, type ReactNode, StrictMode, Suspense, useDeferredValue, useLayoutEffect, useRef, ViewTransition } from "react";
 import { createRoot } from "react-dom/client";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -63,12 +62,10 @@ for (const type of ["dragover", "drop"]) addEventListener(type, (event) => event
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <MotionConfig reducedMotion="user">
-      <Broken>
-        <Suspense>
-          <App />
-        </Suspense>
-      </Broken>
-    </MotionConfig>
+    <Broken>
+      <Suspense>
+        <App />
+      </Suspense>
+    </Broken>
   </StrictMode>,
 );
