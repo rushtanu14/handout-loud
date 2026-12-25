@@ -77,7 +77,7 @@ export function useBench(open: Open, finishing: boolean) {
     const left = new Set(asIs.map(({ line, problem }) => keyOf(line, problem)));
     const isLeft = (i: number, problem: Problem) => left.has(keyOf(i, problem));
     // A box that the teacher gave to a line is in at once. The others wait for the one press.
-    const byHand = steps.filter(({ fix }) => fix?.kind === "answer-space" && fix.lines);
+    const byHand = steps.filter(({ path, fix }) => fix?.kind === "answer-space" && blockAt(sheet, path).answer);
     const given = finishing || steps.some((step) => step.boxes);
     const its = Map.groupBy(missing, ({ line }) => line);
     const stops = blocks.flatMap(({ block }, i) => listen(i, block, (its.get(i) ?? []).map(({ problem }) => problem), boxes, given || byHand.some(({ path }) => path[0] === i)));

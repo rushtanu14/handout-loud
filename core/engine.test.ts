@@ -835,6 +835,25 @@ test('"No boxes here" takes the boxes out of one line or one table. The others a
   assert.equal(page.match(/<(?:input|textarea)[^>]* aria-label/g)!.length, 3);
 });
 
+test('problems side by side get their boxes larger, or lose them, all of one line at once', () => {
+  const w = read(p(run('Solve each equation. Show all steps.')) + p(run('1) x + 4 = 9\t\t2) 2x = 10')) + p(run('3) x - 1 = 2      4) x / 2 = 3')) + p(run('Name:\t\tPeriod:')));
+  const boxes = (w: Worksheet) => Array.from(boxesOf(w.blocks).values()).flat();
+  const rows = (...steps: [number, 0 | 1 | 3 | null][]) => boxes(steps.reduce((now, [line, lines]) => applyFix(now, [line], { kind: 'answer-space', lines }), w)).map(({ rows }) => rows > 1);
+  const [small, large] = [false, true];
+  assert.deepEqual(rows(), Array(6).fill(small));
+  assert.deepEqual(rows([1, 3]), [large, large, small, small, small, small]); // no box more than before
+  assert.deepEqual(rows([1, 3], [1, 1]), rows());
+  assert.deepEqual(rows([1, 0], [1, 3]), rows([1, 3]));
+  assert.deepEqual([rows([1, 0]), rows([1, 3], [2, null])], [Array(4).fill(small), [large, large, small, small]]);
+
+  const given = applyFix(w, [1], { kind: 'answer-space', lines: 3 });
+  assert.deepEqual(boxes(given).map(({ name }) => name), boxes(w).map(({ name }) => name));
+  assert.match(onPage(given.blocks)[1], /^1\) x plus 4 equals 9 Question 1, .*? edit, multi line 2\) 2x equals 10 Question 2, .*? edit, multi line$/);
+  const marks = (w: Worksheet) => Array.from(toPage(w, 'Test.docx').matchAll(/<(?:input|textarea)[^>]* id="([^"]*)"/g), ([, id]) => id);
+  assert.deepEqual(marks(given), marks(w)); // what a student has typed finds its box again
+  assert.equal(sameBlocks(w.blocks, given.blocks).size, 4);
+});
+
 test('typed equations: only the allowed MathML gets through', () => {
   for (const bad of [
     '<mi><script>alert(1)</script></mi>', '<mtext><img src=x onerror=alert(1)></mtext>', '<annotation-xml encoding="text/html"><b>x</b></annotation-xml>', '<semantics><mi>x</mi></semantics>', '<maction actiontype="toggle"><mi>x</mi></maction>',

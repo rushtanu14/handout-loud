@@ -17,8 +17,8 @@ export type Hue = 'red' | 'orange' | 'brown' | 'yellow' | 'green' | 'blue' | 'pu
 export type Part =
   /** `colour` and `mark` are the text and highlight colours the teacher gave these words. `line` is an underline, `struck` a line through them. */
   | { type: 'text'; text: string; bold?: boolean; italic?: boolean; struck?: boolean; script?: 'sup' | 'sub'; line?: boolean; href?: string; colour?: Hue; mark?: Hue }
-  /** `raw` is what stood in the file: ruled lines under each other are one blank, with a line of `raw` for each. `n` is different for every blank and never changes. `added` is room without a line in the file, as after "Teacher:". */
-  | { type: 'blank'; raw: string; n: number; added?: true }
+  /** `raw` is what stood in the file: ruled lines under each other are one blank, with a line of `raw` for each. `n` is different for every blank and never changes. `added` is room without a line in the file, as after "Teacher:". `large`: the teacher wants room for more than a line there. */
+  | { type: 'blank'; raw: string; n: number; added?: true; large?: boolean }
   /** `id` is different for every picture and equation of a paragraph. It stays the same when a fix moves the parts of a line around. */
   | { type: 'math'; id?: number; mathml: string; problems: string[] }
   | {

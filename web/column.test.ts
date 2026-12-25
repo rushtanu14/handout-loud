@@ -154,6 +154,44 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
       ]);
     }));
 
+  const SUMS = sheet("Add. Show all steps.", "1. 5 + 3 =\t2. 6 + 2 =", "3. 7 + 9 =      4. 8 + 8 =");
+
+  test("problems side by side get their boxes larger, or lose them, with one choice", () =>
+    visit({ reducedMotion: "reduce" }, async (page) => {
+      await openFile(page, "Sums.docx", SUMS);
+      await button(page, "Do these 4").click();
+      const boxes = page.locator(".strip.box");
+      const heard = (count: number) => assert.doesNotReject(page.waitForFunction((count) => document.querySelector("section[aria-label=Listen]")!.textContent!.split("multi line").length === count + 1, count));
+      await boxes.nth(3).waitFor();
+      await page.locator('[data-stop="2"]').click();
+      const size = page.getByLabel("Answer boxes for line 2");
+      assert.equal(await size.inputValue(), "1");
+      await size.selectOption("Large boxes");
+      await heard(2);
+      assert.equal(await boxes.count(), 4);
+      await size.selectOption("No boxes");
+      await boxes.nth(2).waitFor({ state: "detached" });
+      await size.selectOption("Small boxes");
+      await boxes.nth(3).waitFor();
+      await heard(0);
+      await stands(page, 0);
+    }));
+
+  test("in the list, the size that was chosen for a line stays when its boxes go out and in again", () =>
+    visit({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" }, async (page) => {
+      await openFile(page, "Sums.docx", SUMS);
+      const large = page.locator('[data-stop="2"]').getByText(/, edit, multi line$/);
+      await page.locator('[data-stop="2"]').click({ position: { x: 4, y: 4 } });
+      await button(page, "Do these 4").click();
+      await page.getByLabel("Answer boxes for line 2").selectOption("Large boxes");
+      await large.nth(1).waitFor();
+      await button(page, "Undo").click();
+      await stands(page, 4);
+      assert.equal(await strip(page, "Blank, not heard").count(), 4); // also those of line 2 wait for the one press
+      await button(page, "Do these 4").click();
+      await large.nth(1).waitFor();
+    }));
+
   test("what is wrong moves the buttons of a form, and the second half of a double click decides nothing", () =>
     visit({}, async (page) => {
       await openFile(page, "Rivers.docx", sheet("Rivers", PICTURE));
