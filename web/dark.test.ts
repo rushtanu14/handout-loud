@@ -15,6 +15,12 @@ async function open(page: Page, ask = "") {
   await page.goto(`${base}/web/trial.html${ask}`);
   await button(page, /with the light off$|^Turn the light off/).first().waitFor();
 }
+/** Whether its first and its last line can be seen, with nothing over them. */
+const inSight = (target: Locator) =>
+  target.evaluate((part) => {
+    const { left, right, top, bottom } = part.getBoundingClientRect();
+    return [top + 3, bottom - 3].every((y) => part.contains(document.elementFromPoint((left + right) / 2, y)));
+  });
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Lights off" });
 /** The words that stand on the black screen. */
 const words = (page: Page, text: string) => dialog(page).locator("p[aria-hidden]").getByText(text, { exact: true }).waitFor();
@@ -198,16 +204,16 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await first.tap();
       await page.setViewportSize({ width: 375, height: 430 }); // what a keyboard leaves
       await first.fill("1.5");
-      const inSight = (box: typeof first) =>
+      const withName = (box: typeof first) =>
         box.evaluate((box) => {
           const { left, right, top, bottom } = box.getBoundingClientRect();
           const name = box.closest("dialog")!.querySelector("p[aria-hidden]")!.getBoundingClientRect();
           return name.top >= 0 && document.elementFromPoint((left + right) / 2, bottom - 3) === box && top > name.bottom && box.closest("dialog")!.scrollWidth <= innerWidth;
         });
-      assert.ok(await inSight(first));
+      assert.ok(await withName(first));
       await next.tap(); // from the last box of a line to the next line, and to its box
       await hasFocus(second);
-      assert.ok(await inSight(second));
+      assert.ok(await withName(second));
       await second.fill("3");
       await before.tap();
       await words(page, "row 3, Time (s), column 1, 1, Distance (m), column 2, Distance (m) where Time (s) is 1, table 1, row 3, edit, multi line");
@@ -218,7 +224,6 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
 
   test("on a phone what was done in the dark is in view once the light is on, and so are the words to change", () =>
     visit(PHONE, async (page) => {
-      const inView = (target: Locator) => target.evaluate((part) => new Promise((done) => new IntersectionObserver(([{ intersectionRatio }]) => done(intersectionRatio)).observe(part)));
       await open(page, "?left=8");
       const words = page.getByLabel("What does the picture show?");
       await button(page, "Picture with no description").tap();
@@ -230,11 +235,11 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       const said = page.getByRole("heading", { name: "You answered question 3 without seeing the graph." });
       await hasFocus(said);
       await page.waitForTimeout(100); // the list went to its line as well
-      assert.equal(await inView(said), 1);
+      assert.ok(await inSight(said));
       await button(page, "Change my words").tap();
       await hasFocus(words);
       assert.equal(await words.inputValue(), "Two straight lines.");
-      assert.equal(await inView(words), 1);
+      assert.ok(await inSight(words));
     }));
 
   test("it is not offered where something is still missing", () =>
