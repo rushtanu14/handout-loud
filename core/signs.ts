@@ -281,7 +281,7 @@ export function lostDashes(line: string, start: number, end: number): Lost[] {
     if (!/^\s?[-−–—+$£€√∠(|[]*\s?[\p{L}\p{N}.∞?■-◿★☆⬤♡\p{Extended_Pictographic}\uFFFC]/u.test(right)) return [];
     const lost = (words: string[] | undefined, minus = false): Lost[] => (words ? [{ from: at, to: at + 1, words, ...(minus && { minus }) }] : []);
     if (/(?:^|[-−–—+=×÷*·⋅/<>≤≥≠±([{|√,])\s?$/.test(left)) {
-      if (!index && /^\s/.test(right)) return isRow && (MATH.test(math) || /^\s[$£€]?[\d.,]+\s*?(?:\n|$|(?:\t|[^\S\n]{2})\s*[-–—+]\s?[\d.])/.test(line.slice(at + 1))) ? lost(['minus']) : []; // "- 5 + 3 =" and "- 19" may be lines with a bullet, and "- 5 apples" is one
+      if (!index && /^\s/.test(right)) return isRow && (MATH.test(math) || /^\s[$£€]?[\d.,]+(?:\s+[-–—+]\s?[$£€]?[\d.,]+)*[^\S\n]*(?:\n|$)/.test(line.slice(at + 1))) ? lost(['minus']) : []; // "- 5 + 3 =", "- 19" and "- 17  - 28  - 36" may be lines with a bullet, and "- 5 apples" is one
       return sure || /[-–—]/.test(math.slice(index + 1)) || /^[$£€]?[.\d]/.test(right) || (asked && /^(?!a\s|[sd])\p{Ll}(?!\p{L})/u.test(line.slice(at + 1, at + 3))) ? lost(['minus'], sure) : []; // "–5 degrees" and "What is -x?", but not "add -s" or "-a pencil"
     }
     if (!sure) return lost(between(left, sign, right, before));
