@@ -172,7 +172,7 @@
     background: var(--background);
     padding: 0.5rem 1rem 1.5rem;
   }
-  /* Then the sheet slides to the left until the strip that is open or has the focus ends beside the column. */
+  /* Then the sheet slides to the left until the strip that is open or has the focus, or the line somebody went to, ends beside the column. */
   @media (max-width: 1199px) {
     .sheet {
       translate: clamp(100vw - 1208px, 100vw - 452px - var(--right), 0px); /* at most until all of the sheet is beside it */
@@ -289,8 +289,7 @@
     content: "";
     position: absolute;
     inset: 0 auto 0 -9px;
-    width: 4px;
-    background: var(--ink);
+    border-left: 4px solid var(--ink);
   }
   .strip.over {
     border-bottom: 2px solid var(--ink); /* the line to write on, which the strip covers */
@@ -464,10 +463,31 @@
   .domes * {
     forced-color-adjust: none;
   }
+  /* The domes keep their yellow, but the words and lines at them stand on the background of the device. */
+  .domes {
+    border-color: CanvasText;
+    outline-color: CanvasText;
+    color: CanvasText;
+  }
+  /* A border without a color gets one, and then every line of the list has the bar of the one that is read. */
+  [data-stop]:not([aria-current]) {
+    border-color: Canvas;
+  }
+  /* The track: what is read, and what is still to come. */
+  [role="slider"] {
+    --band-foreground: CanvasText;
+    --to-come: GrayText;
+  }
   [aria-pressed="true"] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
+  }
+}
+
+@media (forced-colors: active) and (prefers-color-scheme: dark) {
+  .strip.foot {
+    mix-blend-mode: lighten; /* on black, the darker color is no dome at all */
   }
 }
 

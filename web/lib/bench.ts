@@ -85,7 +85,7 @@ export function useBench(open: Open) {
     return { stops, spots, sure, yours: spots.filter(({ key, problem }) => problem && !certain.has(key)), outside, notes };
   }, [sheet, steps]);
 
-  /** The line that is read, or that would be read next. It is the first one until somebody goes somewhere. */
+  /** The line that is read, or that would be read next. It is the first one until somebody goes somewhere, and until then `at` is empty. */
   const [at, setAt] = useState("");
   const [playing, setPlaying] = useState(false);
   const [openKey, setOpenKey] = useState<string>();
@@ -202,5 +202,5 @@ export function useBench(open: Open) {
   const alike = ({ fix, problem }: Step): Step[] =>
     fix?.kind !== "letters" ? [] : spots.flatMap((spot) => (spot.problem?.letters?.guess === problem!.letters!.guess ? [{ path: spot.path, fix, problem: spot.problem }] : []));
 
-  return { open, sheet, blocks, boxes, count, given, noSpace, questions, stops, spots, sure, yours, outside, notes, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
+  return { open, sheet, blocks, boxes, count, given, noSpace, questions, stops, spots, sure, yours, outside, notes, at, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
 }

@@ -802,6 +802,20 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       assert.equal(await page.locator("#hand-out + ul").count(), 0);
     }));
 
+  test("a link in the preview opens in a window of its own, and the preview stays", () =>
+    visit({}, async (page) => {
+      const link = `<w:hyperlink r:id="rId9">${words("the video")}</w:hyperlink>`;
+      await openFile(page, "Metals.docx", Buffer.from(makeDocx(p(`${words("Watch ")}${link}${words(" and write one fact: ____")}`), [["rId9", "hyperlink", `${base}/about`, "External"]])));
+      const student = await studentPage(page);
+      const answer = student.locator("main input");
+      await answer.fill("Gold is soft.");
+      const [other] = await Promise.all([page.waitForEvent("popup"), student.getByRole("link", { name: "the video" }).click()]);
+      await other.locator("h1").waitFor(); // it is not sealed like the preview, or its script would not run
+      assert.equal(await answer.inputValue(), "Gold is soft.");
+      const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Save the page for the student").click()]);
+      assert.ok(readFileSync(await file.path(), "utf8").includes(`<a href="${base}/about">`)); // what the student gets has the link of the worksheet
+    }));
+
   test("a photo on the student page no longer says where it was taken", () =>
     visit({}, async (page) => {
       await page.goto(base);
