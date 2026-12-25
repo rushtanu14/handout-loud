@@ -154,6 +154,7 @@
 
   /* The sheet, and the column that stays in sight while it goes by. It lies over the side of the sheet where there is no room for both. */
   .bench {
+    --wide: 760px; /* the sheet */
     display: grid;
   }
   .bench > * {
@@ -173,7 +174,7 @@
     padding: 0.5rem 1rem 1.5rem;
   }
   /* Then the sheet slides to the left until the strip that is open or has the focus, or the line somebody went to, ends beside the column. */
-  @media (max-width: 1199px) {
+  @media (max-width: 1023px) {
     .sheet {
       translate: clamp(100vw - 1208px, 100vw - 452px - var(--right), 0px); /* at most until all of the sheet is beside it */
     }
@@ -181,15 +182,13 @@
       transition: translate 200ms var(--ease-out);
     }
   }
-  /* From here on there is room for a whole picture on the sheet, and its form does not repeat it. */
+  /* From here on there is room for both, and for a whole picture on the sheet, so its form does not repeat it. On a tablet and in a small window the sheet is smaller. */
   @media (min-width: 1024px) {
     .bench form img {
       display: none;
     }
-  }
-  @media (min-width: 1200px) {
     .bench {
-      grid-template-columns: 760px minmax(0, 1fr);
+      grid-template-columns: var(--wide) minmax(0, 1fr);
       column-gap: 2.25rem;
     }
     .column {
@@ -201,8 +200,13 @@
       padding: 8px 8px 1.5rem; /* room for the ring around what has the focus */
     }
   }
+  @media (min-width: 1024px) and (max-width: 1175px) {
+    .bench {
+      --wide: 608px;
+    }
+  }
 
-  /* From 1200 pixels the form of a spot hangs from a line of ink that starts at its strip. The sheet knows the place of the strip, so both scroll with it.
+  /* From 1024 pixels the form of a spot hangs from a line of ink that starts at its strip. The sheet knows the place of the strip, so both scroll with it.
      The line is drawn in one go: over the paper, and then on over the form, in the color that shows there. */
   .ink-line,
   .hung::before {
@@ -215,7 +219,7 @@
   }
   .hung {
     position: absolute;
-    width: min(408px, 100vw - 837px); /* the gap and the column, and 17 pixels for a bar to scroll with */
+    width: min(408px, 100vw - var(--wide) - 77px); /* the gap and the column, and 17 pixels for a bar to scroll with */
     padding: 0.75rem 0 var(--under) 2.25rem;
   }
   .hung::before {

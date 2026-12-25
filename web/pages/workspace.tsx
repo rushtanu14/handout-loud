@@ -62,7 +62,9 @@ function Work(open: Open) {
   /** The drawn page needs room for its words and for the band. web/index.css asks the same question under the name `sheet`. */
   const wide = useMedia("(min-width: 900px) and (min-height: 30rem)");
   /** From here on the column has room beside it, and web/index.css asks for the same width. */
-  const beside = useMedia("(min-width: 1200px)");
+  const beside = useMedia("(min-width: 1024px)");
+  /** And from here on the sheet has its whole width. */
+  const roomy = useMedia("(min-width: 1176px)");
   const [failed, setFailed] = useState(false);
   const [finishing, setFinishing] = useState(false);
   /** The line where the light went off. */
@@ -185,7 +187,7 @@ function Work(open: Open) {
                 {!opened && line !== undefined && <LineWork bench={bench} line={line} onFinish={finish} />}
               </Column>
             </div>
-            <Sheet bench={bench} typed={typed} form={beside && form} onFail={() => setFailed(true)} />
+            <Sheet key={`${beside} ${roomy}`} bench={bench} typed={typed} form={beside && form} onFail={() => setFailed(true)} />
           </div>
         ) : (
           <div className="grid max-w-[760px] gap-6">

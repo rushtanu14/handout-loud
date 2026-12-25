@@ -134,9 +134,9 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
   const asIsLines = [...new Set(asIs.flatMap(({ path }) => path.slice(0, 1)))];
   const others = asIs.flatMap((spot) => (spot.path.length || !spot.problem!.found ? [] : [`"${clip(spot.problem!.found, 6)}" ${whereOf(spot)}`]));
   return (
-    <div className="grid max-w-[760px] grid-cols-[minmax(0,1fr)] gap-x-9 gap-y-8 min-[1200px]:max-w-none min-[1200px]:grid-cols-[760px_minmax(0,1fr)]">
+    <div className="grid max-w-[760px] grid-cols-[minmax(0,1fr)] gap-x-9 gap-y-8 min-[1024px]:max-w-none min-[1024px]:grid-cols-[608px_minmax(0,1fr)] min-[1176px]:grid-cols-[760px_minmax(0,1fr)]">
       {/* First for the keyboard and on a phone, and on the right where there is room. */}
-      <section aria-labelledby="hand-out" className="grid grid-cols-[minmax(0,1fr)] content-start gap-4 text-lg wrap-anywhere min-[1200px]:order-1">
+      <section aria-labelledby="hand-out" className="grid grid-cols-[minmax(0,1fr)] content-start gap-4 text-lg wrap-anywhere min-[1024px]:order-1">
         <h2 id="hand-out" ref={title} tabIndex={-1} className="text-[2.125rem] leading-[1.1] font-bold">
           {left.length ? `Ready, except for ${left.length === 1 ? "1 thing" : `${left.length} things`}` : "The student page is ready"}
         </h2>
@@ -182,7 +182,7 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
         </Offer>
       </section>
       {/* Sealed: it is the real page with its script, but it cannot reach this one. What a link leads to would take its place, so here, and only here, a link opens a window of its own. */}
-      <iframe title="The page the student gets" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={page.replaceAll('<a href="', '<a target="_blank" href="')} className="h-[calc(100dvh-var(--under,2rem)-5rem)] min-h-96 w-full bg-paper shadow-paper min-[1200px]:sticky min-[1200px]:top-6" />
+      <iframe title="The page the student gets" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={page.replaceAll('<a href="', '<a target="_blank" href="')} className="h-[calc(100dvh-var(--under,2rem)-5rem)] min-h-96 w-full bg-paper shadow-paper min-[1024px]:sticky min-[1024px]:top-6" />
     </div>
   );
 }
