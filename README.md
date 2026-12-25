@@ -39,8 +39,8 @@ Open <http://localhost:8788> and press "Try the sample".
    reader can say, and a box with a name for each answer. It works offline and with the keyboard alone, and it gives the
    answers as text for Classroom or an email. There is also a copy of your Word file with the same fixes in it.
 
-The browser keeps up to 20 worksheets with their fixes until you forget them. If you hand out a corrected worksheet, an answer
-the student has already typed comes back only where the words of its question are the same.
+The browser keeps up to 20 worksheets with their fixes until you forget them. If you hand out a corrected worksheet, its page
+offers to bring in what the student has already typed. An answer comes back only where the words of its question are the same.
 
 ## What it finds
 

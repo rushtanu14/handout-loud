@@ -9,33 +9,41 @@ export const SCRIPT = `(() => {
   const own = [...document.querySelectorAll('[data-q][aria-label]')]; // the boxes of the worksheet
   const boxes = () => [...document.querySelectorAll('[data-q]')]; // also the page's own box for the name, and the answers from an earlier version
 
-  // 1. What is typed stays in this browser, under the mark of its question (core/marks.ts): { mark: [what the box is called, what is typed] }
-  // Opening a page only reads. What is kept changes when somebody types, so no page can lose what another one wrote.
+  // 1. What is typed stays in this browser, under the key of this very page: [title, { mark: [what the box is called, what is typed] }, when]
+  // The mark is made of the words of the question (core/marks.ts). No page writes under the key of another one.
   const key = 'worksheet ' + root.dataset.sheet;
-  const isCopy = root.dataset.sheet.includes(' '); // a saved file, or the teacher's own preview
+  const isCopy = root.dataset.sheet.includes(' '); // a saved file, which has its answers in it
   const isQuestion = (mark) => !/^(name$|form-)/.test(mark);
   let kept = true;
   try { localStorage.setItem('worksheet', ''); localStorage.removeItem('worksheet'); } catch { kept = false; }
+  // Now and then Chrome gives a page from disk an empty store, and forgets what is typed into it. Loaded once more, the page gets the right one.
+  if (history.state === 'again') history.replaceState(null, '');
+  else if (kept && window.chrome && location.protocol === 'file:' && !localStorage.length) {
+    history.replaceState('again', '');
+    location.reload();
+  }
   const read = (from) => {
     try {
       const set = JSON.parse(localStorage.getItem(from));
       return Array.isArray(set) ? set : [];
     } catch { return []; }
   };
+  // The newest answers from another page that fit here. That page is another version of this worksheet, or it has the same title and half of the questions.
   const find = () => {
-    const [, mine] = read(key);
-    if (mine || isCopy) return [key, mine || {}];
-    // Handed out again from another computer, a worksheet has another key. It is the same one when its title and half of its questions are.
-    for (const other of Object.keys(localStorage).filter((name) => /^worksheet \\S+$/.test(name))) {
-      const [title, all] = read(other);
-      const asked = Object.keys(all || {}).filter(isQuestion);
-      const same = asked.filter(at).length;
-      if (title === document.title && same && same * 2 >= Math.min(asked.length, own.filter((b) => isQuestion(b.id)).length)) return [other, all];
+    let [found, last] = [null, -1];
+    for (const other of Object.keys(localStorage)) {
+      if (other === key || !/^worksheet \\S+$/.test(other)) continue; // what is typed into a saved file stays with that file
+      const [title, all = {}, when = 0] = read(other);
+      const asked = Object.keys(all).filter(isQuestion);
+      const same = asked.filter(at);
+      const isVersion = other.split('/')[0] === key.split('/')[0];
+      const isLike = title === document.title && same.length * 2 >= Math.min(asked.length, own.filter((b) => isQuestion(b.id)).length);
+      if ((isVersion || isLike) && when > last && same.some((mark) => all[mark][1].trim())) [found, last] = [all, when];
     }
-    return [key, {}];
+    return found;
   };
-  const load = () => {
-    for (const [mark, [name, words]] of Object.entries(find()[1])) {
+  const fill = (all) => {
+    for (const [mark, [name, words]] of Object.entries(all)) {
       if (!at(mark) && words) {
         const label = document.createElement('label');
         const box = Object.assign(document.createElement('textarea'), { id: mark, rows: 2 });
@@ -49,26 +57,37 @@ export const SCRIPT = `(() => {
   };
   const keep = (typed) => {
     try {
-      const [from, all] = find();
+      const all = read(key)[1] ?? {};
       for (const b of boxes()) all[b.id] = [b.dataset.q + (b.dataset.asks ? ', "' + b.dataset.asks + '"' : ''), b === typed || !all[b.id] ? b.value : all[b.id][1]];
-      localStorage.setItem(key, JSON.stringify([document.title, all]));
-      if (from !== key) localStorage.removeItem(from);
+      localStorage.setItem(key, JSON.stringify([document.title, all, Date.now()]));
       // What the file has already needs no copy, or the next person at this computer would find it.
       if (Object.entries(all).every(([mark, [, words]]) => words === (at(mark)?.defaultValue ?? ''))) localStorage.removeItem(key);
       kept = true;
     } catch { kept = false; }
   };
 
-  // 2. What the page says about it.
+  // 2. What the page says about it. The line on top tells of answers from before, and has one button: 'fresh' to clear them, or 'bring' to fill in those of another page.
+  let [line, button] = [''];
+  const about = (words, { name }) => words + (name?.[1].trim() ? ' (name: ' + name[1].trim() + ').' : '.');
+  const load = () => {
+    const mine = read(key)[1] ?? {};
+    fill(mine);
+    // Settled when the page opens, so nobody hears it again while typing.
+    if (button === undefined && Object.values(mine).some(([, words]) => words.trim())) [line, button] = [about('Answers typed here before are filled in', mine), 'fresh'];
+    button ??= isCopy ? '' : 'bring';
+    if (button !== 'bring') return;
+    const other = find();
+    line = other ? about('This browser has answers from a worksheet like this one', other) : '';
+  };
   const say = (words, place = status) => { place.textContent = words; place.scrollIntoView({ block: 'nearest' }); };
   const linkTo = (b, words) => Object.assign(document.createElement('a'), { href: '#' + b.id, textContent: words });
   let shown;
   const show = () => {
     // Where the style sheet cannot do it, a box gets rows until its whole answer shows, on screen and on paper.
     if (!CSS.supports('field-sizing', 'content')) boxes().forEach((b) => { while (b.rows < 60 && b.scrollHeight > b.clientHeight) b.rows++; });
-    const words = !kept ? 'This view does not keep your answers. When you are done, press Get my answers ready at the end of the page.' : earlier.hidden ? '' : 'This worksheet has changed since you started. Your answers to the questions that changed are at the end of the page.';
+    const words = !kept ? 'This view does not keep your answers. When you are done, press Get my answers ready at the end of the page.' : [line, earlier.hidden ? '' : 'Answers to questions that changed are at the end of the page.'].join(' ').trim();
     if (note.textContent !== words) note.textContent = words;
-    note.hidden = !words;
+    ['fresh', 'bring'].forEach((id) => { at(id).hidden = !kept || !line || button !== id; });
     at('kept').hidden = !kept;
     if (!at('ready').hidden) answers.value = asText();
     const empty = own.filter((b) => !b.value.trim());
@@ -89,8 +108,23 @@ export const SCRIPT = `(() => {
     return [document.title, '', ...lines(false), ...(old.length ? ['', earlier.querySelector('h2').textContent, ...old] : [])].join('\\n');
   };
 
-  // 3. The buttons at the end. In a preview that blocks downloads and printing the page cannot know whether they worked, so it never says so.
+  // 3. The buttons. In a preview that blocks downloads and printing the page cannot know whether they worked, so it never says so.
+  let isOnTop; // whether the line on top asks to clear, or the button at the end
+  // What the line on top told is over. It goes with its button, so from there the focus goes to the first box.
+  const done = (words, isOnTop) => {
+    line = button = '';
+    show();
+    if (!isOnTop) return say(words);
+    status.textContent = words;
+    boxes()[0].focus();
+  };
   const onPress = {
+    bring: () => {
+      fill(Object.fromEntries(Object.entries(find() ?? {}).filter(([mark]) => !at(mark)?.value))); // what is typed here already stays
+      boxes().forEach(keep);
+      done('The answers are filled in.', true);
+    },
+    fresh: () => { onPress.clear(); isOnTop = true; },
     get: () => {
       at('ready').hidden = false;
       copied.textContent = '';
@@ -110,7 +144,8 @@ export const SCRIPT = `(() => {
       for (const b of boxes()) copy.querySelector('[id="' + b.id + '"]').defaultValue = b.value;
       copy.dataset.sheet = root.dataset.sheet.split(' ')[0] + ' ' + Date.now().toString(36) + Math.random().toString(36).slice(2);
       // The time keeps a second file from getting a name the browser changes, so the message names the right one.
-      const file = (document.title + ' ' + at('name').value).replace(/[^\\p{L}\\p{M}\\p{N}]+/gu, ' ').trim().slice(0, 100) + ' ' + new Date().toTimeString().slice(0, 8).replaceAll(':', '-') + '.html';
+      const clean = (words, most) => words.replace(/[^\\p{L}\\p{M}\\p{N}]+/gu, ' ').trim().slice(0, most).trim();
+      const file = [clean(document.title, 60), clean(at('name').value, 40), new Date().toTimeString().slice(0, 8).replaceAll(':', '-')].filter(Boolean).join(' ') + '.html';
       const href = URL.createObjectURL(new Blob(['<!DOCTYPE html>\\n', copy.outerHTML], { type: 'text/html' }));
       Object.assign(document.createElement('a'), { href, download: file }).click();
       setTimeout(() => URL.revokeObjectURL(href), 60000);
@@ -122,7 +157,7 @@ export const SCRIPT = `(() => {
       print();
       if (!opened) say('If nothing opened, this view cannot print. Press Get my answers ready instead.');
     },
-    clear: () => at('sure').showModal(),
+    clear: () => { isOnTop = false; at('sure').showModal(); },
     no: () => at('sure').close(),
     yes: () => {
       at('sure').close();
@@ -130,8 +165,7 @@ export const SCRIPT = `(() => {
       earlier.querySelectorAll('label').forEach((label) => label.remove());
       earlier.hidden = true;
       copied.textContent = '';
-      show();
-      say('All answers are cleared.');
+      done('All answers are cleared.', isOnTop);
     },
   };
   Object.entries(onPress).forEach(([id, act]) => at(id).addEventListener('click', act));
@@ -208,6 +242,7 @@ button { padding: .3rem 1rem; margin: 0 .5rem .5rem 0; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--paper); }
 [role=status] { font-weight: 700; }
 [role=status]:empty { margin: 0; }
+#note:not(:empty) { margin-right: .25rem; }
 #earlier label { display: block; margin: 1rem 0; }
 #hand-in { margin-top: 3.5rem; border-top: 2px solid var(--ink); }
 #hand-in h2 { margin-top: 1.5rem; }
@@ -242,7 +277,7 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
   :root { color-scheme: light; background: none; }
   body, main { width: auto; padding: 0; box-shadow: none; }
   main > * { max-width: none; }
-  #note, #hand-in, dialog { display: none; }
+  #above, #hand-in, dialog { display: none; }
   :is(input, textarea):has(+ ins) { display: none; }
   ins { white-space: pre-wrap; }
   .with-box:has(ins) { display: inline; white-space: normal; }
@@ -259,5 +294,5 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 `;
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
-export const SCRIPT_HASH = 'AMnZckaXC65oxO2w0YMd1LZVXRktsmgAWN4VkVrbqBE=';
-export const STYLE_HASH = 'nvABQdgwsOUcp/zMSi0oQVwKOD+s1bpXkg08OWWGru4=';
+export const SCRIPT_HASH = '+DYrQF1/qqIV+Le08PIX6j4Mqp4gezcWNO7qFhFjWdk=';
+export const STYLE_HASH = 'pCIgnrNtVkvzqOfL2/RLxsYx+QkWMx8Qsq7Ts4d8iRk=';

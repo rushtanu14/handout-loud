@@ -203,8 +203,8 @@ test(`${RUNS} random worksheets: one press leaves nothing of what it puts right,
 
 // Reads the page strictly: anything that looks like a tag has to be one the page is allowed to write.
 const ALLOWED = new Map(Object.entries({
-  h1: '', h2: '', h3: '', p: 'id role', label: 'for class', strong: '', u: '', s: '', sup: '', sub: '', em: '', br: '', a: 'href', img: 'src alt width', span: 'class aria-hidden', mark: 'class', input: 'type id data-q data-asks autocomplete aria-label', textarea: 'rows id data-q data-asks autocomplete aria-label readonly aria-describedby', ul: '', ol: 'type', li: 'value class',
-  div: 'class role aria-label tabindex id hidden', dialog: 'id aria-labelledby', table: '', thead: '', tbody: '', tr: '', th: 'scope colspan rowspan', td: 'colspan rowspan', section: 'id aria-label hidden', button: 'type id', main: '',
+  h1: '', h2: '', h3: '', p: 'id role', label: 'for class', strong: '', u: '', s: '', sup: '', sub: '', em: '', br: '', a: 'href', img: 'src alt width', span: 'class aria-hidden id role', mark: 'class', input: 'type id data-q data-asks autocomplete aria-label', textarea: 'rows id data-q data-asks autocomplete aria-label readonly aria-describedby', ul: '', ol: 'type', li: 'value class',
+  div: 'class role aria-label tabindex id hidden', dialog: 'id aria-labelledby', table: '', thead: '', tbody: '', tr: '', th: 'scope colspan rowspan', td: 'colspan rowspan', section: 'id aria-label hidden', button: 'type id aria-describedby hidden', main: '',
   math: 'xmlns display', mrow: '', mi: 'mathvariant', mn: 'mathvariant', mo: '', mtext: '', mfrac: 'linethickness', msqrt: '', mroot: '', msup: '', msub: '', msubsup: '', munder: '', mover: 'accent', munderover: '', mtable: '', mtr: '', mtd: '',
 }).map(([name, attributes]) => [name, new Set(attributes.split(' '))]));
 test(`${RUNS} random worksheets: hostile text, descriptions, names and links stay text`, () => {
