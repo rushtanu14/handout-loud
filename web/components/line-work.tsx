@@ -100,7 +100,7 @@ export function OpenSpot({ bench, spot }: { bench: Bench; spot: Spot }) {
   return (
     <div className="@container grid w-full grid-cols-[minmax(0,1fr)] gap-2 text-lg" onKeyDown={(event) => event.key === "Escape" && !event.defaultPrevented && close()}>
       <div className="flex items-start justify-between gap-3">
-        <h3 className="py-1 text-xl font-bold">{kindOf(spot)}</h3>
+        <h2 className="py-1 text-xl font-bold">{kindOf(spot)}</h2>
         <button type="button" aria-label="Close" onClick={close} className="-mt-1 -mr-2.5 grid size-11 shrink-0 place-items-center hover:bg-muted">
           <XIcon weight="bold" className="size-5" />
         </button>

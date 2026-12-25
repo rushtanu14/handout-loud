@@ -95,6 +95,27 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
       }
     }));
 
+  for (const viewport of [{ width: 900, height: 600 }, { width: 1180, height: 745 }]) {
+    test(`where the column lies over the sheet, a strip slides out beside its form, at ${viewport.width} px`, () =>
+      visit({ viewport, reducedMotion: "reduce" }, async (page) => {
+        await openSample(page);
+        await stands(page, 14);
+        const left = () => page.locator("ol").evaluate((lines) => lines.getBoundingClientRect().left);
+        const atRest = await left();
+        for (const one of await page.locator("[data-spot]").all()) {
+          await one.evaluate((strip: HTMLElement) => strip.click()); // it may lie under the column
+          await page.locator(".column form").waitFor();
+          assert.ok(await one.evaluate((strip) => strip.getBoundingClientRect().right < document.querySelector(".column form")!.closest(".column")!.getBoundingClientRect().left));
+          const field = page.locator(".column form :focus").first();
+          await field.waitFor(); // the one for a formula takes a moment
+          assert.ok(await inSight(field), (await one.getAttribute("aria-label"))!);
+          await button(page, "Close").evaluate((close: HTMLElement) => close.click());
+        }
+        await title(page).focus();
+        assert.equal(await left(), atRest);
+      }));
+  }
+
   test("the form of a picture shows the question that needs it, and says not to give the answer away", () =>
     visit({}, async (page) => {
       await openSample(page);

@@ -52,6 +52,7 @@ export function bringUp(line: HTMLElement | null, smooth = false) {
 /** Brings up what is open: its form where that hangs beside the strip, and everywhere else the line of the strip. */
 export function bringUpOpen() {
   const strip = openStrip();
+  document.querySelector(".column:has(form)")?.scrollTo(0, 9999); // a form that is taller than the column shows its end, where its field is
   bringUp(document.querySelector<HTMLElement>(".hung > *") ?? (strip && (strip.closest<HTMLElement>("[data-stop]") ?? strip)), true);
 }
 

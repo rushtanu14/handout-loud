@@ -172,11 +172,19 @@
     background: var(--background);
     padding: 0.5rem 1rem 1.5rem;
   }
+  /* Then the sheet slides to the left until the strip that is open or has the focus ends beside the column. */
   @media (max-width: 1199px) {
-    /* A strip that Tab has reached may lie under the column, so the column steps aside. */
-    .bench:has(.strip:focus-visible) .column {
-      opacity: 0;
-      pointer-events: none;
+    .sheet {
+      translate: clamp(100vw - 1208px, 100vw - 452px - var(--right), 0px); /* at most until all of the sheet is beside it */
+    }
+    .sheet.moves {
+      transition: translate 200ms var(--ease-out);
+    }
+  }
+  /* From here on there is room for a whole picture on the sheet, and its form does not repeat it. */
+  @media (min-width: 1024px) {
+    .bench form img {
+      display: none;
     }
   }
   @media (min-width: 1200px) {
@@ -214,9 +222,6 @@
   }
   .hung > * {
     scroll-margin-top: 4rem; /* the strip is above the line */
-  }
-  .hung img {
-    display: none; /* it is right there on the sheet */
   }
   @keyframes draw {
     from { transform: scaleX(0); }

@@ -116,8 +116,7 @@ function Row({ group, ticked, onTick }: { group: Group; ticked: boolean; onTick:
       </label>
       <button type="button" onClick={read} className="grid min-h-11 w-full grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 text-left text-base leading-snug hover:bg-muted">
         <Icon weight="fill" aria-label={reading ? "Stop" : "Play"} className="size-5" />
-        {/* The end of a long line shows while it is read. */}
-        <span className={reading ? "" : "*:truncate"}>
+        <span>
           <span className="block text-muted-foreground">
             Now "{cut}<Heard pieces={[{ text: lines[0] }]} at={at[0]} />"
           </span>
@@ -139,7 +138,7 @@ function Spots({ bench: { yours, openSpot } }: { bench: Bench }) {
         <li key={spot.key} className="border-border not-first:border-t">
           <button type="button" onClick={() => openSpot(spot)} className="block w-full py-2 text-left leading-snug hover:bg-muted">
             <span className="block font-semibold underline underline-offset-4">{kindOf(spot)}</span>
-            <span className="block truncate text-base text-muted-foreground">
+            <span className="block text-base text-muted-foreground">
               {spot.problem!.found && `"${spot.problem!.found}", `}
               {whereOf(spot)}
             </span>
