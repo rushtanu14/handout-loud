@@ -205,8 +205,8 @@ npm run film
 ```
 
 `npm run film lamp light` films only those two scenes again and keeps the rest. To add your own voice, record yourself, save it as
-`video/voice.m4a` and film again. `VITE_DIVISION="..."` prints a line at the start, and `VITE_ADDRESS="..."` prints your web address
-under the call for blind testers and at the end.
+`video/voice.m4a` and film again. `VITE_DIVISION="..."` prints the division of a contest at the start, and `VITE_ADDRESS="..."` your web
+address under the call for blind testers and at the end.
 
 ## Where things are
 

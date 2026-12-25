@@ -4,7 +4,7 @@ import type { Light, Mat } from "../scripts/lamp-stage.ts";
 import { add, captions, heard, inOut, linear, look, path, platform, ramp, type Scene, table } from "./kit.ts";
 import { paper } from "./paper.ts";
 
-/** Small at the start, because some contests ask for it. Set it with VITE_DIVISION="..." when filming. */
+/** Printed small at the start, where the contest asks for it. VITE_DIVISION="..." gives it when filming. */
 const DIVISION: string = import.meta.env.VITE_DIVISION ?? "";
 /** Where people can try it, shown at the end once it is online. */
 const ADDRESS: string = import.meta.env.VITE_ADDRESS ?? "";
@@ -44,7 +44,7 @@ export const black: Scene = {
     ];
     const blink = cursor(stage, 12.4, ASKED.page);
     return (t) => {
-      small.style.opacity = String(ramp(t, 0.1, 0.4) - ramp(t, 2.5, 0.4));
+      small.style.opacity = String(ramp(t, 0.1, 0.4) - ramp(t, 4.9, 0.4));
       middle(t);
       for (const say of said) say(t);
       blink(t);
