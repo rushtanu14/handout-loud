@@ -58,7 +58,6 @@ test('typed math becomes an equation without asking only where its small letters
     assert.deepEqual([sure.map(({ kind, now }) => [kind, now]), yours], [[['math', heard[0]]], []], line);
   }
   for (const line of [
-    'the ion SO[4]{2-}', // heard as 42
     'x^2 - 5x + 6 = 0', '3^x+1 = 27', 'x^1/2', '√(9 + x{2})', 'x{2}/2', 'a/b{2}', 'm/2s{2}', '|x{2}|', // a typed sign leaves open what belongs to it, unless it stands between two units
     'x2 + y{2} = 4', 'x{2} 3', 'x{2} <= 4', 'x{2}--4', '(x + ){2}', '4(x + 1){2}) = 3', '1,000{2}', 'Ca{2+} + x{2}', 'v[avg] = x{2} + 1', // something was lost already, or is no math of this kind
     '40{0} + x{2}', '(2x + 10){0} = 90', 'x{0} + 5', 'x{o}', 'in 1990{2} the war', 'Read Amendment 14{2}.', 'He won 3{2} games', 'vitamin C{2} is', 'CO{2}', 'Na{2} + x{2}', 'on page 12{3}', 'x{1}', '5 m/s{1}', // degrees, notes and names
@@ -68,6 +67,7 @@ test('typed math becomes an equation without asking only where its small letters
     assert.deepEqual([sure, yours.map(({ problem }) => problem.code)], [[], ['typed-math']], line);
   }
   for (const line of ['2H[2] + O[2] = 2H[2]O', 'C[6]H[12]O[6]', 'Ca(OH)[2]', 'CO[2](g)', 'Vitamin B[12] = cobalamin', 'the F[1] generation', 'v[avg] = 5']) assert.deepEqual(groups(small(line)), { sure: [], yours: [] }, line); // heard as they are said
+  assert.deepEqual(groups(small('PO[4]{3-} is an ion.')).yours.map(({ problem }) => problem.found), ['PO43-']); // heard as 43
   for (const look of ['<w:strike/>', '<w:color w:val="C00000"/>', '<w:u w:val="single"/>', '<w:highlight w:val="yellow"/>']) assert.deepEqual(groups(p(run('3x', look) + run('2', '<w:vertAlign w:val="superscript"/>') + run(' + 1 = 4'))).sure, [], look);
 });
 

@@ -184,7 +184,7 @@ export function typedMath(parts: Part[]): TypedMath[] {
   const text = flatText(parts);
   const places = [...Array.from(text.matchAll(/(?:sqrt|√)\s?\(/g), (m) => m.index), ...lostSigns(text).flatMap(({ from, words }) => (words.length ? [] : [from])), ...smallMath(parts)];
   if (!places.length) return [];
-  const math = parts.map((p) => (p.type !== 'text' ? '\uFFFC' : p.script ? p.text.replace(/\p{L}/gu, (letter) => '0'.repeat(letter.length)) : p.text)).join(''); // a raised letter makes no word with the letter before it
+  const math = parts.map((p) => (p.type !== 'text' ? '\uFFFC' : p.script ? p.text.replace(/\p{L}|[-−–—+]$/gu, (all) => '0'.repeat(all.length)) : p.text)).join(''); // a raised letter makes no word with the letter before it, and the sign of an ion takes nothing after it
   return pieces(text, math, places).map(([start, end]) => {
     const [endPart, endOffset] = placeOf(parts, end - 1);
     return { text: text.slice(start, end), start, end, from: placeOf(parts, start), to: [endPart, endOffset + 1] };
