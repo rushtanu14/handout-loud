@@ -96,10 +96,10 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
 
 /** One bar for each line, as long as the line takes, and yellow where something is missing. A press goes to that line. */
 function Track({ stops, i, moveTo }: { stops: Stop[]; i: number; moveTo: (i: number) => void }) {
-  const jump = ({ clientX, buttons, currentTarget }: PointerEvent) => {
+  const jump = ({ type, clientX, buttons, currentTarget }: PointerEvent) => {
     if (!buttons) return;
     const to = Array.from(currentTarget.children).findLastIndex((bar) => bar.getBoundingClientRect().left <= clientX);
-    if (to !== i) moveTo(to);
+    if (to !== i || type === "pointerdown") moveTo(to);
   };
   const { line, row, pieces } = stops[i];
   return (
@@ -145,7 +145,7 @@ const Bar = memo(function Bar({ pieces, read }: Pick<Stop, "pieces"> & { read: b
   return (
     <span className={`flex items-center gap-[min(1px,8%)] ${read ? "text-band-foreground" : "text-to-come"}`} style={{ flex: `${long} 1 ${3 * parts.filter(({ missing }) => missing).length}px` }}>
       {parts.map(({ missing, long }, i) => (
-        <span key={i} className={missing ? "domes h-3.5" : "h-1.5 bg-current"} style={{ flex: `${long} 1 ${missing ? 3 : 0}px` }} />
+        <span key={i} className={missing ? "domes h-3.5" : "h-1.5 bg-current forced-color-adjust-none"} style={{ flex: `${long} 1 ${missing ? 3 : 0}px` }} />
       ))}
     </span>
   );

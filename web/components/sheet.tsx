@@ -13,7 +13,7 @@ const FINGER = 13; // a finger needs 44 pixels, and a strip is 18 high
 interface Shown {
   high: number;
   stops: Stop[];
-  places: Map<Stop, Rect>;
+  places: Map<Stop, Rect & { end: number }>;
   strips: Map<Spot, Strip>;
   /** The strips that the last fix took away. They sink into the page. */
   gone: Strip[];
@@ -32,7 +32,7 @@ interface SheetProps {
 }
 
 export function Sheet({ bench, typed, form, onFail }: SheetProps) {
-  const { open, sheet, stops, spots, current, opened, press, openSpot } = bench;
+  const { open, sheet, stops, spots, at, current, playing, opened, press, openSpot } = bench;
   const host = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<Shown>();
   /** The key of the strip that Tab has reached. */
@@ -89,16 +89,21 @@ export function Sheet({ bench, typed, form, onFail }: SheetProps) {
   const strips = [...(shown?.strips ?? [])];
   const outside = strips.flatMap(([spot]) => (spot.path.length ? [] : [spot]));
   const formOf = (spot: Spot) => (spot.key === opened?.key ? form : undefined);
-  const inSight = strips.find(([{ key }]) => key === (opened?.key ?? focused))?.[1].rects[0];
+  // Where the column lies over the sheet, the strip that is open or has the focus comes out beside it, or else all of the line that somebody went to.
+  const right = ({ left, width }: Rect) => left + width;
+  const strip = strips.find(([{ key }]) => key === (opened?.key ?? focused))?.[1];
+  const line = at && !playing ? shown?.stops.find(({ id }) => id === current.id) : undefined;
+  const ends = strip ? [right(strip.rects[0])] : line ? [shown!.places.get(line)!.end, ...line.pieces.flatMap(({ spot }) => (spot ? shown!.strips.get(spot)!.rects.map(right) : []))] : [];
   return (
     <div
       className={cn("sheet relative isolate [overflow-anchor:none]", !shown && "bg-paper shadow-paper", !byKeyboard() && "moves")}
-      style={{ width: WIDE, height: shown?.high ?? "60vh", "--right": `${inSight ? inSight.left + inSight.width : 0}px` } as CSSProperties}
+      style={{ width: WIDE, height: shown?.high ?? "60vh", "--right": `${Math.max(0, ...ends)}px` } as CSSProperties}
       onClick={pressed}
       onFocus={({ target }) => setFocused(target.matches(":focus-visible") ? target.dataset.spot : undefined)}
       onBlur={() => setFocused(undefined)}
     >
-      <div ref={host} aria-hidden inert />
+      {/* A Word file can bring styles of its own. Whatever they do, they stay in here, under the domes. */}
+      <div ref={host} aria-hidden inert className={cn("absolute inset-0 isolate [contain:strict]", shown && "shadow-paper")} />
       {outside.map((spot) => (
         <Domes key={spot.key} spot={spot} strip={shown!.strips.get(spot)!} open={spot === opened} form={formOf(spot)} motion={shown!.motion} />
       ))}

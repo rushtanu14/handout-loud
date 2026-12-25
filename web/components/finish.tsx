@@ -1,16 +1,16 @@
 // The end of the work: on one side the page the student will get, live, and on the other what is still missing in it and what the teacher can do with it now.
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { boxesOf } from "../../core/boxes.ts";
 import { say } from "../../core/listen.ts";
 import { toPage } from "../../core/page.ts";
-import { withoutSpace } from "../../core/questions.ts";
 import { clip, textBlocks } from "../../core/text.ts";
-import type { Problem, Worksheet } from "../../core/types.ts";
+import type { Worksheet } from "../../core/types.ts";
 import { Forget } from "@/components/kept";
 import { NoBox } from "@/components/no-box";
 import { Button } from "@/components/ui/button";
 import { type Open, useDesk } from "@/lib/desk";
-import { keyOf } from "@/lib/heard";
+import { kindOf, type Spot, whereOf } from "@/lib/line";
+import { inCopyToo } from "@/lib/missing";
 import { go } from "@/lib/route";
 import { inTheDark, questionsOf } from "@/lib/walk";
 
@@ -25,29 +25,30 @@ const WORD_TYPES: Record<string, string> = {
 interface Props {
   open: Open;
   sheet: Worksheet;
-  /** What is not fixed, by the number of its line, or -1 for what is in no line, such as the header of the file. */
-  left: { block: number; problem: Problem }[];
-  onBack: () => void;
-  onSpot: (block: number) => void;
+  /** What is still missing: the same spots that the column counts, all with a problem. */
+  left: Spot[];
+  /** What the teacher left as it is. */
+  asIs: Spot[];
+  /** To the worksheet, to one spot in it, or to one line. */
+  onBack: (to?: Spot | number) => void;
   /** Turns the light off at this line. */
   onDark: (block: number) => void;
 }
 
-export function Finish({ open, sheet, left, onBack, onSpot, onDark }: Props) {
+export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
   const { id, name, bytes, steps, drafts } = open;
   const { unkept } = useDesk();
   const page = useMemo(() => toPage(sheet, name, id), [sheet, name, id]);
-  const { noSpace, count, byEar } = useMemo(() => {
+  const { count, byEar } = useMemo(() => {
     const boxes = boxesOf(sheet.blocks);
-    const noSpace = withoutSpace(sheet.blocks);
     const questions = questionsOf(sheet.blocks, boxes);
     const many = [...boxes.values()].flat().length;
     const count = many === 1 ? "1 box." : `${many || "No"} boxes.`;
     // Where a question has no number, or a line may be one more of them, nobody can be sure how many there are.
-    const sure = questions.length > 0 && !noSpace.length && !questions.some(({ name }) => name.startsWith("line"));
-    const can = inTheDark(questions, [...left.map(({ block }) => block), ...noSpace]);
+    const sure = questions.length > 0 && !left.some(({ problem }) => problem!.code === "no-box") && !questions.some(({ name }) => name.startsWith("line"));
+    const can = inTheDark(questions, left.map(({ path }) => path[0]));
     const pictured = can.find(({ from, to }) => Array.from(textBlocks(sheet.blocks.slice(from, to + 1))).some(({ block }) => block.parts.some((part) => part.type === "image" && !part.decorative)));
-    return { noSpace, count: sure ? `${questions.length === 1 ? "1 question" : `${questions.length} questions`}, ${count}` : count, byEar: pictured ?? can[0] };
+    return { count: sure ? `${questions.length === 1 ? "1 question" : `${questions.length} questions`}, ${count}` : count, byEar: pictured ?? can[0] };
   }, [sheet, left]);
   /** What became of the last file of each kind. */
   const [saved, setSaved] = useState<{ page?: ReactNode; word?: ReactNode }>({});
@@ -57,11 +58,19 @@ export function Finish({ open, sheet, left, onBack, onSpot, onDark }: Props) {
     title.current!.focus({ preventScroll: true });
   }, []);
 
-  const toLine = (block: number) => (
-    <button type="button" className="font-semibold underline underline-offset-4 pointer-coarse:min-h-11" onClick={() => onSpot(block)}>
-      {block < 0 ? "Outside the lines" : `Line ${block + 1}`}
+  const link = (to: Spot | number, name: string) => (
+    <button type="button" className="font-semibold underline underline-offset-4 pointer-coarse:min-h-11" onClick={() => onBack(to)}>
+      {name}
     </button>
   );
+  /** "Line 3, Line 8", each of them a way there. */
+  const toLines = (lines: number[]) =>
+    lines.map((line, k) => (
+      <Fragment key={line}>
+        {k > 0 && ", "}
+        {link(line, `Line ${line + 1}`)}
+      </Fragment>
+    ));
   /** Hands the file to the browser. Whether it was really saved, nobody tells the page. */
   function download(file: Blob, as: string) {
     const link = document.createElement("a");
@@ -95,13 +104,7 @@ export function Finish({ open, sheet, left, onBack, onSpot, onDark }: Props) {
             {missed.length > 0 && (
               <>
                 {` The ${missed.length === 1 ? "fix in this line" : "fixes in these lines"} could not be put into it safely: `}
-                {missed.map((block, k) => (
-                  <span key={block}>
-                    {k > 0 && ", "}
-                    {toLine(block)}
-                  </span>
-                ))}
-                . Make {missed.length === 1 ? "that change" : "those changes"} in Word yourself.
+                {toLines(missed)}. Make {missed.length === 1 ? "that change" : "those changes"} in Word yourself.
               </>
             )}
           </>
@@ -112,46 +115,51 @@ export function Finish({ open, sheet, left, onBack, onSpot, onDark }: Props) {
     }
   }
 
-  const missing = [
-    ...left.map(({ block, problem }) => ({ block, why: problem.why + (drafts.has(keyOf(block, problem)) ? " What you typed there is not used yet." : "") })),
-    ...noSpace.map((block) => ({ block, why: `The student has no box to answer in.${sheet.blocks[block].kind === "table" ? " Add an empty cell for the answer in Word, save, and open the file again." : ""}` })),
-  ].sort((a, b) => a.block - b.block);
   /** A long list would push the buttons out of sight, so most of it opens on request. */
-  const shown = missing.length > 4 ? 3 : missing.length;
-  const list = (things: typeof missing) => (
+  const shown = left.length > 4 ? 3 : left.length;
+  const list = (spots: Spot[]) => (
     <ul className="grid list-disc gap-2 pl-5">
-      {things.map(({ block, why }, i) => (
-        <li key={i}>
-          {toLine(block)}
-          {block < 0 ? ": " : `, "${clip(say(sheet.blocks[block]), 6)}": `}
-          {why}
+      {spots.map((spot) => (
+        <li key={spot.key}>
+          {spot.path.length ? link(spot, `Line ${spot.path[0] + 1}`) : link(spot, kindOf(spot))}
+          {spot.path.length ? `, "${clip(say(sheet.blocks[spot.path[0]]), 6)}": ` : ". "}
+          {spot.problem!.why}
+          {drafts.has(spot.key) && " What you typed there is not used yet."}
         </li>
       ))}
     </ul>
   );
-  const hidden = sheet.elsewhere.some(([where]) => /^(?:hidden|white) text$/.test(where));
+  const asIsLines = [...new Set(asIs.flatMap(({ path }) => path.slice(0, 1)))];
+  const others = asIs.flatMap((spot) => (spot.path.length || !spot.problem!.found ? [] : [`"${clip(spot.problem!.found, 6)}" ${whereOf(spot)}`]));
   return (
     <div className="grid max-w-[760px] grid-cols-[minmax(0,1fr)] gap-x-9 gap-y-8 min-[1200px]:max-w-none min-[1200px]:grid-cols-[760px_minmax(0,1fr)]">
       {/* First for the keyboard and on a phone, and on the right where there is room. */}
       <section aria-labelledby="hand-out" className="grid grid-cols-[minmax(0,1fr)] content-start gap-4 text-lg wrap-anywhere min-[1200px]:order-1">
         <h2 id="hand-out" ref={title} tabIndex={-1} className="text-[2.125rem] leading-[1.1] font-bold">
-          {missing.length ? `Ready, except for ${missing.length === 1 ? "1 thing" : `${missing.length} things`}` : "The student page is ready"}
+          {left.length ? `Ready, except for ${left.length === 1 ? "1 thing" : `${left.length} things`}` : "The student page is ready"}
         </h2>
-        {missing.length > 0 && list(missing.slice(0, shown))}
-        {missing.length > shown && (
+        {left.length > 0 && list(left.slice(0, shown))}
+        {left.length > shown && (
           <details>
-            <summary className="cursor-pointer py-2 font-semibold underline underline-offset-4">The other {missing.length - shown}</summary>
-            {list(missing.slice(shown))}
+            <summary className="cursor-pointer py-2 font-semibold underline underline-offset-4">The other {left.length - shown}</summary>
+            {list(left.slice(shown))}
           </details>
         )}
-        <NoBox open={open} sheet={sheet} noSpace={noSpace} onChange={() => title.current!.focus()} />
+        {asIsLines.length + others.length > 0 && (
+          <p>
+            Left as it is: {toLines(asIsLines)}
+            {asIsLines.length > 0 && others.length > 0 && ", "}
+            {others.join(", ")}.
+          </p>
+        )}
+        <NoBox open={open} sheet={sheet} noSpace={left.flatMap(({ path, problem }) => (problem!.code === "no-box" ? path : []))} onChange={() => title.current!.focus()} />
         <p>{count} Handout Loud cannot find every spot, so try the page yourself first.</p>
         <Offer news={saved.page} about="One file that opens in any browser. The student types the answers and pastes them into Classroom or an email.">
           <Button variant="primary" onClick={savePage}>
             Save the page for the student
           </Button>
         </Offer>
-        <Offer news={saved.word} about={`A copy of yours with your fixes in it. The answer boxes are only on the page.${hidden ? " The hidden words in your file are in the copy too." : ""}`}>
+        <Offer news={saved.word} about={`A copy of yours with your fixes in it. The answer boxes are only on the page.${inCopyToo(sheet)}`}>
           <Button onClick={saveWord}>Save the Word file</Button>
         </Offer>
         {byEar && (
@@ -159,17 +167,17 @@ export function Finish({ open, sheet, left, onBack, onSpot, onDark }: Props) {
             <Button onClick={() => onDark(byEar.from)}>Turn the light off and try it</Button>
           </Offer>
         )}
-        <Offer about={unkept ? "This browser is not keeping what you do on this page, so closing it loses your fixes." : "This worksheet and your fixes stay in this browser until you forget them."}>
+        <Offer about={unkept ? "This browser is not keeping what you do on this page, so closing it loses your fixes." : "This worksheet and your fixes stay in this browser until you forget them or your browser clears them."}>
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={onBack}>Back to the sheet</Button>
+            <Button onClick={() => onBack()}>Back to the sheet</Button>
             <Forget variant="link" id={id} onGone={() => go("/")}>
               Forget this worksheet
             </Forget>
           </div>
         </Offer>
       </section>
-      {/* Sealed: it is the real page with its script, but it cannot reach this one. */}
-      <iframe title="The page the student gets" sandbox="allow-scripts" srcDoc={page} className="h-[calc(100dvh-var(--under,2rem)-5rem)] min-h-96 w-full bg-paper shadow-paper min-[1200px]:sticky min-[1200px]:top-6" />
+      {/* Sealed: it is the real page with its script, but it cannot reach this one. What a link leads to would take its place, so here, and only here, a link opens a window of its own. */}
+      <iframe title="The page the student gets" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={page.replaceAll('<a href="', '<a target="_blank" href="')} className="h-[calc(100dvh-var(--under,2rem)-5rem)] min-h-96 w-full bg-paper shadow-paper min-[1200px]:sticky min-[1200px]:top-6" />
     </div>
   );
 }

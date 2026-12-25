@@ -2,6 +2,7 @@
 import { PlayIcon, StopIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useState } from "react";
 import { fromChange, type Group } from "../../core/groups.ts";
+import { clip } from "../../core/text.ts";
 import { Heard } from "@/components/heard";
 import { Report } from "@/components/line-work";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { kindOf, type Spot, whereOf } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
 import { play, stop, useReadingAt } from "@/lib/voice";
 
-const NAMES = { boxes: ["answer box", "answer boxes"], math: ["equation", "equations"], heading: ["heading", "headings"] };
+const NAMES = { boxes: ["answer box", "answer boxes"], minus: ["minus sign", "minus signs"], math: ["equation", "equations"], heading: ["heading", "headings"] };
 
 interface Props {
   bench: Bench;
@@ -34,7 +35,7 @@ export function Column({ bench, children, offer, onFinish }: Props) {
       <div className="grid gap-x-9 gap-y-4 text-lg @2xl:grid-cols-2">
         <div className="grid gap-2 @2xl:col-span-2">
           <h2 id="standing" tabIndex={-1} className="text-[2.125rem] leading-[1.1] font-bold">
-            {count === 1 ? "1 spot a blind student would miss" : count ? `${count} spots a blind student would miss` : open.steps.length ? "No spots left" : "Nothing found that a blind student would miss"}
+            {count === 1 ? "1 spot a blind student would miss" : count ? `${count} spots a blind student would miss` : "No spots left"}
           </h2>
           {open.note && <p className="font-semibold">{open.note}</p>}
           <div className="grid min-h-11 content-center gap-2">
@@ -139,7 +140,7 @@ function Spots({ bench: { yours, openSpot } }: { bench: Bench }) {
           <button type="button" onClick={() => openSpot(spot)} className="block w-full py-2 text-left leading-snug hover:bg-muted">
             <span className="block font-semibold underline underline-offset-4">{kindOf(spot)}</span>
             <span className="block text-base text-muted-foreground">
-              {spot.problem!.found && `"${spot.problem!.found}", `}
+              {spot.problem!.found && `"${clip(spot.problem!.found)}", `}
               {whereOf(spot)}
             </span>
           </button>

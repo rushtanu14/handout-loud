@@ -25,6 +25,8 @@ export interface Work {
   steps: Step[];
   /** What was typed into a spot and not used yet, by spot. */
   drafts: Map<string, Draft>;
+  /** How many spots are left, for the start page, which reads no worksheet. */
+  left?: number;
 }
 
 export interface Kept extends Work {
@@ -91,17 +93,17 @@ addEventListener("beforeunload", (event) => {
 });
 
 /** Writes down what was done to the open worksheet, but only over what this tab knows of it. A new file comes with its bytes. */
-export function keep(bytes?: Kept["bytes"]) {
+export function keep(bytes?: Kept["bytes"], when = Date.now()) {
   const { open, unkept } = desk;
   if (!open || unkept) return;
-  const { id, name, at, lines, steps, drafts } = open;
-  const now = (open.at = Math.max(Date.now(), at + 1));
+  const { id, name, at, lines, steps, drafts, left } = open;
+  const now = (open.at = Math.max(when, at + 1));
   writing++;
   return shelf("readwrite", (works, files) => {
     const known = works.get(id);
     known.onsuccess = () => {
       if ((known.result?.at ?? 0) !== at) return works.transaction.abort();
-      works.put({ id, name, at: now, lines, steps, drafts } satisfies Work);
+      works.put({ id, name, at: now, lines, steps, drafts, left } satisfies Work);
       if (bytes) files.put(bytes, id);
     };
     return () => {};
@@ -135,7 +137,8 @@ const newId = () => `${Date.now()} ${Math.random()}`;
 const refuse = (problem: unknown) =>
   set({ reading: undefined, refused: problem instanceof NotReadable ? problem.message : "This file could not be opened. Check that it is a Word file ending in .docx, then try again." });
 
-export async function openFile(file: File, startOver = false) {
+/** `others` is how many files came with it. Only one at a time is opened. */
+export async function openFile(file: File, startOver = false, others = 0) {
   const mine = ++newest;
   set({ reading: file.name, refused: undefined });
   try {
@@ -149,13 +152,14 @@ export async function openFile(file: File, startOver = false) {
     const named = [...(desk.unkept ? [desk.open!] : []), ...kept]
       .filter(({ name, bytes }) => name === file.name && bytes)
       .map((work) => (work === oldest || work === desk.open ? { ...work, id: "" } : work));
-    const before = startOver ? { id: SAMPLE } : earlier(worksheet, named);
+    const before = startOver ? { id: SAMPLE, note: "" } : earlier(worksheet, named);
     const id = before?.id || newId();
     const at = kept.find((work) => work.id === id)?.at ?? 0;
     const lines = linesOf(worksheet);
     await cleanPictures(worksheet);
     if (mine !== newest) return;
-    set({ open: { steps: [], drafts: new Map(), ...before, id, name: file.name, at, lines, bytes, worksheet }, unkept: undefined });
+    const note = [others > 0 && `Only the first of your ${others + 1} files is open.`, before?.note].filter(Boolean).join(" ");
+    set({ open: { steps: [], drafts: new Map(), ...before, note, id, name: file.name, at, lines, bytes, worksheet }, unkept: undefined });
     go("/worksheet", id);
     await keep(bytes);
     if (oldest && !at && !desk.unkept) await forget(oldest.id);
@@ -250,8 +254,18 @@ export async function restore() {
 }
 
 export function setSteps(steps: Step[]) {
+  // From the first fix on there is something to lose. Some browsers clear what a site keeps when nobody comes back for a while.
+  if (!desk.open!.steps.length) navigator.storage?.persist?.().catch(() => {});
   set({ open: { ...desk.open!, steps } });
   void keep();
+}
+
+/** Says how many spots are left, once the open worksheet was looked through. */
+export function setLeft(left: number) {
+  const { open } = desk;
+  if (!open || open.left === left) return;
+  open.left = left;
+  void keep(undefined, open.at); // nobody did anything, so it does not become the newest one
 }
 
 /** Forgets one worksheet, or all of them. Gives false when this browser would not let go. */

@@ -81,7 +81,7 @@ describe("the student page, from the built site", { skip, timeout: 110_000 }, ()
     await page.close();
   });
 
-  test("handed out again after a correction, it has every answer that was typed, each at its own question", async () => {
+  test("handed out again after a correction, it brings in every answer that was typed, each at its own question", async () => {
     const context = await browser!.newContext();
     const [teacher, student] = [await context.newPage(), await context.newPage()];
     const press = (name: string | RegExp) => teacher.getByRole("button", { name }).first().click();
@@ -106,7 +106,9 @@ describe("the student page, from the built site", { skip, timeout: 110_000 }, ()
     await teacher.getByLabel("Say it without color").fill("1. Use the steep line to find the speed. ");
     await teacher.keyboard.press("Enter");
     await handOut("second.html");
-    await student.getByText("This worksheet has changed since you started.").waitFor();
+    assert.equal(await box(student, /^Answer to 2/).inputValue(), "");
+    await student.getByRole("button", { name: "Bring them in" }).click();
+    await student.getByText("Answers to questions that changed are at the end of the page.").waitFor();
     assert.equal(await box(student, /^Answer to 1/).first().inputValue(), "");
     assert.equal(await box(student, /^Answer to 2/).inputValue(), "It has a bigger motor.");
     assert.equal(await student.locator("#earlier").getByRole("textbox", { name: 'Question 1, "Use the red line to find the speed' }).inputValue(), "3");

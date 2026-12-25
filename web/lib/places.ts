@@ -58,7 +58,11 @@ function rowsOf(what: Range | Element): DOMRect[] {
 function lettersOf({ words, elements }: DrawnLine, [from, to]: [number, number]): DOMRect[] {
   const range = document.createRange();
   const some = words.filter((word) => word.from < to && word.to > from);
-  if (!some.length) return elements.flatMap((element) => (rowsOf(element).length ? rowsOf(element) : element.getBoundingClientRect())); // lines to write on, which have no letters
+  if (!some.length) {
+    const rows = elements.flatMap((element) => (rowsOf(element).length ? rowsOf(element) : element.getBoundingClientRect())); // lines to write on, which have no letters
+    const { right, top, height } = rows.at(-1)!;
+    return words.length ? [new DOMRect(right + 6, top, SHORT, height)] : rows; // the rest of the paper after "7 × 8 = ____  6 × 9 =" or "1."
+  }
   const edge = ({ node, from }: DrawnLine["words"][number], at: number, end: boolean) => {
     if (node instanceof Text) range[end ? "setEnd" : "setStart"](node, Math.min(Math.max(at - from, 0), node.length));
     else range[end ? "setEndAfter" : "setStartBefore"](node);
@@ -99,6 +103,13 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
     return at(startOf(element, scale) - 12 - SHORT, row.bottom - STRIP - 1 + n * (STRIP + 3), SHORT, STRIP);
   }
 
+  /** What stands nowhere on the drawn page is at the top of its left edge, one under the other. */
+  function corner(): Rect {
+    const n = beside.get("") ?? 0;
+    beside.set("", n + 1);
+    return at(zero.left - SHORT / 2, zero.top + STRIP + n * (STRIP + 3), SHORT, STRIP);
+  }
+
   /** `given`: the box for this answer is there now, so it is drawn as a box and not as domes. */
   function stripFor({ path, problem, part, nth, letters, said }: Spot, given = false): Strip {
     const beside = (rect: Rect): Strip => ({ look: given ? "box" : "beside", rects: [rect] });
@@ -109,9 +120,9 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
       return { look: "box", rects: [at(left, top - STRIP - ROOM, right - left, bottom - top + STRIP + 2 * ROOM)] };
     };
     if (!path.length) {
-      const words = problem!.found!.replace(/\s/g, "");
+      const words = problem!.found?.replace(/\s/g, "") ?? "";
       const rows = outside.filter((element) => words.includes(element.textContent.replace(/\s/g, ""))).flatMap(rowsOf);
-      return rows.length ? whole(rows) : beside(at(zero.left - SHORT / 2, zero.top + STRIP, SHORT, STRIP));
+      return rows.length ? whole(rows) : beside(corner());
     }
     const cell = cells.get(path.join())?.getBoundingClientRect();
     if (cell) return { look: given ? "box" : "foot", rects: [at(cell.left + ROOM, cell.top + ROOM, cell.width - 2 * ROOM, cell.height - 2 * ROOM)] };
@@ -124,22 +135,25 @@ export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element
       const place = [(blank || thing).getBoundingClientRect()];
       return thing.localName === "math" ? over(place) : whole(place);
     }
-    if (problem) return beside(margin(path.join(), line.elements[0]));
+    if (problem && problem.code !== "no-box") return beside(margin(path.join(), line.elements[0]));
     // Room for an answer, which comes after the last word.
     const last = line.elements.at(-1)!;
     const { right, bottom } = piecesOf(last).findLast(({ width }) => width) ?? last.getBoundingClientRect();
     const left = Math.min(right + 6, zero.right - 12);
-    return beside(given ? at(left, bottom - STRIP - 1 - ROOM, Math.min(Math.max(zero.right - 20 - left, SHORT), 4 * SHORT), STRIP + 2 * ROOM) : at(left, bottom - STRIP - 1, SHORT, STRIP));
+    const end = last.closest("td")?.getBoundingClientRect().right ?? zero.right - 16;
+    return beside(given ? at(left, bottom - STRIP - 1 - ROOM, Math.min(Math.max(end - 4 - left, SHORT), 4 * SHORT), STRIP + 2 * ROOM) : at(left, bottom - STRIP - 1, SHORT, STRIP));
   }
 
-  /** Where a line stands, for the bar beside the one that is read. It starts where its words start. */
-  function stopAt({ line, row }: Stop): Rect {
+  /** Where a line stands, for the bar beside the one that is read. It starts where its words start, and they end at `end`. */
+  function stopAt({ line, row }: Stop): Rect & { end: number } {
     const table = cells.get([line, 0, 0].join());
     const elements = row !== undefined ? [cells.get([line, row, 0].join())!.closest("tr")!] : table ? [table.closest("table")!] : lines.get(`${line}`)!.elements;
     const boxes = elements.map((element) => element.getBoundingClientRect());
     const [top, bottom] = [Math.min(...boxes.map((box) => box.top)), Math.max(...boxes.map((box) => box.bottom))];
     const start = table ? boxes[0].left : startOf(elements[0], scale);
-    return at(start, top, Math.max(...boxes.map((box) => box.right)) - start, bottom - top);
+    const right = Math.max(...boxes.map((box) => box.right));
+    const end = table ? right : Math.max(start, ...elements.flatMap(rowsOf).map((words) => words.right));
+    return { ...at(start, top, right - start, bottom - top), end: Math.ceil(end - zero.left) };
   }
 
   return { stripFor, stopAt };

@@ -24,11 +24,11 @@ function open(...lines: string[]) {
 /** Where a walk is: the line, and in brackets which of its boxes. */
 const where = ({ stop, box }: Place) => stop.id + (box ? ` (${boxesIn(stop).indexOf(box) + 1})` : "");
 
-test("reading on goes through every line and every box, and the last line leads to itself", () => {
+test("reading on goes through every line and every box, and then there is nothing more", () => {
   const { stops } = open("Speed", "1. It moves ____ meters in ____ seconds.", TABLE);
-  let at: Place = { stop: stops[0] };
-  const walk = Array.from({ length: 13 }, () => [where(at), (at = readOn(stops, at))][0]);
-  assert.deepEqual(walk, ["1", "2", "2 (1)", "2 (2)", "3", "3.1", "3.2", "3.2 (1)", "3.2 (2)", "3.3", "3.3 (1)", "3.3 (2)", "3.3"]);
+  const walk: string[] = [];
+  for (let at: Place | undefined = { stop: stops[0] }; at && walk.length < 20; at = readOn(stops, at)) walk.push(where(at));
+  assert.deepEqual(walk, ["1", "2", "2 (1)", "2 (2)", "3", "3.1", "3.2", "3.2 (1)", "3.2 (2)", "3.3", "3.3 (1)", "3.3 (2)"]);
   const back = [{ stop: stops[2], box: undefined }, { stop: stops[1], box: boxesIn(stops[1])[1] }, { stop: stops[0] }];
   assert.deepEqual(back.map((at) => where(lineBefore(stops, at))), ["2", "1", "1"]);
 });

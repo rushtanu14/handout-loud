@@ -14,6 +14,7 @@ import { PageLink, SiteHeader } from "@/components/site";
 import { Button } from "@/components/ui/button";
 import { useBench } from "@/lib/bench";
 import { drawn, type Open, restore, SAMPLE, useDesk } from "@/lib/desk";
+import type { Spot } from "@/lib/line";
 import { stop } from "@/lib/voice";
 import { inTheDark, type Typed, wordsFor } from "@/lib/walk";
 
@@ -57,7 +58,7 @@ function useMedia(query: string) {
 /** One open worksheet. On a wide screen it is the drawn page with a column beside it, and otherwise the list of its lines. */
 function Work(open: Open) {
   const bench = useBench(open);
-  const { sheet, blocks, boxes, questions, stops, spots, outside, opened, done, playing, current, news, openSpot, moveTo, undo } = bench;
+  const { sheet, boxes, questions, stops, spots, asIs, opened, done, playing, current, news, openSpot, moveTo, undo } = bench;
   /** The drawn page needs room for its words and for the band. web/index.css asks the same question under the name `sheet`. */
   const wide = useMedia("(min-width: 900px) and (min-height: 30rem)");
   /** From here on the column has room beside it, and web/index.css asks for the same width. */
@@ -68,6 +69,8 @@ function Work(open: Open) {
   const [dark, setDark] = useState<number>();
   /** What was answered in the dark, until the teacher says whether it can be. */
   const [typed, setTyped] = useState<Typed>(new Map());
+  /** How many times a file was dropped here, until the next press. */
+  const [dropped, setDropped] = useState(0);
   const title = useRef<HTMLHeadingElement>(null);
   const onDrawing = wide && !failed;
   /** The line that the column is about. It does not run along with the voice. */
@@ -76,19 +79,25 @@ function Work(open: Open) {
   useEffect(() => {
     title.current!.focus({ preventScroll: true });
     drawn();
+    function drop({ dataTransfer }: DragEvent) {
+      if (!dataTransfer?.files.length) return;
+      setDropped((times) => times + 1);
+      scrollTo(0, 0); // where the way to another file is
+    }
+    addEventListener("drop", drop);
+    return () => removeEventListener("drop", drop);
   }, []);
   function finish() {
     stop();
     setTyped(new Map());
     setFinishing(true);
   }
-  /** Back from the end to the worksheet, or to one line of it with its first spot open. */
-  function back(line?: number) {
+  /** Back from the end to the worksheet, to one spot in it, or to one line. */
+  function back(to?: Spot | number) {
     setFinishing(false);
-    const spot = spots.find(({ path, problem }) => problem && (path[0] ?? -1) === line);
-    if (spot) return openSpot(spot);
+    if (typeof to === "object") return openSpot(to);
     title.current!.focus({ preventScroll: true });
-    if (line !== undefined) moveTo(stops.findIndex((stop) => stop.line === line));
+    if (to !== undefined) moveTo(stops.findIndex(({ line }) => line === to));
   }
 
   /** After a change to the worksheet the box of an answer can be gone. */
@@ -123,9 +132,12 @@ function Work(open: Open) {
   const form = opened && <OpenSpot key={opened.key} bench={bench} spot={opened} />;
   /** What takes the place of the column. Where there is room, the form hangs from its strip on the sheet instead. */
   const instead = light || (!beside && form);
+  /** What the student page lacks. The answer boxes are in it, whether the teacher has pressed the button for them or not. */
+  const left = spots.filter(({ problem }) => problem);
+  const other = !wide ? "Open a file" : open.id === SAMPLE ? "Open your own Word file" : "Open another file";
 
   return (
-    <div id="worksheet">
+    <div id="worksheet" onClick={() => setDropped(0)}>
       <title>{`${open.name}, Handout Loud`}</title>
       <p role="status" className="sr-only">
         {news}
@@ -135,10 +147,10 @@ function Work(open: Open) {
           {open.name}
         </h1>
         <PageLink to="/" className="inline-flex min-h-11 shrink-0 items-center underline underline-offset-4">
-          {!wide ? "Open a file" : open.id === SAMPLE ? "Open your own Word file" : "Open another file"}
+          {other}
         </PageLink>
       </SiteHeader>
-      <Band bench={bench} keys={onDrawing && !finishing && dark === undefined} />
+      <Band bench={finishing ? { ...bench, spots: left } : bench} keys={onDrawing && !finishing && dark === undefined} />
       {/* Outside of main, whose children keep clear of the band when they scroll. */}
       {dark !== undefined && (
         <Dark
@@ -153,15 +165,13 @@ function Work(open: Open) {
         />
       )}
       <main className="page pt-3 pb-(--under)">
+        {dropped > 0 && (
+          <p key={dropped} role="alert" className="mb-3 text-lg font-semibold">
+            That file was not opened. Press "{other}" first.
+          </p>
+        )}
         {finishing && !typed.size ? (
-          <Finish
-            open={open}
-            sheet={sheet}
-            left={[...outside.map((problem) => ({ block: -1, problem })), ...blocks.flatMap(({ problems }, block) => problems.filter(({ code }) => code !== "blank").map((problem) => ({ block, problem })))]}
-            onBack={() => back()}
-            onSpot={back}
-            onDark={setDark}
-          />
+          <Finish open={open} sheet={sheet} left={left} asIs={asIs} onBack={back} onDark={setDark} />
         ) : onDrawing ? (
           <div className="bench">
             {instead && (

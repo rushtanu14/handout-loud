@@ -23,8 +23,8 @@ interface Question {
   number: number;
   /** Its first words, for people. */
   asks: string;
-  /** The heading over it. */
-  title: string;
+  /** The title of the worksheet, and then the headings over it, each at its level: "Chapter 2", "Vocabulary". */
+  titles: string[];
   /** What stands above the numbers and goes for all of them: an instruction, a text to read, a picture. */
   lead: string[];
   lines: Line[];
@@ -67,12 +67,14 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
   const boxesOfCell = (cell: Block[]): Box[] => boxes.get(cell) ?? cell.flatMap(boxesIn);
   const boxesIn = (b: Block): Box[] => (b.kind === 'table' ? b.rows.flat().flatMap(boxesOfCell) : [...b.parts, b].flatMap((key) => boxes.get(key) ?? []));
   const wordsOf = (b: Block): string => (b.kind === 'table' ? b.rows.map(rowWords).join('\n') : withoutNumber(b.parts.map(inFile).join('').replace(/\s+/g, ' ').trim()) + (b.answer ? ' _' : ''));
-  const rowWords = (row: Block[][]): string => row.map((cell) => (boxes.has(cell) ? '_' : cell.map(wordsOf).join(' '))).join(' | ');
+  const rowWords = (row: Block[][]): string => row.map((cell) => (cell.length ? cell.map(wordsOf).join(' ') : '_')).join(' | '); // an empty cell counts the same without its box, so "No boxes here" moves no answer
 
   // 1. Cut the worksheet into questions.
   const page: string[] = [];
   const questions: Question[] = [];
-  let title = '';
+  /** The worksheet's own title. Where no line has its style, the first one that looks like a title is taken for it. */
+  const titled = blocks.find((b) => b.kind !== 'table' && (b.title || (b.kind === 'heading' && b.level <= 1)));
+  let titles: string[] = [];
   let lead: string[] = [];
   let since: Line[] = []; // the lines since the last box, which the next question is read after
   const lineOf = (words: string, boxes: Box[], more: Partial<Line> = {}): Line => ({ words, boxes, above: page.push(words) - 1, ...more });
@@ -80,9 +82,9 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
   /** `within`: the question that has these lines in a cell of its table. */
   function visit(blocks: Block[], within?: Question, sort?: string): void {
     const siblings = blocks.flatMap((b) => (b.kind === 'table' && isFrame(b) && b.rows[0][0].length ? b.rows[0][0] : [b]));
-    let question: Question = { ...(within ?? { number: NaN, asks: '', title, lead }), lines: withoutBoxes(within?.lines ?? []) };
+    let question: Question = { ...(within ?? { number: NaN, asks: '', titles, lead }), lines: withoutBoxes(within?.lines ?? []) };
     questions.push(question);
-    const begin = (number = NaN, asks = '') => questions.push((question = { number, asks, title, lead, lines: [], before: question }));
+    const begin = (number = NaN, asks = '') => questions.push((question = { number, asks, titles, lead, lines: [], before: question }));
 
     for (const [i, b] of siblings.entries()) {
       if (b.kind === 'table') {
@@ -102,11 +104,18 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
         [since, sort] = [[], own];
         begin(parseInt(number), clip(withoutNumber(written(b.parts)).replace(/(?<=[.?!:])(?: blank)+$/, ''), 12));
       } else if (!own && !line.boxes.length && (b.kind === 'heading' || ((sectionTitle(b) || b.title || !line.above) && !/[.?!:]["”’)\]]*$/.test(text)))) {
-        [title, lead, since, sort] = [line.words, [], [], undefined];
+        if (!isChore(text)) {
+          const isOwn = titled ? b === titled : !titles.length && b.kind !== 'heading';
+          // A line that only looks like a heading takes the place of the last one, but not of a "Chapter 2" on level 1, which it stands under.
+          const level = isOwn ? 0 : b.kind === 'heading' ? b.level : Math.max(titles.length - 1, 2);
+          titles = titles.slice(0, level);
+          titles[level] = line.words;
+        }
+        [lead, since, sort] = [[], [], undefined];
         begin();
         continue;
       } else if (line.boxes.length && FORM_LINE.test(text) && Number.isNaN(question.number)) {
-        questions.push({ number: NaN, asks: '', title: '', lead: [], lines: [line], form: true });
+        questions.push({ number: NaN, asks: '', titles: [], lead: [], lines: [line], form: true });
         continue;
       }
       question.lines.push(line);
@@ -116,7 +125,7 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
   }
 
   function table(t: Extract<Block, { kind: 'table' }>, question: Question, sort?: string): void {
-    const outside = [title, lead, since] as const;
+    const outside = [titles, lead, since] as const;
     const heads = headsOf(t);
     for (const [r, row] of t.rows.entries()) {
       const head = heads[r] === undefined || heads[r] === r ? [] : [{ words: rowWords(t.rows[heads[r]]), boxes: [], above: page.length }];
@@ -127,7 +136,7 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
       for (const cell of asking) {
         since = [...outside[2], ...head];
         visit(cell, question, sort);
-        [title, lead] = outside;
+        [titles, lead] = outside;
       }
     }
     const whole = lineOf(wordsOf(t), []);
@@ -137,12 +146,12 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
   visit(blocks);
 
   // 2. The words that decide for every box.
-  const found = questions.flatMap(({ number, asks: first, title, lead, lines, before, form }) => {
+  const found = questions.flatMap(({ number, asks: first, titles: [title, ...sections], lead, lines, before, form }) => {
     const all = lines.map(({ words }) => words);
     const text = all.join(' ').replaceAll('_', ' ').trim();
     const isShort = text.split(/\s+/).length < 8;
-    // "Write the opposite." goes for "1. hot ____", which asks nothing itself.
-    const above = [asks(text) || FORM_LINE.test(text) ? '' : title, ...lead, ...(before && isShort && POINTS_BACK.test(text) ? before.lines.map(({ words }) => words) : [])];
+    // A corrected title changes no question, unless it says what to do: "Write the opposite" over "1. hot ____".
+    const above = [...(sections.length || asks(text) || FORM_LINE.test(text) ? sections : [title]), ...lead, ...(before && isShort && POINTS_BACK.test(text) ? before.lines.map(({ words }) => words) : [])];
     return lines.flatMap(({ boxes, room, ...line }, i) => {
       // What comes after the box counts too, up to the next one: it may be what there is to choose from.
       const next = lines.findIndex((line, k) => k > i && line.boxes.length);

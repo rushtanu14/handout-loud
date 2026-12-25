@@ -34,7 +34,7 @@ export function opening({ blocks }: Worksheet, file: string, boxes: Boxes): { ti
   return { title: title || file.replace(/\.docx$/i, '').trim() || 'Worksheet', heading: !own, nameBox: !Array.from(boxes.values()).flat().some(({ who }) => who) };
 }
 
-/** `file` is the name of the Word file. `id` stays the same when the teacher corrects the worksheet, so that the page finds the answers to the earlier version. */
+/** `file` is the name of the Word file. `id` stays the same when the teacher corrects the worksheet, so that the page can offer the answers that were typed into the earlier version. */
 export function toPage(worksheet: Worksheet, file: string, id = ''): string {
   const { blocks, lang } = worksheet;
   const boxes = boxesOf(blocks);
@@ -61,10 +61,11 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
   function inline(block: TextBlock): string {
     return block.parts.map((i) => {
       if (i.type === 'math') return math(i, block.kind !== 'equation');
-      if (i.type === 'blank') return boxesFor(i).map(box).join('');
+      if (i.type === 'blank') return boxesFor(i).map(box).join('') || ' '; // the words around a blank that is no place to answer stay apart
       if (i.type === 'image') {
-        if (canShow(i)) return `<img src="${esc(i.src!)}" alt="${esc(i.decorative ? '' : i.alt || NO_DESCRIPTION)}"${i.inches?.[0] ? ` width="${Math.round(i.inches[0] * 96)}"` : ''}>`;
-        return i.decorative ? '' : `<em>${esc(i.alt ? `Picture: ${i.alt}` : 'Picture not included')}</em>`;
+        const alt = i.decorative ? (i.href ?? '') : i.alt || NO_DESCRIPTION; // a link on a decoration is called by its address
+        const shown = canShow(i) ? `<img src="${esc(i.src!)}" alt="${esc(alt)}"${i.inches?.[0] ? ` width="${Math.round(i.inches[0] * 96)}"` : ''}>` : i.decorative ? esc(alt) : `<em>${esc(i.alt ? `Picture: ${i.alt}` : 'Picture not included')}</em>`;
+        return i.href ? `<a href="${esc(i.href)}">${shown}</a>` : shown;
       }
       let html = esc(i.text).replace(/\n/g, '<br>').replace(/\t/g, '\u2003');
       if (i.script) html = `<${i.script}>${html}</${i.script}>`;
@@ -140,9 +141,10 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
   // The title comes first, also when it is the worksheet's own. Then what the page adds.
   const [, first = '', rest] = /^(<h1>.*?<\/h1>)?(.*)$/s.exec(render(blocks))!;
   const top = heading ? `<h1>${esc(title)}</h1>` : first;
+  const sheet = [id, top + rest].filter(Boolean).map(fingerprint).join('/'); // which worksheet, and which version of it
   const english = /^en\b/i.test(lang) ? '' : ' lang="en"'; // for the page's own words
   return `<!DOCTYPE html>
-<html lang="${esc(lang)}" data-sheet="${fingerprint(id || top + rest)}">
+<html lang="${esc(lang)}" data-sheet="${sheet}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
@@ -153,7 +155,7 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
 <body>
 <main>
 ${top}
-<p id="note" role="status"${english}>This view cannot keep your answers. Download this file, then open it in a web browser.</p>
+<p id="above"${english}><span id="note" role="status">This view cannot keep your answers. Download this file, then open it in a web browser. If this is already a web browser, type your answers and print the page or save it as a PDF before you close it.</span> <button type="button" id="fresh" aria-describedby="note" hidden>Clear them</button><button type="button" id="bring" aria-describedby="note" hidden>Bring them in</button></p>
 ${nameBox ? '<p><label class="with-box">Name <input type="text" id="name" data-q="Name" autocomplete="off"></label></p>\n' : ''}${rest}
 <section id="earlier" aria-label="Earlier answers"${english} hidden>
 <h2>From an earlier version of this worksheet</h2>

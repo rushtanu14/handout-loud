@@ -21,10 +21,14 @@ interface Name { of: object; mark?: number; say: (which: string) => string }
 const IS_NAME = /^(?:(?:your|student|student's|pupil|full|first|print|my)\s+)*name$/i;
 const SAYS = /[\p{L}\p{N}]/u;
 const WHOLE = /[.?!]["”’)\]]*$/; // a sentence or a question that is over
+/** "Put these in ABC order", "from least to greatest", but not "in order to" or "the order of operations". */
+const IN_ORDER = /\b(?:sort|arrange|rank)\b(?! of\b)|\balphabeti|\border\b(?! (?:to|of operations)\b)|\b(?:least|\p{L}+est) to (?:the )?(?:least|\p{L}+est)\b/iu;
 const UNIT = /^[^\s(]+(?<![.?!])$/; // "cm" after a blank
 
+/** The words a picture lends to a name. A long description lends none, so that picture goes by its number, as before somebody described it. */
+const called = (alt: string) => (ownWords(alt).split(/\s+/).length > 6 ? '' : ownWords(alt));
 /** The words as written, for names: the screen reader turns signs into speech itself. Only math needs putting into words. A wide gap is one tab, but not the one after a number: "1)    5 + 3". */
-export const written = (parts: Part[]) => parts.map((p) => (p.type === 'text' ? even(p.text) : p.type === 'math' ? ` ${sayMath(p.mathml)} ` : p.type === 'image' ? ` ${ownWords(p.alt)} ` : ' blank ')).join('').replace(/\s+/g, (gap) => (gap.includes('\t') ? '\t' : ' ')).trim().replace(BULLET, '')
+export const written = (parts: Part[]) => parts.map((p) => (p.type === 'text' ? even(p.text) : p.type === 'math' ? ` ${sayMath(p.mathml)} ` : p.type === 'image' ? ` ${called(p.alt)} ` : ' blank ')).join('').replace(/\s+/g, (gap) => (gap.includes('\t') ? '\t' : ' ')).trim().replace(BULLET, '')
   .replace(/(?<=^|\t)([^\t]+)\t(?=([^\t]+))/g, (gap, one, next) => (typedLabel(one)?.[0] === one && !typedLabel(next) ? `${one} ` : gap));
 const wordsOf = (blocks: Block[]) => blocks.map((b) => (b.kind === 'table' ? '' : written(b.parts))).join(' ').trim();
 const withList = (b: TextBlock): Part[] => (b.list && b.list.format !== 'bullet' ? [{ type: 'text', text: `${b.list.text} ` }, ...b.parts] : b.parts);
@@ -63,6 +67,8 @@ export function boxesOf(blocks: Block[]): Boxes {
   let at = nowhere();
   /** The last line that says something, or the last picture that is a question itself, with its number when it has one of its own. `below`: a picture that has its place over it. */
   let above: { line: TextBlock; number: string; below?: true } | undefined;
+  /** The task is to put something in order, so the words above a place are not the ones that go in it. */
+  let inOrder = false;
   let title = '';
   /** Inside a table: where, what a box without words of its own is called there, and the number when that has a cell of its own. */
   let cell: { place: string; name: string; sign: string } | undefined;
@@ -79,7 +85,10 @@ export function boxesOf(blocks: Block[]): Boxes {
   }
   const wordsIn = (b: TextBlock, parts = withList(b)) => (isRoom({ ...b, parts }) ? pieces(parts).join(', ') : written(parts));
 
+  /** The teacher said "No boxes here" about this line, or about the table it is in. */
+  let closed = false;
   const add = (key: object, name: string | Name, rows: number, before = '') => {
+    if (closed) return;
     const who = !named && IS_NAME.test(before.trim().replace(/(?<![\s:.,])[\s:.,]+$/, ''));
     named ||= who;
     found.push({ key, name: typeof name === 'string' ? { of: {}, say: () => name } : name, rows, who, place: cell?.place ?? title });
@@ -108,7 +117,7 @@ export function boxesOf(blocks: Block[]): Boxes {
     if (!above) return cell?.name || (mark ? `Question ${mark}` : counted(''));
     const { line, number, below } = above;
     // "____     ____" under "1. dog     2. child" or under two pictures: each has its own words above it.
-    const side = many > 1 ? pieces(withList(line)) : [];
+    const side = many > 1 && !inOrder ? pieces(withList(line)) : [];
     const own = side.length === many && (side.every((one) => typedLabel(one)) || !asks(flatText(line.parts))) ? side[k] : undefined;
     const sign = own && !mark && typedLabel(own);
     if (sign) {
@@ -118,15 +127,15 @@ export function boxesOf(blocks: Block[]): Boxes {
     const text = own ?? wordsIn(line, line.parts.slice(0, line.parts.findLastIndex(speaks) + 1)); // without the blank at its end
     // "2. ____" after "1. The war began in ____." is a question of its own.
     if (at.number && /\d/.test(mark) && (hasBlank(line) || (number && at.number !== number))) start(mark);
-    const context = at.number.startsWith(number) ? `${below ? 'before' : 'after'} ${ending(text.slice(typedLabel(text)?.[0].length ?? 0))}` : '';
+    const context = !inOrder && at.number.startsWith(number) ? `${below ? 'before' : 'after'} ${ending(text.slice(typedLabel(text)?.[0].length ?? 0))}` : '';
     if (at.number) {
-      if (!mark || /\d/.test(mark)) return { ...counted(context, number === at.number ? answerTo(withNumber(line), label(line)) : ''), mark: Number(mark) || undefined };
+      if (!mark || /\d/.test(mark)) return { ...counted(context, number === at.number ? answerTo(wordsIn(line), label(line)) : ''), mark: Number(mark) || undefined };
       if (!follows(mark)) return counted(`after ${mark}`);
       start(mark);
       return counted(context);
     }
-    if (mark) return `Answer ${mark}${/\d/.test(mark) ? '' : ')'} to ${asked(text)}`;
-    return isLabel(text) && !asks(text) && !isShown(line) ? short(text) : counted(context, `Answer to ${asked(text)}`, own ? {} : line);
+    if (mark && !inOrder) return `Answer ${mark}${/\d/.test(mark) ? '' : ')'} to ${asked(text)}`;
+    return !inOrder && isLabel(text) && !asks(text) && !isShown(line) ? short(text) : counted(context, `Answer to ${asked(text)}`, own ? {} : line);
   }
 
   function blank(b: TextBlock, k: number, room: boolean): void {
@@ -226,7 +235,7 @@ export function boxesOf(blocks: Block[]): Boxes {
         const name = nameOf(c);
         cell = { place, name: lines ? '' : name, sign: signs.get(inside)! };
         [at, above] = lines ? outside : [cell.sign ? at : { ...nowhere(), main: mainOf(inside) }, undefined];
-        if (isEmptyCell(t, r, c)) add(inside, name, 1, c ? wordsOf(row[c - 1]) : '');
+        if (isEmptyCell(t, r, c)) add(inside, lines && above && (row.length === 1 || inOrder) ? roomName() : name, 1, c ? wordsOf(row[c - 1]) : '');
         else visit(inside);
       }
     }
@@ -234,7 +243,9 @@ export function boxesOf(blocks: Block[]): Boxes {
   }
 
   function visit(siblings: Block[]): void {
+    const outer = closed;
     for (const [i, b] of siblings.entries()) {
+      closed = outer || b.answer === null;
       if (b.kind === 'table') {
         const [only] = b.rows[0];
         if (!isFrame(b)) table(b);
@@ -250,6 +261,7 @@ export function boxesOf(blocks: Block[]): Boxes {
       const sheet = !number && /\banswers?\b/i.test(text) && !!at.main && lastNumber(siblings, i) === Number(at.main);
       const isTitle = startsNew(b) || b.part;
       if (isTitle) title = short(withNumber(b));
+      inOrder = IN_ORDER.test(text) || (inOrder && !isTitle && !asks(text));
       if (number && !b.part && !isOption(siblings, i) && !(room && hasBlank(b))) {
         start(number, b.sub);
         for (const [, letter] of lettered(b) ? even(text).matchAll(/\t\(?([b-z])[.)]\)?\s/gi) : []) if (follows(letter)) at.to = letter; // "a) 3x     b) 5x" goes on with "c)"
@@ -272,6 +284,7 @@ export function boxesOf(blocks: Block[]): Boxes {
       if (sheet) above = undefined;
       else if (isShown(b) ? questionFor(siblings, i) === b || isNumberOnly(siblings, i - 1) : says && !HOUSEKEEPING.test(text) && !FORM_LINE.test(text)) above = { line: b, number: number && at.number };
     }
+    closed = outer;
   }
   visit(blocks);
 

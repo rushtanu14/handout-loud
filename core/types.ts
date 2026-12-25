@@ -8,6 +8,8 @@ export interface Worksheet {
   lost: string[];
   /** Text outside the page body: [where, text]. */
   elsewhere: [where: string, text: string][];
+  /** What the Word copy still holds and the page does not show. Missing when it holds neither. */
+  keeps?: ('comments' | 'tracked changes')[];
 }
 
 export type Hue = 'red' | 'orange' | 'brown' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink' | 'grey';
@@ -15,12 +17,12 @@ export type Hue = 'red' | 'orange' | 'brown' | 'yellow' | 'green' | 'blue' | 'pu
 export type Part =
   /** `colour` and `mark` are the text and highlight colours the teacher gave these words. `line` is an underline, `struck` a line through them. */
   | { type: 'text'; text: string; bold?: boolean; italic?: boolean; struck?: boolean; script?: 'sup' | 'sub'; line?: boolean; href?: string; colour?: Hue; mark?: Hue }
-  /** `raw` is what stood in the file: ruled lines under each other are one blank, with a line of `raw` for each. `n` is different for every blank and never changes. */
-  | { type: 'blank'; raw: string; n: number }
+  /** `raw` is what stood in the file: ruled lines under each other are one blank, with a line of `raw` for each. `n` is different for every blank and never changes. `added` is room without a line in the file, as after "Teacher:". */
+  | { type: 'blank'; raw: string; n: number; added?: true }
   /** `id` is different for every picture and equation of a paragraph. It stays the same when a fix moves the parts of a line around. */
   | { type: 'math'; id?: number; mathml: string; problems: string[] }
   | {
-      type: 'image'; id?: number; alt: string; name: string; src: string | null; inches?: [wide: number, high: number]; ole?: string; decorative: boolean;
+      type: 'image'; id?: number; alt: string; name: string; src: string | null; inches?: [wide: number, high: number]; ole?: string; href?: string; decorative: boolean;
       /** The teacher described it, so it is not asked about again. */
       checked?: true;
       /** Shares of the picture that Word hides at each edge. It is not shown until they are cut off, because they may hold the answers. */
@@ -44,8 +46,10 @@ export interface TextBlock {
   title: boolean;
   /** It sat in a floating text box. */
   box?: true;
+  /** How many empty lines stand right under it on the paper: room to write with a pen. */
+  space?: number;
   /** Lines of answer space the student gets after this block. 0 or missing means none. */
-  answer?: 0 | 1 | 3;
+  answer?: 0 | 1 | 3 | null; // null: the teacher said "No boxes here", so its blanks get none either
   /** What the teacher said the lines a), b), c) under this question are. */
   letters?: Letters;
   /** A number that does the work of a letter: "(1) oxygen" under "3. Which gas is it?" */
@@ -66,17 +70,20 @@ export interface TableBlock {
   rows: Block[][][];
   /** How many columns and rows each cell covers, same order as rows. 0 rows: it belongs to the joined cell above. */
   spans?: [wide: number, high: number][][];
+  /** All its cells are empty, and so many of them are shaded: a drawing, as of 3/4, and no place to write. */
+  shaded?: number;
   box?: true;
-  /** The teacher said that no box is missing in it. */
-  answer?: 0;
+  /** The teacher said that no box is missing in it, or with null that there are "No boxes here" at all. */
+  answer?: 0 | null;
 }
 
 export type Block = TextBlock | TableBlock;
 
 export type ProblemCode =
+  | 'no-box' | 'no-place' // only web/lib/missing.ts finds these two
   | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
   | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
-  | 'choices-or-parts' | 'sign'
+  | 'choices-or-parts' | 'sign' | 'gap' | 'minus' | 'link' | 'answer-key'
   | 'not-read' | 'outside-page';
 
 export interface Problem {
@@ -85,14 +92,20 @@ export interface Problem {
   why: string;
   /** Which part of the block it is about, when it is about one part. */
   part?: number;
-  /** The `id` of that part. */
+  /** The `id` of that part. 'minus': how many dashes stand before it on the line. */
   id?: number;
   /** Where it is, for problems inside a table cell. Defaults to the block itself. */
   at?: Path;
-  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign': the sign, or the words between two of them. */
+  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign' and 'minus': the sign, or the words between two of them. 'link': its words. 'gap': the words the gaps stand in. */
   found?: string;
+  /** 'typed-math', 'sign' and 'minus': how far into its part they start. */
+  from?: number;
+  /** How many problems with the same words come before it on its line. Missing for the first one. */
+  nth?: number;
   /** 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. */
   ready?: { means: string; line: string }[];
+  /** 'gap': the same line with a blank for every gap, for the fix of that name. */
+  blanks?: [part: number, text: string][];
   /** 'fake-heading': the level to suggest. */
   suggest?: number;
   /** 'choices-or-parts': the lines it is about, as in "a) to d)", and what they are taken for until the teacher says. */
@@ -124,8 +137,13 @@ export type Fix =
   | { kind: 'header-row'; row?: number }
   | { kind: 'describe'; part: number; text: string }
   | { kind: 'decorative'; part: number }
-  /** `found` says which words, when more than one piece of math is typed in the same part. */
-  | { kind: 'equation'; part: number; mathml: string; found?: string }
+  /** `found` and `from` say which words, when more than one piece of math is typed in the same part. */
+  | { kind: 'equation'; part: number; mathml: string; found?: string; from?: number }
   | { kind: 'reword'; part: number; text: string }
+  /** A 'reword' of every part of the line that has a gap, in one. */
+  | { kind: 'blanks'; blanks: [part: number, text: string][] }
+  /** The dash that stands so far into the part becomes the real minus sign. */
+  | { kind: 'minus'; part: number; from: number }
   | { kind: 'letters'; are: Letters }
-  | { kind: 'answer-space'; lines: 0 | 1 | 3 };
+  /** null takes out every box of the block, also the ones of its blanks or empty cells. */
+  | { kind: 'answer-space'; lines: 0 | 1 | 3 | null };

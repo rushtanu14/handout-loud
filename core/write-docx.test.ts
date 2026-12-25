@@ -136,6 +136,10 @@ test('new words take the place and the look of the old ones, and all that stands
   // What nobody else in the line has is taken off, also when it comes from a style. A sign that XML cannot hold is left out.
   assert.equal(fixed(p(run('All bold', BOLD) + run(' and red', `${BOLD}<w:i/><w:color w:val="C00000"/>`)), [0, reword('New\u0001 & old')]), p(run('New & old', BOLD).replace('&amp;', '&#38;')));
   assert.equal(fixed(p(run('A') + run('B', '<w:rStyle w:val="x"/>'), style('Heading1')), [0, reword('C')]), p(`<w:r>${text('C')}</w:r>`, style('Heading1')));
+  // The title of a part is known by its letter, and "(1) oxygen" by its number, so without it the copy reads as another kind of line.
+  const [essay, gas] = ['1. Why is the sky blue?', '3. Which gas is it?'].map((line) => p(run(line)));
+  assert.equal(fixed(p(run('B. Essay')) + essay, [0, reword('Essay')]), p(run('Essay')) + essay);
+  assert.equal(fixed(gas + p(run('(1) oxygen')) + p(run('(2) helium')), [1, reword('oxygen')]), gas + p(run('oxygen')) + p(run('(2) helium')));
 });
 
 test('only the words that differ are written, and everything between the others stays where it was', () => {
@@ -158,7 +162,7 @@ test('only the words that differ are written, and everything between the others 
 test('white words in a box or a shaded cell stay white, and no other words turn white', () => {
   const WHITE = '<w:color w:val="FFFFFF"/>';
   const line = (question: string, answer: string) => p(`${run('3. ', BOLD)}${run(question)}${run(answer, WHITE)}${run(' (2 marks)', '<w:i/>')}`);
-  const box = (inner: string) => p(`${run('Main')}<w:r><w:drawing><wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx></w:drawing></w:r>`);
+  const box = (inner: string) => p(`${run('Main')}<w:r><w:drawing><wps:wsp><wps:spPr><a:solidFill xmlns:a="a"><a:srgbClr val="1F3864"/></a:solidFill></wps:spPr><wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx></wps:wsp></w:drawing></w:r>`);
   const cell = (inner: string) => `<w:tbl><w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/></w:tcPr>${inner}</w:tc></w:tr></w:tbl>`;
   for (const [around, path] of [[box, [1]], [cell, [0, 0, 0, 0]]] as const) {
     const after = (question: string, answer: string) => fixed(around(line('Is the red line steep? ', 'It climbs 5 m every second.')), [[...path], reword(`3. ${question}${answer} (2 marks)`)]);

@@ -1,6 +1,6 @@
 // One fix by the teacher -> a new worksheet. The old one is never changed, so undo means keeping it.
 import { safeMathml } from './mathml.ts';
-import { listsOf, withLetters } from './questions.ts';
+import { listsOf, withBlanks, withLetters } from './questions.ts';
 import { cutBlanks, sameLook, textBlocks, type TextPart, typedMath, wordsAround } from './text.ts';
 import type { Block, Fix, Part, Path, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -28,7 +28,11 @@ function swap(blocks: Block[], [i, row, column, ...rest]: Path, change: (sibling
 
 export function applyFix(worksheet: Worksheet, path: Path, fix: Fix): Worksheet {
   const block = blockAt(worksheet, path);
-  return { ...worksheet, blocks: swap(worksheet.blocks, path, (siblings, i) => (fix.kind === 'letters' ? withLetters(siblings, i, fix.are) : siblings.with(i, fixed(worksheet, block, fix)))) };
+  return { ...worksheet, blocks: swap(worksheet.blocks, path, (siblings, i) => {
+    if (fix.kind === 'letters') return withLetters(siblings, i, fix.are);
+    const now = siblings.with(i, fixed(worksheet, block, fix));
+    return fix.kind === 'blanks' ? withBlanks(siblings, now, i) : now;
+  }) };
 }
 
 function fixed(worksheet: Worksheet, block: Block, fix: Exclude<Fix, { kind: 'letters' }>): Block {
@@ -36,19 +40,26 @@ function fixed(worksheet: Worksheet, block: Block, fix: Exclude<Fix, { kind: 'le
     if (block.kind !== 'table') throw new TypeError('Only a table has a header row.');
     return { ...block, header: true, names: fix.row ?? block.names };
   }
-  if (block.kind === 'table' && fix.kind === 'answer-space' && !fix.lines) return { ...block, answer: 0 };
+  if (block.kind === 'table' && fix.kind === 'answer-space' && !fix.lines) return { ...block, answer: fix.lines };
   if (block.kind === 'table') throw new TypeError('Point this fix at a block inside the table.');
   if (fix.kind === 'heading') return { ...block, kind: 'heading', level: fix.level, title: false };
   if (fix.kind === 'answer-space') return { ...block, answer: fix.lines };
 
+  // From the last one, so the parts before it keep their place.
+  if (fix.kind === 'blanks') return fix.blanks.reduceRight<Block>((now, [part, text]) => fixed(worksheet, now, { kind: 'reword', part, text }), block);
+
   const part = block.parts[fix.part];
-  if (fix.kind === 'equation') return withEquation(block, fix.part, { type: 'math', mathml: safeMathml(fix.mathml), problems: [] }, fix.found);
+  if (fix.kind === 'equation') return withEquation(block, fix.part, { type: 'math', mathml: safeMathml(fix.mathml), problems: [] }, fix.found, fix.from);
   if (fix.kind === 'reword') {
     if (part?.type !== 'text') throw new TypeError('Only words can be reworded.');
-    let n = Math.max(0, ...Array.from(textBlocks(worksheet.blocks), (b) => b.block.parts).flat().map((p) => (p.type === 'blank' ? p.n : 0)));
+    let n = Math.max(0, ...Array.from(textBlocks([...worksheet.blocks, block]), (b) => b.block.parts).flat().map((p) => (p.type === 'blank' ? p.n : 0)));
     const [from, to] = wordsAround(block.parts, fix.part);
     const words = reworded(block.parts.slice(from, to) as TextPart[], fix.text, !!part.struck);
     return { ...block, parts: block.parts.toSpliced(from, to - from, ...cutBlanks(words, () => ++n)) };
+  }
+  if (fix.kind === 'minus') {
+    if (part?.type !== 'text' || !/[-–—]/.test(part.text[fix.from])) throw new TypeError('There is no dash here.');
+    return { ...block, parts: block.parts.with(fix.part, { ...part, text: `${part.text.slice(0, fix.from)}−${part.text.slice(fix.from + 1)}` }) };
   }
   if (part?.type !== 'image') throw new TypeError('Only a picture can be described.');
   const described = fix.kind === 'describe' ? { alt: fix.text.trim(), decorative: false, checked: true as const } : { alt: '', decorative: true };
@@ -121,11 +132,11 @@ function reworded(was: TextPart[], text: string, crossedOut: boolean): TextPart[
   return out;
 }
 
-function withEquation(block: TextBlock, at: number, equation: Part, found?: string): TextBlock {
+function withEquation(block: TextBlock, at: number, equation: Part, found?: string, offset = 0): TextBlock {
   const part = block.parts[at];
   if (!part || part.type === 'blank') throw new TypeError('There is nothing here to turn into an equation.');
   const here = typedMath(block.parts).filter(({ from, to }) => at >= from[0] && at <= to[0]);
-  const typed = here.find(({ text, from }) => text === found && from[0] === at) ?? here[0];
+  const typed = here.find(({ text, from }) => text === found && from[0] === at && from[1] >= offset) ?? here[0];
   let parts = block.parts.with(at, equation);
   if (part.type === 'text' && typed) {
     const [first, start] = typed.from;
@@ -147,8 +158,8 @@ function withEquation(block: TextBlock, at: number, equation: Part, found?: stri
  * place between those, and only when it is there as often as before. Words for one graph must never land under another.
  */
 export function sameBlocks(was: Block[], now: Block[]): Map<number, number> {
-  // Numbers and answer space depend on the lines around a block, and `id` and `checked` on how it was fixed, so they do not count as a change.
-  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'number', 'sub', 'part', 'id', 'checked'].includes(key) ? undefined : key === 'list' ? value?.level : value));
+  // Numbers and room to write depend on the lines around a block, and `id` and `checked` on how it was fixed, so they do not count as a change.
+  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'space', 'number', 'sub', 'part', 'id', 'checked'].includes(key) ? undefined : key === 'list' ? value?.level : value));
   const [before, after] = [was.map(text), now.map(text)];
   const places = new Map<number, number>();
   const between = (lines: string[], from: number, to: number) => Map.groupBy(Array.from(lines.slice(from + 1, to).keys(), (k) => from + 1 + k), (i) => lines[i]);
