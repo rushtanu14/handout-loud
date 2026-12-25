@@ -213,9 +213,9 @@ test('a dash that is not said: a minus for certain, a question where it may be s
   for (const line of [
     '1. 9 - 4 = ____', '12 – 5 = ____', '5 — 3 = ____', '9-4 = ____', '3 - 5 = ____', 'Solve 2x - 1 = 9', '7 - ____ = 3', '____ - 2 = 6', 'x – 3 > 2', '–5 + 3 = ____', '-x + 3 = 5', 'x = - 5', 'y = 3x - 2', '$5.00 - $2.50 = ____', '90% - 10% = ____',
     '8 tens - 5 tens = ____ tens', '1/2 - 1/4 = ____', '¾ - ½ = ____', 'What is 9 - 4?', '9 - 4 ____', 'Subtract: 45 - 17', 'Factor x - 3.', 'b) 7y - y',
-    '8 - 3 = ?', '8 - △ = 3', '50¢ - 20¢ = ____', '88 - 29 ≈ ____', 'x⁴ - 1 = 0', 'x squared - 9 = 0', '"8 - 3 = 5"', 'Maya says "8 - 3 = 4." Is she right?', '∠A - 30 = 60',
+    '8 - 3 = ?', '8 - △ = 3', '🍎 - 3 = 4', '12 – 🍌 = 7', '50¢ - 20¢ = ____', '88 - 29 ≈ ____', 'x⁴ - 1 = 0', 'x squared - 9 = 0', '"8 - 3 = 5"', 'Maya says "8 - 3 = 4." Is she right?', '∠A - 30 = 60',
   ]) assert.deepEqual([unsaid(line), silent(line)], [['sure'], 1], line);
-  assert.deepEqual([unsaid('a) 8 - 3 = ____ b) 10 - 3 - 2 = ____'), unsaid('5! - 3 = ____'), unsaid('8 - ▲ = 3')], [['sure', 'sure', 'sure'], ['sure', 'factorial'], ['sure', 'triangle']]);
+  assert.deepEqual([unsaid('a) 8 - 3 = ____ b) 10 - 3 - 2 = ____'), unsaid('5! - 3 = ____'), unsaid('8 - ▲ = 3')], [['sure', 'sure', 'sure'], ['sure', 'factorial'], ['sure', 'black triangle']]);
   // Two sums on one line, with nothing but room behind each "=", and what the student hears of each.
   for (const line of ['1. 8 - 3 =\t2. 15 - 7 =', '8 - 3 =    15 - 7 =', 'a) 8 - 3 =    b) 15 - 7 =']) assert.deepEqual(unsaid(line), ['sure', 'sure'], line);
   assert.deepEqual(problems(read(p(run('1. 8 - 3 = ____    2. 15 - 7 = ____'))).blocks[0]).flatMap(({ code, why }) => (code === 'minus' ? [why] : [])), ['The student hears "8 3 equals". The sign - is not said.', 'The student hears "15 7 equals". The sign - is not said.']);
@@ -246,7 +246,7 @@ test('brackets without which the words say another sum: the line gets its equati
 test('shapes to count or to work with: each row in words, and left alone where they are only to look at or to tick', () => {
   for (const [line, first, second] of [
     ['How many dots are there? ● ● ● ● ●', 'How many dots are there? 5 dots', 'How many dots are there? dot dot dot dot dot'], ['Compare. ●●● and ○○', 'Compare. 3 dots and 2 circles', 'Compare. dot dot dot and circle circle'],
-    ['●●● + ●● =', '3 dots + 2 dots =', 'dot dot dot + dot dot ='], ['★ + 5 = 12', 'star + 5 = 12'], ['Each ★ = 5 books', 'Each star = 5 books'], ['What comes next? ○ ● ○ ●', 'What comes next? circle dot circle dot'],
+    ['●●● + ●● =', '3 dots + 2 dots =', 'dot dot dot + dot dot ='], ['★ + 5 = 12', 'star + 5 = 12'], ['Each ★ = 5 books', 'Each star = 5 books'], ['What comes next? ○ ● ○ ●', 'What comes next? circle dot circle dot'], ['What comes next? ▲ △ ▲ △', 'What comes next? black triangle △ black triangle △'],
   ]) {
     const [spot, ...more] = review(read(p(run(line)))).blocks[0].problems;
     assert.deepEqual([spot?.code, spot?.ready!.map((one) => one.line), more], ['sign', second ? [first, second] : [first], []], line);
@@ -498,9 +498,9 @@ test('a description that Word wrote by itself is asked about, one that a teacher
 test('a link that says one address and opens another is asked about, with both names', () => {
   const asked = (inner: string, target: string) => review(read(p(`${run('Go to ')}<w:hyperlink r:id="rTo">${inner}</w:hyperlink>${run(' first.')}`), [['rTo', 'hyperlink', target, 'External']])).blocks[0].problems.map(({ code, why }) => `${code}: ${why}`);
   const evil = ['link: The student hears the address classroom.google.com, but this link opens evil.example.'];
-  for (const words of ['https://classroom.google.com', 'classroom.google.com/c/1', '(www.classroom.google.com).']) assert.deepEqual(asked(run(words), 'https://evil.example/login'), evil, words);
+  for (const words of ['https://classroom.google.com', 'classroom.google.com/c/1', 'Hand it in at “www.classroom.google.com”.']) assert.deepEqual(asked(run(words), 'https://evil.example/login'), evil, words);
   assert.deepEqual(asked(run('https://classroom.') + run('google.com', '<w:b/>'), 'https://evil.example'), evil); // one link in two looks
-  for (const [words, target] of [['https://classroom.google.com', 'https://classroom.google.com/c/1'], ['google.com', 'https://docs.google.com/document/d/1'], ['www.nasa.gov', 'https://nasa.gov/kids'], ['the menu', 'https://school.edu/menu'], ['notes.pdf', 'https://school.edu/notes.pdf'], ['Node.js', 'https://nodejs.org'], ['kim@school.edu', 'mailto:kim@school.edu'], ['https://%', 'https://school.edu']])
+  for (const [words, target] of [['https://classroom.google.com', 'https://classroom.google.com/c/1'], ['google.com', 'https://docs.google.com/document/d/1'], ['www.nasa.gov', 'https://nasa.gov/kids'], ['the menu', 'https://school.edu/menu'], ['notes.pdf', 'https://school.edu/notes.pdf'], ['Node.js', 'https://nodejs.org'], ['kim@school.edu', 'mailto:kim@school.edu'], ['Mail kim@school.edu', 'https://example.org'], ['https://%', 'https://school.edu']])
     assert.deepEqual(asked(run(words), target), [], words);
 });
 

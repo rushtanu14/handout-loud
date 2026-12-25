@@ -235,13 +235,13 @@ function looksLikeEquation({ alt, name, ole, inches: [wide, high] = [0, 0] }: Pi
   return !ownWords(alt) && high > 0 && high <= 0.8 && wide <= 5 && wide / high >= 1.8;
 }
 
-const ADDRESS = /^(?:https?:\/\/|www\.)\S+|^[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|edu|gov|us|uk|ca|io)(?:[/?#]\S*)?$/i;
-/** The site a web address belongs to: school.edu for "https://www.school.edu/menu" and "(school.edu/menu)". Nothing for "the menu", "notes.pdf" or "Node.js". */
+const ADDRESS = /(?<![\w@.-])(?:(?:https?:\/\/|www\.)[^\s<>"“”]+|[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|edu|gov|us|uk|ca|io)(?![\w@-]))/i;
+/** The site of the first web address in some words: school.edu for "https://www.school.edu/menu" and "See school.edu." Nothing for "kim@school.edu", "notes.pdf" or "Node.js". */
 function siteOf(words: string): string | undefined {
-  const [address] = ADDRESS.exec(words.replace(/^[\s<(["“]+|[\s>)\]"”.,;:!?]+$/g, '')) ?? [];
+  const [address = ''] = ADDRESS.exec(words) ?? [];
   try {
-    return address && new URL(address.replace(/^(?!https?:)/i, 'https://')).hostname.replace(/^www\./, '');
-  } catch {} // "https://%"
+    return new URL(address.replace(/^(?!https?:)/i, 'https://')).hostname.replace(/^www\.|[^\p{L}\d]+$/gu, '');
+  } catch {} // none, or "https://%"
 }
 
 interface Around {

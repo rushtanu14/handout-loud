@@ -91,9 +91,12 @@ function groupings(text: string): Lost[] {
     const factor = /(?:[\d)\]}²³]|(?<!\p{L})(?:\p{L}|sin|cos|tan|log|ln))$/u.test(before) && !LABEL.test(before.replace(/\d+$/, '')); // it touches what it is times
     const [low, high] = /^\s*(\d+)\s*[-–]\s*(\d+)\s*$/.exec(inside)?.slice(1).map(Number) ?? [];
     let matters = false;
-    if (/^\s*[-−–]?\s?\d+(?:\.\d+)?\s*$/.test(inside)) matters = (factor || after[0] === '(') && (/[-−–]/.test(inside) || (/[\d)]$|^$/.test(before.slice(-1)) || after[0] === '(') && /[=+×÷]/.test(text));
-    else if (/[\p{L}\p{N})\uFFFC]\s*[-−–—+]\s*[\p{L}\p{N}(.√\uFFFC]/u.test(inside)) matters = /[×÷*·⋅/]\s*$|[\d)]\s+x\s+$/.test(before) || (!(low < high) && (factor || /(?<!\p{Lu})[-−–—+]\s*$/u.test(before) || /^(?:\s*[×÷*·⋅/]|\s+x\s+[\d(]|[\p{L}\d(])/u.test(after) || (/\d\s$/.test(before) && /=/.test(after))));
-    else if (/\d\s*[×÷*·⋅/]|[×÷*·⋅/]\s*\d/.test(inside)) matters = factor || /[÷/]\s*$/.test(before) || (/[×*·⋅]\s*$/.test(before) && !/[÷/]/.test(inside));
+    if (/^\s*[-−–]?\s?\d+(?:\.\d+)?\s*$/.test(inside)) // "5(3) =", "f(-3)"
+      matters = (factor || after[0] === '(') && (/[-−–]/.test(inside) || (/[\d)]$|^$/.test(before.slice(-1)) || after[0] === '(') && /[=+×÷]/.test(text));
+    else if (/[\p{L}\p{N})\uFFFC]\s*[-−–—+]\s*[\p{L}\p{N}(.√\uFFFC]/u.test(inside)) // "2 × (4 + 3)", "10 - (4 + 3)", "(x + 2)(x - 1)"
+      matters = /[×÷*·⋅/]\s*$|[\d)]\s+x\s+$/.test(before) || (!(low < high) && (factor || /(?<!\p{Lu})[-−–—+]\s*$/u.test(before) || /^(?:\s*[×÷*·⋅/]|\s+x\s+[\d(]|[\p{L}\d(])/u.test(after) || (/\d\s$/.test(before) && /=/.test(after))));
+    else if (/\d\s*[×÷*·⋅/]|[×÷*·⋅/]\s*\d/.test(inside)) // "24 ÷ (4 × 2)"
+      matters = factor || /[÷/]\s*$/.test(before) || (/[×*·⋅]\s*$/.test(before) && !/[÷/]/.test(inside));
     if (!matters || !isMath(inside)) return [];
     if (left === '(' && right === ')' && !inside.includes('\uFFFC')) return [{ from, to, words: [] }];
     // No equation reaches over a blank, so there each bracket is put in words.
@@ -101,12 +104,12 @@ function groupings(text: string): Lost[] {
   });
 }
 
-/** Shapes that a voice passes over, and what to call them. It does say □, ■, △ and •. */
-const SHAPE: Record<string, string> = { '●': 'dot', '⬤': 'dot', '○': 'circle', '◯': 'circle', '★': 'star', '☆': 'white star', '▲': 'triangle', '◇': 'diamond' };
+/** Shapes that a voice passes over, and what to call them. It does say □, ■, △, • and 🍎. */
+const SHAPE: Record<string, string> = { '●': 'dot', '⬤': 'dot', '○': 'circle', '◯': 'circle', '★': 'star', '☆': 'white star', '▲': 'black triangle', '▼': 'upside-down triangle', '◇': 'diamond', '◊': 'diamond', '♡': 'heart' };
 export const SHAPES = Object.keys(SHAPE).join('');
 const ANY = new RegExp(`[\\^|{}[\\]~·(!'’"”∆˚\\\\${SHAPES}]`); // most lines have none of them
-/** Three of them side by side, the same or not. */
-export const ROW = new RegExp(`[${SHAPES}](?:\\s?[${SHAPES}]){2}`);
+/** Three shapes side by side, also with some that are said: "▲ △ ▲ △" */
+export const ROW = new RegExp(`[■-◿${SHAPES}](?:\\s?[■-◿${SHAPES}]){2}`);
 const ONLY_SHAPES = new RegExp(`^[\\s\uFFFC]*[${SHAPES}][\\s\uFFFC${SHAPES}]*$`);
 /** "●●●" and "● ● ●", but "●●● ●●" are two. */
 const SAME = new RegExp(`([${SHAPES}])(?:\\1+|(?: \\1)+)?`, 'gu');
@@ -115,7 +118,7 @@ const IN_SUM = new RegExp(`[${SHAPES}]\\s?[-−–—+=×÷<>]|[-−–—+=×÷
 export const COUNTS = /\b(?:how many|count|counting|numbers?|more|fewer|less|compare|equal|add|total|altogether|in all|fraction|pattern|next)\b/i;
 
 /** The words of a line without its number and the names of shapes: nothing of "3. ●● ____ dots". */
-export const besideShapes = (text: string) => text.replace(/^\s*\(?(?:\d{1,3}|\p{L})[.)]\s|\b(?:dots|circles|stars|triangles|diamonds|shapes)\b/giu, '');
+export const besideShapes = (text: string) => text.replace(/^\s*\(?(?:\d{1,3}|\p{L})[.)]\s|\b(?:dots|circles|stars|triangles|diamonds|hearts|shapes)\b/giu, '');
 
 /** Shapes to count or to work with: "How many? ● ● ● ● ●", "●●● + ●● =" and "★ + 5 = 12", but not "★★★ Bonus ★★★", "○ 6 ○ 8" or "● How many cells?" */
 function shapes(text: string): Lost[] {
@@ -166,7 +169,7 @@ function isSum(math: string, before: string, after: string, asked: boolean): boo
   // "A = 90 - 100" and "90 - 100 = A" are grades. "3 - 5 = 2 points" and "Ages 3 - 5 = ____" are ranges, but "3 - 5 = ____" is none.
   if (/^\p{Lu}[-–+]?$|\d(?:\s\p{L}+|\p{L}{2,})$/u.test(name) || /^\p{Lu}/u.test(result)) return false;
   if (number(low) < number(high) && ((!asked && !name) || /^[^-−–\uFFFC]/.test(result) || /^\s*\p{L}{3}/u.test(after))) return false;
-  if (/[×÷⋅<>≤≥≠≈±√]|[+*=]\s?[-−–—$£€]*\s?[\p{L}\p{N}(|.√∞?■-◿★☆⬤\uFFFC]/u.test(math)) return true;
+  if (/[×÷⋅<>≤≥≠≈±√]|[+*=]\s?[-−–—$£€]*\s?[\p{L}\p{N}(|.√∞?■-◿★☆⬤♡\p{Extended_Pictographic}\uFFFC]/u.test(math)) return true;
   if (/=$/.test(math)) return !/^\s*\p{L}(?![.)])/u.test(after); // not "0 - 2 = low", but "b)" is the next question
   // "9 - 4 ____", "What is 9 - 4?", "Subtract: 9 - 4" and "b) 7y - y", but not "pages 5 - 7 ____", "5a - 5c" or a lone "21 - 14", which may be a score
   const [, sum = '', end] = /^([^\uFFFC]*[\p{L}\p{N})])\s*(\?|(?::|is|equals)?\s*\uFFFC|[.,;]?\s*$)/u.exec(math + after) ?? [];
@@ -215,7 +218,7 @@ export function lostDashes(line: string, start: number, end: number): Lost[] {
   return Array.from(math.matchAll(/[-–—]/g)).flatMap(({ 0: sign, index }): Lost[] => {
     const at = start + index;
     const [left, right] = [line.slice(Math.max(start, at - 20), at), line.slice(at + 1, Math.min(end, at + 21))];
-    if (!/^\s?[-−–—$£€√∠(|[]*\s?[\p{L}\p{N}.∞?■-◿★☆⬤\uFFFC]/u.test(right)) return [];
+    if (!/^\s?[-−–—$£€√∠(|[]*\s?[\p{L}\p{N}.∞?■-◿★☆⬤♡\p{Extended_Pictographic}\uFFFC]/u.test(right)) return [];
     const lost = (words: string[] | undefined, minus = false): Lost[] => (words ? [{ from: at, to: at + 1, words, ...(minus && { minus }) }] : []);
     if (/(?:^|[-−–—+=×÷*·⋅/<>≤≥≠±([{|√,])\s?$/.test(left)) {
       if (!index && /^\s/.test(right)) return isRow && (MATH.test(math) || /^\s[$£€]?[\d.,]+\s*$/.test(line.slice(at + 1))) ? lost(['minus']) : []; // "- 5 + 3 =" and "- 19" may be lines with a bullet, and "- 5 apples" is one
