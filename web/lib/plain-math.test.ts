@@ -20,6 +20,23 @@ test("an equation made without asking is the one the teacher's own form starts w
   }
 });
 
+test("signs that belong to a number stay in the sum, and the next sign is a plus or a minus", () => {
+  for (const [line, found, words] of [
+    ["1. [3! + 2] × 4 = ", "[3! + 2] × 4 =", "open bracket 3 factorial plus 2 close bracket times 4 equals"],
+    ["What is (n + 1)! if n = 3?", "(n + 1)!", "open paren n plus 1 close paren factorial"],
+    ["(40° + 25°) × 2 = ", "(40° + 25°) × 2 =", "open paren 40 degrees plus 25 degrees close paren times 2 equals"],
+    ["(½ + ¼) × 2 = ", "(½ + ¼) × 2 =", "open paren one half plus one fourth close paren times 2 equals"],
+    ["(8 - 3)% of 20 = ", "(8 - 3)%", "open paren 8 minus 3 close paren percent"],
+    ["$20 - ($5 + $3) = ", "$20 - ($5 + $3) =", "dollar sign 20 minus open paren dollar sign 5 plus dollar sign 3 close paren equals"],
+    ["Use F = (9/5)C + 32.", "F = (9/5)C + 32", "F equals nine fifths times C plus 32"],
+    ["A = (1/2)bh", "A = (1/2)bh", "A equals one half times b h"],
+  ]) {
+    const parts: Part[] = [{ type: "text", text: line }];
+    assert.deepEqual([typedMath(parts).map(({ text }) => text), heard(typedPlain(parts))], [[found], words], line);
+  }
+  for (const line of ["Use (1/2) cup of sugar.", "Cut (3/4) in half.", "Do problems (5-7)!", "I am so happy (really)!"]) assert.deepEqual(typedMath([{ type: "text", text: line }]), [], line);
+});
+
 test("bars inside bars are read in pairs", () => {
   assert.equal(heard(typedPlain([{ type: "text", text: "Solve ||x - 3| - 5| = 2." }])), "the absolute value of the absolute value of x minus 3 minus 5 equals 2");
 });

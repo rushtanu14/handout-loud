@@ -116,6 +116,25 @@ test('brackets in a sum of numbers go with the one press, and the ones in algebr
   for (const line of ['Expand 3(x + 2).', 'Expand 3[x + 2].', 'f(-3) = ____', '(4 + 3)/7 = ____', '2 x (4 + 3) = ____', '12 (3 + 4) = ____', '____ + (3 + 2) = 10']) assert.deepEqual([groups(p(run(line))).sure.filter(({ kind }) => kind !== 'boxes'), groups(p(run(line))).yours.map(({ problem }) => problem.code)], [[], ['typed-math']], line);
 });
 
+test('a formula in words keeps its minus signs, its bars and the brackets that change it', () => {
+  const signs = (line: string) => groups(p(run(line))).yours.flatMap(({ problem }) => (problem.code === 'sign' ? [problem.ready!.map(({ line }) => line)] : problem.code === 'no-place' ? [] : [[problem.code]]));
+  const [open, close] = ['left parenthesis', 'right parenthesis'];
+  for (const [line, ready] of [
+    ['Speed = distance ÷ (time 2 – time 1)', `Speed = distance ÷ ${open} time 2 minus time 1 ${close}`],
+    ['Percent change = (new - old) / old x 100', `Percent change = ${open} new minus old ${close} / old x 100`],
+    ['Percent error = |measured – accepted| ÷ accepted × 100', 'Percent error = start absolute value measured minus accepted end absolute value ÷ accepted × 100'],
+    ['Perimeter = 2 × (length + width)', `Perimeter = 2 × ${open} length + width ${close}`], ['Perimeter = 2(length + width)', `Perimeter = 2 ${open} length + width ${close}`],
+    ['Density = mass ÷ (length × width × height)', `Density = mass ÷ ${open} length × width × height ${close}`], ['Take (last speed – first speed) ÷ time.', `Take ${open} last speed minus first speed ${close} ÷ time.`],
+    ['Profit = income – cost – tax', 'Profit = income minus cost minus tax'], ['Final price = price + (price × 0.08) – coupon', 'Final price = price + (price × 0.08) minus coupon'],
+    ['(3 apples + 2 apples) × 4 = 20', `${open} 3 apples + 2 apples ${close} × 4 = 20`], ['(★ + 5) × 2 = 14', `${open} star + 5 ${close} × 2 = 14`], ["(6' + 4') × 2 = 20", `${open} 6 feet + 4 feet ${close} × 2 = 20`],
+  ]) assert.deepEqual(signs(line).map(([likeliest]) => likeliest), [ready], line);
+  // Here the brackets change nothing, or the dash is only a pause.
+  for (const line of [
+    'Average = (sum of numbers) ÷ (how many)', 'Total cost = (adult tickets × $8) + (child tickets × $5)', 'Red + (blue + yellow) = brown', 'Tax = (price × 0.08) + 2', 'Bring snacks (chips + dip) / drinks', 'Group work – (pens + paper)',
+    'Do problems 1-5 (odd + even)', 'Force = mass × acceleration – learn it', 'Density = mass ÷ volume – units: g/mL', '1 foot = 12 inches – learn it', 'Name: Ana | Date – Period | Room', 'Vocabulary (noun – person, place, or thing) × 5', 'Read (pages 3 – end) / discuss',
+  ]) assert.deepEqual(signs(line), [], line);
+});
+
 test('a bold line becomes a heading without asking only where it can be nothing else', () => {
   const bold = (text: string) => p(run(text, '<w:b/>'));
   const real = (line: string, level: number) => p(run(line), `<w:pStyle w:val="Heading${level}"/>`);

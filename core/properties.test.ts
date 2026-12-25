@@ -7,7 +7,7 @@ import { type Box, type Boxes, boxesOf } from './boxes.ts';
 import { applyFix, blockAt } from './fix.ts';
 import { groupsOf } from './groups.ts';
 import { hear, problems, review, say, sayBox, sayMath, startSpeech } from './listen.ts';
-import { hasPlaceToAnswer, withoutSpace } from './questions.ts';
+import { asks, hasPlaceToAnswer, withoutSpace } from './questions.ts';
 import { marksOf } from './marks.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
@@ -85,7 +85,7 @@ function sheet(seed: number) {
     cells.forEach((row, r) => row.forEach((content, c) => {
       if (content || (corner && r + c === 0)) return;
       emptyCells++;
-      const numbered = (next: string) => /^<w:p><w:pPr><w:numPr>/.test(next);
+      const numbered = (next: string) => /^<w:p><w:pPr><w:numPr>/.test(next) || asks(next.replace(/<[^>]*>/g, ' '));
       if ([...row, ...(cells[r - 1] ?? [])].some(numbered)) mayBeLeft++; // after the last question of a grid, or next to b), c) and d)
     }));
     return `<w:tbl>${cells.map((row, r) => `<w:tr>${r === 0 && random() < 0.4 ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${row.map((content) => `<w:tc>${content || p('')}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
@@ -96,7 +96,8 @@ function sheet(seed: number) {
     return p(run(`${word} ${more}`, '<w:b/>'));
   };
   const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : random() < 0.2 ? bold(deep) : paragraph());
-  const body = (random() < 0.5 ? p(run(mark()), style('Heading1')) : '') + some(7, () => block(2));
+  const written = (random() < 0.5 ? p(run(mark()), style('Heading1')) : '') + some(7, () => block(2));
+  const body = /<w:(?:t|drawing)[ >]/.test(written) ? written : written + p(run(mark())); // a sheet of empty cells has nothing to change
   const bytes = makeDocx(body, [['good', 'hyperlink', 'https://example.org/?a=1&b="2"', 'External'], ['bad', 'hyperlink', 'javascript:alert(1)', 'External']]);
   const trace = {} as Trace;
   return { bytes, trace, worksheet: readDocx(bytes, DOMParser, trace), marks, blanks, mathBlanks, emptyCells, mayBeLeft, random, below, pick };
@@ -129,8 +130,10 @@ const freeze = <T>(value: T): T => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) Object.values(Object.freeze(value)).forEach(freeze);
   return value;
 };
+/** These broke a rule once, when ten times as many were tried: signs inside brackets, a name beside an equation, a box that goes and moves the next one. */
+const ONCE = [358, 591, 632, 733, 763, 804, 1032, 1181, 1196, 1762, 2474, 2499];
 const each = (check: (s: ReturnType<typeof sheet>) => void) => {
-  for (let seed = 0; seed < RUNS; seed++) {
+  for (const seed of [...Array(RUNS).keys(), ...ONCE]) {
     try {
       const made = sheet(seed);
       freeze(made.worksheet); // so any change to the worksheet by review, toPage or a fix throws
@@ -197,7 +200,8 @@ test(`${RUNS} random worksheets: a sign nobody hears belongs to one spot, and wi
       }
       for (const { part, ready } of spots) for (const { line } of ready!) {
         const next = blockAt(applyFix(worksheet, path, { kind: 'reword', part: part!, text: line }), path) as TextBlock;
-        assert.ok(unheard(next.parts).length < unheard(parts).length, line);
+        const silent = (parts: Part[]) => unheard(parts).flatMap(({ signs }) => signs.match(/[^\p{L}\p{N}\s]/gu) ?? []).length;
+        assert.ok(silent(next.parts) < silent(parts), line);
         assert.ok(!problems(next).some((spot) => spot.code === 'sign' && wordsAround(next.parts, spot.part!)[0] === wordsAround(parts, part!)[0]), line);
       }
     }

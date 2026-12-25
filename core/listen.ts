@@ -61,6 +61,8 @@ export function sayMath(mathml: string): string {
   if (!heard.has(mathml)) heard.set(mathml, wordsFor(mathml));
   return heard.get(mathml)!;
 }
+/** After "40°", "3!" or "a′" the engine takes the next sign for one that belongs to a number: "40 degrees positive 25". Not when the two are one thing. */
+const POSTFIX = /(<(m[ni]|mtext|mrow|msup|msub)>(?:(?!<\/?\2>).)*<\/\2>|<mo>\(<\/mo>(?:(?!<mo>[()]<\/mo>).)*<mo>\)<\/mo>)(<m([oi])>[°!′″‴]<\/m\4>)(?=<mo>[-+−±]<\/mo>)/g;
 function wordsFor(mathml: string): string {
   // The engine reads "n choose k" as a column matrix and * as "asterisk"; MathCAT, which NVDA uses, says "choose" and "times".
   const speakable = mathml.replaceAll(CHOOSE[0], '<mrow>').replaceAll(CHOOSE[1], '<mo>choose</mo>').replaceAll(CHOOSE[2], '</mrow>').replace(/<mo>[*∗]<\/mo>(?!<\/msup>)/g, '<mo>×</mo>')
@@ -70,7 +72,7 @@ function wordsFor(mathml: string): string {
     .replace(/<mtext>(blank(?: \d+)?)<\/mtext>(?=<mo>[-+−±]<\/mo>)/g, '<mi>$1</mi>')
     .replace(/(?<!<m(?:sup|sub|subsup|frac)>)<mi>([fgh])<\/mi>(?=<mo>[\/÷]<\/mo>|<m[in]>|<ms)/gi, '<mtext>$1</mtext>') // else g/cm³ is "g of slash cm cubed", and mgh "m g of h"
     .replace(/<\/mn>(?=<mrow><mo>\(<\/mo>(?:<mo>−<\/mo>)?<mn>[^<]*<\/mn><mo>\)<\/mo><\/mrow><mo>[+−×÷⋅]<\/mo>(?:<\/\w+>)*$)/, '</mn><mo>×</mo>'); // else "2(4) + ____" is "2 4 plus"
-  return SRE.toSpeech(speakable);
+  return SRE.toSpeech(speakable.replace(POSTFIX, '<mrow>$1$3</mrow>')).replaceAll('percent sign', 'percent');
 }
 
 const LINE_BREAK = '\uE000'; // a private character no worksheet uses
@@ -441,7 +443,7 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
   const parts = Array.from(textBlocks(worksheet.blocks), ({ block }) => block.parts).flat();
   const hues = [...new Set(parts.flatMap((i) => (i.type === 'text' ? [i.colour, i.mark] : [])))].filter((hue) => hue !== undefined);
   const looks = new Set((['line', 'bold', 'italic', 'struck'] as const).filter((look) => parts.some((i) => i.type === 'text' && i[look] && i.text.trim())));
-  const usedNames = namesIn(Array.from(textBlocks(worksheet.blocks), ({ block }) => flatText(block.parts)));
+  const usedNames = namesIn(Array.from(textBlocks(worksheet.blocks), ({ block }) => flatText(block.parts.map((p): Part => (p.type === 'math' ? { type: 'text', text: '=' } : p))))); // a line with an equation has math, whoever typed it
   // With no title, the first line that looks like a heading is most likely the title. "Part B" goes on the level of "Part A".
   let above = worksheet.blocks.some((b) => b.kind === 'heading' && b.level <= 1) ? 1 : 0;
   const levels = new Map(worksheet.blocks.flatMap((b) => (b.kind === 'heading' && partOf(b) ? [[partOf(b), b.level]] : [])));

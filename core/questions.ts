@@ -291,7 +291,7 @@ function isRoomyCell(table: TableBlock, row: number, column: number): boolean {
   return !rows.some((cells, r) => cells.some((_, c) => (r === row || (r > row && c === column)) && isEmptyCell(table, r, c)));
 }
 
-const isAsking = ([first]: Block[]) => !!first && first.kind !== 'table' && (numbered(first) || (asks(words(first)) && !/^answers?\b/i.test(words(first))));
+const isAsking = ([first]: Block[]) => !!first && first.kind !== 'table' && (numbered(first) || (asks(words(first)) && !/^(?:answers?\b|name:)/i.test(words(first))));
 const isToFill = (table: TableBlock, r: number, c: number) => isEmptyCell(table, r, c) || (table.rows[r][c].some(hasBlank) && !isAsking(table.rows[r][c]));
 /** "____ | 1. osmosis | ____ | 2. mitosis": the place for each question, or "T   F", stands before it. */
 export function placesFirst(table: TableBlock, r: number): boolean {

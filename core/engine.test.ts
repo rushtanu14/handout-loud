@@ -72,6 +72,9 @@ const KNOWN: [name: string, omml: string[], heard: string][] = [
   ['short words teachers write', [r('sinθ='), frac(r('opp'), r('hyp'))], 'sine theta equals opp over hyp'],
   ['words in a fraction', [r('speed='), frac(r('distance'), r('time'))], 'speed equals distance over time'],
   ['a blank before a sign', [r('□+7=10')], 'blank plus 7 equals 10'],
+  ['angles', [r('40°+25°=65°')], '40 degrees plus 25 degrees equals 65 degrees'],
+  ['a sign after a factorial', [r('(n+1)!-2+3!-1')], 'open paren n plus 1 close paren factorial minus 2 plus 3 factorial minus 1'],
+  ['percent', [r('50%-10%')], '50 percent minus 10 percent'],
 ];
 test(`${KNOWN.length} equations: Word math -> MathML -> the exact words expected, and the page's gate lets each through`, () => {
   for (const [name, omml, heard] of KNOWN) {
