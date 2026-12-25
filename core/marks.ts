@@ -106,7 +106,7 @@ export function marksOf(blocks: Block[], boxes: Boxes): Map<Box, { mark: string;
       } else if (!own && !line.boxes.length && (b.kind === 'heading' || ((sectionTitle(b) || b.title || !line.above) && !/[.?!:]["”’)\]]*$/.test(text)))) {
         if (!isChore(text)) {
           const isOwn = titled ? b === titled : !titles.length && b.kind !== 'heading';
-          // A line that only looks like a heading takes the place of the last one, as it will once the teacher makes it one.
+          // A line that only looks like a heading takes the place of the last one, but not of a "Chapter 2" on level 1, which it stands under.
           const level = isOwn ? 0 : b.kind === 'heading' ? b.level : Math.max(titles.length - 1, 2);
           titles = titles.slice(0, level);
           titles[level] = line.words;
