@@ -24,7 +24,6 @@ export interface Strip {
 /** How wide the sheet is where there is room. A page as Word makes them has print of about 17 pixels then. */
 export const WIDE = 760;
 const SHORT = 36; // a strip that stands beside the words, not on them
-const LEAST = 7; // a colon is only 4 wide, and the digits beside it stay in sight. A press near a strip opens it too
 
 /** What the browser drew for a node, piece by piece. An equation or a picture is one piece. */
 function piecesOf(node: Node): DOMRect[] {
@@ -83,8 +82,9 @@ function startOf(element: Element, scale: number): number {
 export function measure({ lines, cells, outside, wide }: Drawing, sheet: Element) {
   const zero = sheet.getBoundingClientRect();
   const scale = zero.width / wide;
-  // How high a strip is, how far the box that takes its place goes over it, and how far a box stays off the lines of its cell. On a smaller sheet they get smaller with the print.
-  const [STRIP, ROOM, CELL] = [18, 1, 3].map((size) => (size * zero.width) / WIDE);
+  // How high a strip is, how wide it is at least, how far the box that takes its place goes over it, and how far a box stays off the lines of its cell. On a smaller sheet they get smaller with the print.
+  // A colon is only 4 wide, and the digits beside it stay in sight. A press near a strip opens it too.
+  const [STRIP, LEAST, ROOM, CELL] = [18, 7, 1, 3].map((size) => (size * zero.width) / WIDE);
   /** On whole pixels. To the sides it is never less than asked for, or the end of a line to write on would look out. */
   function at(left: number, top: number, width: number, height: number): Rect {
     const from = Math.floor(left - zero.left);
