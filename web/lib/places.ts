@@ -58,7 +58,11 @@ function rowsOf(what: Range | Element): DOMRect[] {
 function lettersOf({ words, elements }: DrawnLine, [from, to]: [number, number]): DOMRect[] {
   const range = document.createRange();
   const some = words.filter((word) => word.from < to && word.to > from);
-  if (!some.length) return elements.flatMap((element) => (rowsOf(element).length ? rowsOf(element) : element.getBoundingClientRect())); // lines to write on, which have no letters
+  if (!some.length) {
+    const rows = elements.flatMap((element) => (rowsOf(element).length ? rowsOf(element) : element.getBoundingClientRect())); // lines to write on, which have no letters
+    const { right, top, height } = rows.at(-1)!;
+    return words.length ? [new DOMRect(right + 6, top, SHORT, height)] : rows; // the rest of the paper after "7 × 8 = ____  6 × 9 =" or "1."
+  }
   const edge = ({ node, from }: DrawnLine["words"][number], at: number, end: boolean) => {
     if (node instanceof Text) range[end ? "setEnd" : "setStart"](node, Math.min(Math.max(at - from, 0), node.length));
     else range[end ? "setEndAfter" : "setStartBefore"](node);

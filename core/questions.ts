@@ -1,7 +1,7 @@
 // Which lines are open questions with no space to answer, so the student page can add a box.
 // These are rules of thumb: the teacher can change every one with the 'answer-space' fix.
 import { flatText, ONLY_TICKS, TICKS } from './text.ts';
-import type { Block, Letters, Picture, Problem, TableBlock, TextBlock } from './types.ts';
+import type { Block, Letters, Part, Picture, Problem, TableBlock, TextBlock } from './types.ts';
 
 const ORDERS =
   'explain|describe|define|list|name|state|give|calculate|compute|find|solve|evaluate|simplify|expand|factor(?:i[sz]e)?|prove|show|compare|contrast|discuss|predict|justify|identify|write|translate|summari[sz]e|suggest|outline|estimate|convert|work out|balance|conjugate|determine|draw|sketch|graph|plot|label|differentiate|integrate|round|answer|correct|choose|circle|select|underline|match|rewrite|analy[sz]e|say|tell|put(?=\\b.{0,80}\\bin\\b.{0,20}\\border\\b)';
@@ -76,13 +76,26 @@ export const lettered = (b: TextBlock) => !!b.sub || (b.list ? /Letter$/.test(b.
 const numbered = (b: Block | undefined) => !!b && b.kind !== 'table' && b.kind !== 'heading' && !!label(b);
 /** "5 + 7 =" */
 export const isSum = (b: Block | undefined) => !!b && b.kind !== 'table' && b.kind !== 'heading' && /=\s*$/.test(words(b));
-/**
- * The gaps to write in after the sums of a line: "7 × 8 =        6 × 9 =". Not in "x =   5", which is one alone, nor before the 5 of "2 + 3 =   5     4 + 1 =   5".
- * A sum alone on its line gets a box below it.
- */
-export function sumGaps(text: string): { start: number; end: number }[] {
-  if ((text.match(/=(?=\s*(?:_|\t|$)|\s{3})/g) ?? []).length < 2) return [];
-  return Array.from(text.matchAll(/(?<==)(?:[ \u00a0]*\t\s*|[ \u00a0]{3,})(?!\s|[\d.,/]*\d(?:\t|\s{2}|\s*$))/g), ({ 0: gap, index }) => ({ start: index, end: index + gap.length }));
+/** A line, part by part, with \uFFFC for a place to write and "=" for an equation of Word that ends in it. */
+const lettersOf = (parts: Part[]) => parts.map((p) => (p.type === 'text' ? p.text : p.type === 'blank' ? '\uFFFC' : p.type === 'math' && /=<\/mo>(?:<\/\w+>)+$/.test(p.mathml) ? '=' : ' '));
+/** The gap after "7 × 8 =", but not the one before the 15 of "7 + 8 =   15     9 + 4 =   13". */
+const SUM_GAP = /(?<==)([ \u00a0]*\t\s*|[ \u00a0]{3,})(?!\s|[\d.,/]*\d(?:\t|\s{2}|\s*$))/;
+/** Two sums or more on one line have a place each: "7 × 8 =        6 × 9 =". One alone gets a box below it. */
+export function cutSums(parts: Part[]): Part[] {
+  const line = lettersOf(parts);
+  if ((line.join('').match(/=(?=\s*(?:[\uFFFC\t]|$)|\s{3})/g) ?? []).length < 2) return parts;
+  return parts.flatMap((part, k) => {
+    if (part.type !== 'text') return part;
+    const before = line[k - 1]?.endsWith('=') ? '=' : '';
+    const cut = (before + part.text).split(SUM_GAP).map((text, i): Part => (i % 2 ? { type: 'blank', raw: text, n: 0 } : { ...part, text: i ? text : text.slice(before.length) }));
+    return cut.filter((p) => p.type === 'blank' || (p as typeof part).text);
+  });
+}
+/** The last place of a line is often only the rest of the paper: "7 × 8 = ____  6 × 9 =" or "Name: ____  Date: ____  Period:". */
+export function lacksLast(b: Block, next?: Block): boolean {
+  if (b.kind === 'table' || (next && isLine(next))) return false;
+  const line = lettersOf(b.parts).join('');
+  return (/=\s*$/.test(line) && /=\s*\uFFFC/.test(line)) || /:\s*\uFFFC\s*[\p{L}' ]{1,20}:\s*$/u.test(line);
 }
 /** What may stand after a question: "(2 pts)", "[3]", "/4", "*" or "(Hint: look at the graph)". */
 const ASIDE = /(?<!\s)\s*(?:[([][^()[\]]*[)\]]|\/\s?\d+|\*+)\s*$/;
@@ -109,8 +122,6 @@ export const ANSWER = /^(?:your )?answers?\W*$/i;
 export const isLine = (b: Block) => hasBlank(b) && isRoom(b);
 /** Two empty lines or more under it: somebody writes there. One only sets it apart. */
 const isRoomy = (b: Block | undefined) => !!b && b.kind !== 'table' && (b.space ?? 0) > 1;
-/** The last place of a line is often only the rest of the paper: "7 × 8 = ____  6 × 9 =" or "Name: ____  Date: ____  Period:". */
-export const lacksLast = (b: Block, next?: Block) => b.kind !== 'table' && /=\s*\uFFFC.*=\s*$|:\s*\uFFFC\s*[\p{L}' ]{1,20}:\s*$/su.test(b.parts.map((p) => (p.type === 'text' ? p.text : p.type === 'blank' ? '\uFFFC' : ' ')).join('')) && !(next && isLine(next));
 const isPlace = (b: Block) => isLine(b) || (b.kind !== 'table' && ANSWER.test(words(b)));
 /** A table that only sets out places to write: "1. ____ | 2. ____" */
 export const isLines = (b: Block) => b.kind === 'table' && b.rows.flat(2).every(isLine);

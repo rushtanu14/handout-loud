@@ -1,7 +1,7 @@
 // .docx bytes -> a list of blocks. No network, no server. Pass xmldom's DOMParser in Node; browsers use their own.
 import { strFromU8, unzipSync, type Unzipped, zipSync } from 'fflate';
 import { attr, flat, HIDDEN, kid, kids, ommlToMathml, on, tag } from './omml.ts';
-import { asks, asksFor, label, lacksLast, markQuestions, sumGaps } from './questions.ts';
+import { asks, asksFor, cutSums, label, lacksLast, markQuestions } from './questions.ts';
 import { cutBlanks, flatText, LONE_LABEL, type Look, NotReadable, sameLook, textBlocks, type TextPart } from './text.ts';
 import type { Block, Hue, ListInfo, Part, Picture, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -300,7 +300,6 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       }
       // "Name:        Class:        " with nothing but room after each label.
       for (const gap of text.matchAll(/(?<=[\p{L})]:)(?:[ \u00a0]*\t[ \t\u00a0]*|[ \u00a0]{5,})(?=$|[\p{L}' ]{1,20}:)/gu)) spots.push({ start: gap.index, end: gap.index + gap[0].length });
-      spots.push(...sumGaps(text));
       // A dotted tab in front of a page number belongs to a table of contents.
       const lines = spots.filter((s) => s.tab === undefined || !/^\s*\d+\s*$/.test(text.slice(s.end)));
       out.push(...cutBlanks(run, () => 0, lines.map((s) => [s.start, s.end])));
@@ -360,6 +359,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       }
     }
     flush();
+    out.splice(0, Infinity, ...cutSums(out));
     // Counted within the paragraph, so a part keeps its id when something is added above it in Word.
     for (const [id, part] of out.entries()) if (part.type === 'math' || part.type === 'image') part.id = id;
     trail.lines.set(out, { p, pieces });
