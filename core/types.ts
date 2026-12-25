@@ -76,7 +76,7 @@ export type Block = TextBlock | TableBlock;
 export type ProblemCode =
   | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
   | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
-  | 'choices-or-parts' | 'sign' | 'minus'
+  | 'choices-or-parts' | 'sign' | 'minus' | 'link' | 'answer-key'
   | 'not-read' | 'outside-page';
 
 export interface Problem {
@@ -91,7 +91,7 @@ export interface Problem {
   from?: number;
   /** Where it is, for problems inside a table cell. Defaults to the block itself. */
   at?: Path;
-  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign' and 'minus': the sign, or the words between two of them. */
+  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign' and 'minus': the sign, or the words between two of them. 'link': its words. */
   found?: string;
   /** 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. */
   ready?: { means: string; line: string }[];

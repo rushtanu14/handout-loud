@@ -191,7 +191,7 @@ export function typedMath(parts: Part[]): TypedMath[] {
 }
 
 /** What counts as a number beside a dash, as a blank does: a lone "?", a shape, the signs in "½", "x⁴", "90%", "25¢", "f'(2)" and "5! -", and words such as "tens" in "8 tens - 5 tens" and "squared" in "x squared - 9 = 0". */
-const NUMBERS = /[■-◿¼-¾⅐-⅞⁰-ₜ%∞'’′″∠∆˚$£€¢_]|(?<!\S)\?(?!\S)|!(?=\s?[-−–—+=×÷*/])|(?<=\d\s?)\p{Ll}{3,}|\b(?:squared|cubed|times|plus|factorial|prime)\b/gu;
+const NUMBERS = /[■-◿★☆⬤¼-¾⅐-⅞⁰-ₜ%∞'’′″∠∆˚$£€¢_]|(?<!\S)\?(?!\S)|!(?=\s?[-−–—+=×÷*/])|(?<=\d\s?)\p{Ll}{3,}|\b(?:squared|cubed|times|plus|factorial|prime)\b/gu;
 /** The dashes of a line that a voice passes over. */
 function dashesIn(parts: Part[]): Lost[] {
   const text = flatText(parts);

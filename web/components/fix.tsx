@@ -25,6 +25,8 @@ const ADVICE: Partial<Record<ProblemCode, string>> = {
   "table-merged": "If you can, split the joined cells",
   "text-box": "Check that the words make sense at this point. If they do not, move them out of the box",
   "outside-page": "If the student needs it, move it to a line of the page itself",
+  link: "If that is not right, change the link",
+  "answer-key": "If the student should not have it, take it out",
 };
 
 const LEVELS = ["the title", "a main part", "inside a part", "", "", ""];

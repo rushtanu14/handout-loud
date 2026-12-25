@@ -213,9 +213,9 @@ test('a dash that is not said: a minus for certain, a question where it may be s
   for (const line of [
     '1. 9 - 4 = ____', '12 – 5 = ____', '5 — 3 = ____', '9-4 = ____', '3 - 5 = ____', 'Solve 2x - 1 = 9', '7 - ____ = 3', '____ - 2 = 6', 'x – 3 > 2', '–5 + 3 = ____', '-x + 3 = 5', 'x = - 5', 'y = 3x - 2', '$5.00 - $2.50 = ____', '90% - 10% = ____',
     '8 tens - 5 tens = ____ tens', '1/2 - 1/4 = ____', '¾ - ½ = ____', 'What is 9 - 4?', '9 - 4 ____', 'Subtract: 45 - 17', 'Factor x - 3.', 'b) 7y - y',
-    '8 - 3 = ?', '8 - ▲ = 3', '50¢ - 20¢ = ____', '88 - 29 ≈ ____', 'x⁴ - 1 = 0', 'x squared - 9 = 0', '"8 - 3 = 5"', 'Maya says "8 - 3 = 4." Is she right?', '∠A - 30 = 60',
+    '8 - 3 = ?', '8 - △ = 3', '50¢ - 20¢ = ____', '88 - 29 ≈ ____', 'x⁴ - 1 = 0', 'x squared - 9 = 0', '"8 - 3 = 5"', 'Maya says "8 - 3 = 4." Is she right?', '∠A - 30 = 60',
   ]) assert.deepEqual([unsaid(line), silent(line)], [['sure'], 1], line);
-  assert.deepEqual([unsaid('a) 8 - 3 = ____ b) 10 - 3 - 2 = ____'), unsaid('5! - 3 = ____')], [['sure', 'sure', 'sure'], ['sure', 'factorial']]);
+  assert.deepEqual([unsaid('a) 8 - 3 = ____ b) 10 - 3 - 2 = ____'), unsaid('5! - 3 = ____'), unsaid('8 - ▲ = 3')], [['sure', 'sure', 'sure'], ['sure', 'factorial'], ['sure', 'triangle']]);
   for (const [line, means] of [
     ['Maya has 12 – 5 apples.', 'minus or to'], ['Read pages 5 - 7.', 'to or minus'], ['Read pages 5–7.', 'to or minus'], ['A = 90 – 100', 'to or minus'], ['3 - 5 = 2 points', 'to or minus'], ['Do parts a-d.', 'to or minus'], ['Do parts A-D.', 'to or minus'],
     ['It was –5 degrees.', 'minus'], ['What is -x?', 'minus'], ['52 - 19', 'minus or to'], ['5a - 5c', 'minus or to'], ['- 5 + 3 = ____', 'minus'], ['C-14 = ____', 'minus'], // a score, parts of a question, a line with a bullet, and carbon
@@ -238,6 +238,24 @@ test('brackets without which the words say another sum: the line gets its equati
   ]) assert.deepEqual([unsaid(line), silent(line) > 1], [math, true], line);
   for (const line of ['(4 + 3) = ____', '(5 × 3) + (5 × 2) = ____', 'f(x) = 3', 'The point is (2, 3).', 'P(3, 4)', 'v(m/s)', 'A (page 4)', 'Problem 2(a)', '(3 + 2 points)', 'Name(s)', 'See Smith 12(3), 45-50.', 'CO2(g) + H2O(l)']) assert.deepEqual([unsaid(line), silent(line)], [[], 0], line);
   assert.equal(review(read(p(run('2 × (4 + 3) =')))).blocks[0].problems[0].why, 'The student hears "2 times 4 plus 3 equals", because this math is typed as plain text and its brackets are silent.');
+});
+
+test('shapes to count or to work with: each row in words, and left alone where they are only to look at or to tick', () => {
+  for (const [line, first, second] of [
+    ['How many dots are there? ● ● ● ● ●', 'How many dots are there? 5 dots', 'How many dots are there? dot dot dot dot dot'], ['Compare. ●●● and ○○', 'Compare. 3 dots and 2 circles', 'Compare. dot dot dot and circle circle'],
+    ['●●● + ●● =', '3 dots + 2 dots =', 'dot dot dot + dot dot ='], ['★ + 5 = 12', 'star + 5 = 12'], ['Each ★ = 5 books', 'Each star = 5 books'], ['What comes next? ○ ● ○ ●', 'What comes next? circle dot circle dot'],
+  ]) {
+    const [spot, ...more] = review(read(p(run(line)))).blocks[0].problems;
+    assert.deepEqual([spot?.code, spot?.ready!.map((one) => one.line), more], ['sign', second ? [first, second] : [first], []], line);
+    assert.deepEqual(review(applyFix(read(p(run(line))), [0], { kind: 'reword', part: 0, text: first })).blocks[0].problems, [], first);
+  }
+  // A row with no words beside it counts when the words next to its line say so.
+  const ready = (body: string) => review(read(body)).blocks.map(({ problems }) => problems.flatMap(({ code, ready }) => (code === 'sign' ? ready![0].line : [])));
+  assert.deepEqual(ready(['Count the stars.', '1. ★★★★ ____', '2. ★★ ____ stars', 'Name a river.', '★ ★ ★', 'Write about it.', '○○○', 'How many circles?'].map((line) => p(run(line))).join('')), [[], ['1. 4 stars '], ['2. 2 stars '], [], [], [], ['3 circles'], []]);
+  const table = (...texts: string[]) => tbl(texts.map((text) => cell(p(run(text)))));
+  assert.deepEqual(ready(p(run('Count and write the number.')) + table('●●●', '____') + p(run('Rate your work.')) + table('Reading', '★★★')), [[], ['3 dots'], [], []]);
+  for (const line of ['★★★ Bonus ★★★', 'Difficulty: ★★★☆☆', '★ ★ ★', '○ True ○ False', 'How many legs? ○ 6 ○ 8', '● How many cells are there?', '★ Challenge: 3 + 4 = 7', '5 ○ 7']) assert.deepEqual(ready(p(run(line))), [[]], line);
+  assert.equal(review(read(p(run('Count.')) + p(run('●●●')))).blocks[1].problems[0].why, 'The student hears nothing here. The sign ● is not said.');
 });
 
 test('the signs of a school worksheet are heard by the names NVDA has for them', () => {
@@ -374,11 +392,13 @@ test('every reason is short and plain, with no false claim', () => {
     [p(run(`${long} ____ ____`)), p(run('Bold title', '<w:b/>')), p(image(1, 'Picture 1', 4, 3)), p(image(2, 'Picture 2', 1.75, 0.6)), p(image(2, 'Equation', 1.75, 0.6, long)), p(math(frac(r('1'), ''))), p(run(`${long} x^2 + 2x + 1 + 3 + 4 + 5 + 6 + 7 + 8 + 9`)), p(run('Use the red line in the graph on the right.')),
       tbl([cell(p(run(long)), '<w:gridSpan w:val="3"/>')], [cell(p(run(long))), cell(p(run(long)), '<w:gridSpan w:val="2"/>')], [cell(p(run(long))), cell(p('')), cell(p(''))]), p('<w:r><w:sym w:font="Webdings" w:char="F070"/></w:r>'), p(run(long, '<w:vanish/>')),
       ...['1. Find the area.', 'a) 12', 'b) 14', '8 - 3 = ____', '2. Circle the verb.', 'a) She sings.', 'b) They ran.', `${long} {1, 2} ~ [0, 5) and ${long}`].map((l) => p(run(l))),
+      p(`<w:hyperlink r:id="rTo">${run('https://example.org')}</w:hyperlink>`), p(run('Answer key')), p(run('1. The area is 12.')),
       p(`${run('Main')}<w:r><w:drawing><wps:txbx><w:txbxContent>${p(run('Hint'))}</w:txbxContent></wps:txbx></w:drawing></w:r>`)].join(''),
+    [['rTo', 'hyperlink', 'https://example.com', 'External']],
   );
   const { blocks, file } = review(doc);
   const all = [...blocks.flatMap((b) => b.problems), ...file];
-  assert.equal(new Set(all.map((q) => q.code)).size, 17);
+  assert.equal(new Set(all.map((q) => q.code)).size, 19);
   for (const { why } of all) {
     assert.ok(why.split(/\s+/).length <= 30, `${why.split(/\s+/).length} words: ${why}`);
     assert.ok(!/[.?!] (?!The signs? .{1,20} not said\.$)[A-Z]/.test(why.replace(/"[^"]*"/g, '""')), `one sentence, and one more for a sign: ${why}`);
@@ -465,11 +485,32 @@ test('old equation-editor objects are flagged, and a described picture is not as
 
 test('a description that Word wrote by itself is asked about, one that a teacher wrote is not', () => {
   const asked = (alt: string) => problems(read(p(image(1, 'Picture 1', 4, 3, alt)) + p(run('Look'))).blocks[0]).map((q) => q.why)[0];
-  for (const alt of ['image1.png', 'IMG_2041.jpeg', 'Picture 3', 'Description automatically generated']) assert.match(asked(alt), /which does not say what the picture shows/, alt);
+  for (const alt of ['image1.png', 'IMG_2041.jpeg', 'C:\\Users\\Kim Lee\\Pictures\\IMG_2031.jpg', 'plant cell.png', 'https://example.org/cell?w=300', 'Image result for water cycle', 'See the source image', 'Picture 3', 'Description automatically generated']) assert.match(asked(alt), /which does not say what the picture shows/, alt);
   for (const tail of ['Description automatically generated', 'Description automatically generated with medium confidence', 'AI-generated content may be incorrect.']) assert.match(asked(`A graph of a line\n\n${tail}`), /"A graph of a line", which Word guessed by itself/, tail);
-  for (const alt of ['A graph of a line', 'Picture of a cell with five arrows', 'Map', 'Graph of the equation y = 2x + 1', 'The formula for water on a card: two hydrogen atoms and one oxygen atom.']) assert.equal(asked(alt), undefined, alt);
+  for (const alt of ['A graph of a line', 'Picture of a cell with five arrows', 'Map', 'A folder with the file cat.png in it', 'The logo of www.example.org', 'Graph of the equation y = 2x + 1', 'The formula for water on a card: two hydrogen atoms and one oxygen atom.']) assert.equal(asked(alt), undefined, alt);
   // The name of an equation, its code and a guess at it say none of the math.
   for (const alt of ['Equation 3', 'Formula for the area of a circle', 'v=\\frac{d}{t}', 'formula.png', 'A math equation on a white background. AI-generated content may be incorrect.']) assert.match(asked(alt), /^If this picture is an equation, the student hears only the description/, alt);
+});
+
+test('a link that says one address and opens another is asked about, with both names', () => {
+  const asked = (inner: string, target: string) => review(read(p(`${run('Go to ')}<w:hyperlink r:id="rTo">${inner}</w:hyperlink>${run(' first.')}`), [['rTo', 'hyperlink', target, 'External']])).blocks[0].problems.map(({ code, why }) => `${code}: ${why}`);
+  const evil = ['link: The student hears the address classroom.google.com, but this link opens evil.example.'];
+  for (const words of ['https://classroom.google.com', 'classroom.google.com/c/1', '(www.classroom.google.com).']) assert.deepEqual(asked(run(words), 'https://evil.example/login'), evil, words);
+  assert.deepEqual(asked(run('https://classroom.') + run('google.com', '<w:b/>'), 'https://evil.example'), evil); // one link in two looks
+  for (const [words, target] of [['https://classroom.google.com', 'https://classroom.google.com/c/1'], ['google.com', 'https://docs.google.com/document/d/1'], ['www.nasa.gov', 'https://nasa.gov/kids'], ['the menu', 'https://school.edu/menu'], ['notes.pdf', 'https://school.edu/notes.pdf'], ['Node.js', 'https://nodejs.org'], ['kim@school.edu', 'mailto:kim@school.edu'], ['https://%', 'https://school.edu']])
+    assert.deepEqual(asked(run(words), target), [], words);
+});
+
+test('a line that only names the part for the teacher is asked about, because all below it goes to the student', () => {
+  const quiz = ['# Fractions', 'Name: ____', '1. One half plus one quarter: ____', '2. One third of 12: ____'];
+  const asked = (lines: string[]) =>
+    review(read(lines.map((line) => (line.startsWith('# ') ? p(run(line.slice(2)), '<w:pStyle w:val="Heading1"/>') : p(run(line)))).join(''))).blocks.flatMap(({ block, problems }) => (problems.some(({ code }) => code === 'answer-key') ? [flatText((block as TextBlock).parts)] : []));
+  for (const line of ['# Answer Key', 'ANSWER KEY:', '# Fractions Quiz: Answer Key', 'Answers', 'Quiz 3 Key', '# Solutions', "Teacher's notes"]) assert.deepEqual(asked([...quiz, line, '1. three quarters', '2. four']), [line.replace('# ', '')], line);
+  assert.deepEqual(asked(['# The Water Cycle Answer Key', '1. What is rain? Water that falls.']), ['The Water Cycle Answer Key']);
+  for (const lines of [
+    ['Answer Key', '1. ____', '2. ____'], ['Answers', '1. ____', '2. ____'], ['Answers', 'a) one', 'b) two'], ['Write your answers here.', '1. ____'], ['Check your work with the answer key', 'Then hand it in.'], ['Read page 4 and answer key questions.', '1. What is a half?'],
+    ['# Key terms', '1. numerator'], ['Key', 'red line = river'], ['# Solutions', 'Salt water is a solution.', '1. What is a solute?'], ['# Solutions', '1. Define solute.'], ['Teacher: ____', 'Notes: ____'], ['Answer Key'],
+  ]) assert.deepEqual(asked([...quiz, ...lines]), [], lines.join(' / '));
 });
 
 test('a picture keeps its size in Word, never shows what Word hides, and is reported when a page cannot show it', () => {

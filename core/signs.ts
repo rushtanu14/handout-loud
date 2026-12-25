@@ -9,6 +9,8 @@ export interface Lost {
   words: string[];
   /** A dash that can only be a minus. One press makes it the real sign, which is said. */
   minus?: true;
+  /** It stands in a row of dots with no words beside it. They only matter when the words next to the line say to count. */
+  alone?: true;
 }
 
 const FIGURE = String.raw`(?:(?:[△∆Δ]|[Tt]riangle|[Rr]ectangle|[Qq]uadrilateral|[Pp]olygon)\s*)?`;
@@ -99,10 +101,40 @@ function groupings(text: string): Lost[] {
   });
 }
 
+/** Shapes that a voice passes over, and what to call them. It does say □, ■, △ and •. */
+const SHAPE: Record<string, string> = { '●': 'dot', '⬤': 'dot', '○': 'circle', '◯': 'circle', '★': 'star', '☆': 'white star', '▲': 'triangle', '◇': 'diamond' };
+export const SHAPES = Object.keys(SHAPE).join('');
+const ANY = new RegExp(`[\\^|{}[\\]~·(!'’"”∆˚\\\\${SHAPES}]`); // most lines have none of them
+/** Three of them side by side, the same or not. */
+export const ROW = new RegExp(`[${SHAPES}](?:\\s?[${SHAPES}]){2}`);
+const ONLY_SHAPES = new RegExp(`^[\\s\uFFFC]*[${SHAPES}][\\s\uFFFC${SHAPES}]*$`);
+/** "●●●" and "● ● ●", but "●●● ●●" are two. */
+const SAME = new RegExp(`([${SHAPES}])(?:\\1+|(?: \\1)+)?`, 'gu');
+const IN_SUM = new RegExp(`[${SHAPES}]\\s?[-−–—+=×÷<>]|[-−–—+=×÷<>]\\s?[${SHAPES}]`, 'u');
+/** The words of a line that make the row of dots beside it something to count. */
+export const COUNTS = /\b(?:how many|count|counting|numbers?|more|fewer|less|compare|equal|add|total|altogether|in all|fraction|pattern|next)\b/i;
+
+/** The words of a line without its number and the names of shapes: nothing of "3. ●● ____ dots". */
+export const besideShapes = (text: string) => text.replace(/^\s*\(?(?:\d{1,3}|\p{L})[.)]\s|\b(?:dots|circles|stars|triangles|diamonds|shapes)\b/giu, '');
+
+/** Shapes to count or to work with: "How many? ● ● ● ● ●", "●●● + ●● =" and "★ + 5 = 12", but not "★★★ Bonus ★★★", "○ 6 ○ 8" or "● How many cells?" */
+function shapes(text: string): Lost[] {
+  const [rest, isRow] = [besideShapes(text), ROW.test(text)];
+  const inSum = IN_SUM.test(text) && MATH.test(text);
+  const alone = isRow ? !/\p{L}{2}/u.test(rest) : ONLY_SHAPES.test(rest);
+  if (!inSum && !alone && !(isRow && COUNTS.test(text))) return [];
+  return Array.from(text.matchAll(SAME)).flatMap(({ 0: found, 1: shape, index: from }) => {
+    const count = found.replaceAll(' ', '').length;
+    if (count === 1 && !inSum && /^\s*$/.test(text.slice(0, from))) return []; // a bullet
+    const words = count > 1 ? [`${count} ${SHAPE[shape]}s`, Array(count).fill(SHAPE[shape]).join(' ')] : [SHAPE[shape]];
+    return [{ from, to: from + found.length, words, ...(alone && !inSum && { alone }) }];
+  });
+}
+
 /** Every sign in a line that is lost on somebody who listens, from left to right. The dashes come on top, from `lostDashes`. */
 export function lostSigns(text: string): Lost[] {
   const out: Lost[] = [];
-  if (!/[\^|{}[\]~·(!'’"”∆˚\\]/.test(text)) return out; // most lines have none of them
+  if (!ANY.test(text)) return out;
   const quotes = new Set(closing(text));
   const taken = new Uint8Array(text.length);
   const add = (one: Lost) => {
@@ -115,7 +147,7 @@ export function lostSigns(text: string): Lost[] {
       if (words) add({ from, to, words });
     }
   }
-  groupings(text).forEach(add);
+  for (const one of [...groupings(text), ...shapes(text)]) add(one);
   return out.sort((a, b) => a.from - b.from);
 }
 
@@ -134,7 +166,7 @@ function isSum(math: string, before: string, after: string, asked: boolean): boo
   // "A = 90 - 100" and "90 - 100 = A" are grades. "3 - 5 = 2 points" and "Ages 3 - 5 = ____" are ranges, but "3 - 5 = ____" is none.
   if (/^\p{Lu}[-–+]?$|\d(?:\s\p{L}+|\p{L}{2,})$/u.test(name) || /^\p{Lu}/u.test(result)) return false;
   if (number(low) < number(high) && ((!asked && !name) || /^[^-−–\uFFFC]/.test(result) || /^\s*\p{L}{3}/u.test(after))) return false;
-  if (/[×÷⋅<>≤≥≠≈±√]|[+*=]\s?[-−–—$£€]*\s?[\p{L}\p{N}(|.√∞?■-◿\uFFFC]/u.test(math)) return true;
+  if (/[×÷⋅<>≤≥≠≈±√]|[+*=]\s?[-−–—$£€]*\s?[\p{L}\p{N}(|.√∞?■-◿★☆⬤\uFFFC]/u.test(math)) return true;
   if (/=$/.test(math)) return !/^\s*\p{L}/u.test(after); // not "0 - 2 = low"
   // "9 - 4 ____", "What is 9 - 4?", "Subtract: 9 - 4" and "b) 7y - y", but not "pages 5 - 7 ____", "5a - 5c" or a lone "21 - 14", which may be a score
   const [, sum = '', end] = /^([^\uFFFC]*[\p{L}\p{N})])\s*(\?|(?::|is|equals)?\s*\uFFFC|[.,;]?\s*$)/u.exec(math + after) ?? [];
@@ -183,7 +215,7 @@ export function lostDashes(line: string, start: number, end: number): Lost[] {
   return Array.from(math.matchAll(/[-–—]/g)).flatMap(({ 0: sign, index }): Lost[] => {
     const at = start + index;
     const [left, right] = [line.slice(Math.max(start, at - 20), at), line.slice(at + 1, Math.min(end, at + 21))];
-    if (!/^\s?[-−–—$£€√∠(|[]*\s?[\p{L}\p{N}.∞?■-◿\uFFFC]/u.test(right)) return [];
+    if (!/^\s?[-−–—$£€√∠(|[]*\s?[\p{L}\p{N}.∞?■-◿★☆⬤\uFFFC]/u.test(right)) return [];
     const lost = (words: string[] | undefined, minus = false): Lost[] => (words ? [{ from: at, to: at + 1, words, ...(minus && { minus }) }] : []);
     if (/(?:^|[-−–—+=×÷*·⋅/<>≤≥≠±([{|√,])\s?$/.test(left)) {
       if (!index && /^\s/.test(right)) return isRow && (MATH.test(math) || /^\s[$£€]?[\d.,]+\s*$/.test(line.slice(at + 1))) ? lost(['minus']) : []; // "- 5 + 3 =" and "- 19" may be lines with a bullet, and "- 5 apples" is one

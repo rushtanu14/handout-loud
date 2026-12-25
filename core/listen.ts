@@ -4,8 +4,8 @@
 import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
 import { CHOOSE } from './omml.ts';
-import { ADVICE, ANSWER, columnOf, FORM_WORDS, isFrame, isGrid, label, listsOf, namedBy, namesColumns, numberBlanks, unclearLetters } from './questions.ts';
-import { inWords, SAID } from './signs.ts';
+import { ADVICE, ANSWER, asksFor, columnOf, FORM_WORDS, hasBlank, isFrame, isGrid, isLines, isRoom, label, listsOf, namedBy, namesColumns, numberBlanks, sectionTitle, startsNew, unclearLetters } from './questions.ts';
+import { besideShapes, COUNTS, inWords, ROW, SAID, SHAPES } from './signs.ts';
 import { canShow, clip, clipAround, flatText, lostIn, placeOf, startOf, textBlocks, typedMath, wordsAround } from './text.ts';
 import type { Block, Part, Path, Picture, Problem, ProblemCode, Sound, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -20,11 +20,12 @@ export const SYMBOL: Record<string, [name: string, level: number]> = {
   '≤': ['less-than or equal to', 0], '≥': ['greater-than or equal to', 0], '≠': ['not equal to', 0], '√': ['square root', 0],
   '_': ['line', 2], '^': ['caret', 2], '-': ['dash', 2], '(': ['left paren', 2], ')': ['right paren', 2], '|': ['bar', 2], '[': ['left bracket', 2], ']': ['right bracket', 2], '{': ['left brace', 2], '}': ['right brace', 2], '~': ['tilda', 2], '·': ['middle dot', 2], '\\': ['backslash', 2], '●': ['black circle', 2], '○': ['white circle', 2],
 };
+const HAS_SHAPE = new RegExp(`[${SHAPES}]`);
 const SMALL = /[⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉₊₋]/u; // raised and lowered digits that are signs of their own
 // Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
 const PASSED_ON = new Set(['-', '(', ')']);
 /** Signs that the voice passes over, as eSpeak does, which comes with NVDA. */
-const QUIET = /^[-–—()!'’"”∆˚]+$/;
+const QUIET = new RegExp(`^[-–—()!'’"”∆˚${SHAPES}]+$`);
 const SIGNS = new RegExp(String.raw`(${SAID.source})|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|.`, 'gsu'); // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
 
 /** What is said for one letter or sign, or for a row of the same one. Nothing when the voice leaves it out. */
@@ -219,10 +220,11 @@ const LOOKS: [look: Look, direction: RegExp][] = [
 ];
 type Look = 'line' | 'bold' | 'italic' | 'struck';
 
-/** A description somebody meant. Word also writes file names there, and guesses of its own. */
-const FILE_NAME = /^\S+\.(?:png|jpe?g|gif|bmp|webp|emf|wmf|svg|tiff?)$|^(?:image|picture|img|photo|screenshot|graphic|chart|diagram)[\s_-]*\d*$/i;
+/** What a program writes when nobody described a picture: a file name or path, a web address, the words of a search for it, "Picture 3". */
+const NOT_MEANT = /\.(?:png|jpe?g|gif|bmp|webp|emf|wmf|svg|tiff?)$|^(?:https?:\/\/|www\.)\S+$|^image result for\b|^related image$|^see the source image$|^(?:image|picture|img|photo|screenshot|graphic|chart|diagram)[\s_-]*\d*$/i;
 const GUESSED = /(?<!\s)\s*(?:description automatically generated(?: with \w+ confidence)?|AI-generated content may be incorrect)\.?/gi;
-export const ownWords = (alt: string) => (FILE_NAME.test(alt) ? '' : alt.replace(GUESSED, '').trim());
+/** A description somebody meant. */
+export const ownWords = (alt: string) => (NOT_MEANT.test(alt) ? '' : alt.replace(GUESSED, '').trim());
 /** Words that say what a picture shows. A few of them, such as "Quadratic formula", only name an equation, and its code says nothing to a listener. */
 const describes = (alt: string) => ownWords(alt) === alt && !/mathtype|[\\^{}]/i.test(alt) && (/=|\bequals?\b/i.test(alt) || alt.split(/\s+/).length > 10);
 
@@ -231,6 +233,15 @@ function looksLikeEquation({ alt, name, ole, inches: [wide, high] = [0, 0] }: Pi
   if (/^(?:equation|mathtype)/i.test(ole ?? '') || /equation|formula|mathtype|\\frac|\\sqrt/i.test(`${alt} ${name}`)) return true;
   // shortcut: a size guess, so it only asks the teacher; measure it on real worksheets before trusting it more
   return !ownWords(alt) && high > 0 && high <= 0.8 && wide <= 5 && wide / high >= 1.8;
+}
+
+const ADDRESS = /^(?:https?:\/\/|www\.)\S+|^[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|edu|gov|us|uk|ca|io)(?:[/?#]\S*)?$/i;
+/** The site a web address belongs to: school.edu for "https://www.school.edu/menu" and "(school.edu/menu)". Nothing for "the menu", "notes.pdf" or "Node.js". */
+function siteOf(words: string): string | undefined {
+  const [address] = ADDRESS.exec(words.replace(/^[\s<(["“]+|[\s>)\]"”.,;:!?]+$/g, '')) ?? [];
+  try {
+    return address && new URL(address.replace(/^(?!https?:)/i, 'https://')).hostname.replace(/^www\./, '');
+  } catch {} // "https://%"
 }
 
 interface Around {
@@ -242,10 +253,12 @@ interface Around {
   hues?: string[];
   /** The other looks that words in the worksheet have. */
   looks?: Set<Look>;
+  /** The words of the table or next to the line ask to count something. */
+  counts?: boolean;
 }
 
 /** What goes wrong in one block. */
-export function problems(block: Block, { level = 2, path = [], hues = [], looks }: Around = {}): Problem[] {
+export function problems(block: Block, { level = 2, path = [], hues = [], looks, counts }: Around = {}): Problem[] {
   const out: Problem[] = [];
   const flag = (code: ProblemCode, why: string, more?: Partial<Problem>) => out.push({ code, why, ...(path.length > 1 && { at: path }), ...more });
   if (block.box) flag('text-box', 'A floating box starts here, so the student may hear it at the wrong moment, after the paragraph it is attached to.');
@@ -256,7 +269,7 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks 
     if (title) flag('table-no-header', `The student hears the title "${clip(title)}" as the name of every column, because it stands in the first row.`);
     if (spans.slice(names).some((row) => row.some(([wide, high]) => wide > 1 || high !== 1))) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
     const lists = listsOf(block);
-    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
+    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks, counts }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
     return out;
   }
   const { parts } = block;
@@ -299,20 +312,29 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks 
     const found = text.slice(at, at + pen[1].length);
     flag('needs-pen', `"${found}" needs a pen, and on the student page the student can only type.`, { part: partAt(at), found });
   }
+  const hrefOf = (part?: Part) => (part?.type === 'text' ? part.href : undefined);
+  for (const [part, i] of parts.entries()) {
+    const href = hrefOf(i);
+    if (!href || hrefOf(parts[part - 1]) === href) continue; // a link with a bold word in it is one link
+    const end = parts.findIndex((other, k) => k > part && hrefOf(other) !== href);
+    const found = flatText(parts.slice(part, end < 0 ? undefined : end));
+    const [says, opens] = [siteOf(found), siteOf(href)];
+    if (says && opens && !`.${says}`.endsWith(`.${opens}`) && !`.${opens}`.endsWith(`.${says}`)) flag('link', `The student hears the address ${says}, but this link opens ${opens}.`, { part, found });
+  }
   const struck = parts.findIndex((i) => i.type === 'text' && i.struck && /[\p{L}\p{N}]/u.test(i.text));
   if (struck >= 0) {
     const found = flatText([parts[struck]]).trim();
     flag('needs-look', `"${clip(found)}" is crossed out, but the student hears it like any other words.`, { part: struck, found });
   }
-  for (const { code, why, ...more } of lostWords(block)) flag(code, why, more);
+  for (const { code, why, ...more } of lostWords(block, counts)) flag(code, why, more);
   return out;
 }
 
 /** The spots for the math and the signs that are lost in a line: one for each piece of typed math, one for each minus, and one for all other signs in words that are replaced together. */
-function lostWords(block: TextBlock): Problem[] {
+function lostWords(block: TextBlock, counts?: boolean): Problem[] {
   const { parts } = block;
   const typed = typedMath(parts);
-  const lost = lostIn(parts).filter(({ from, to }) => !typed.some(({ start, end }) => from >= start && to <= end));
+  const lost = lostIn(parts).filter(({ from, to, alone }) => (counts || !alone) && !typed.some(({ start, end }) => from >= start && to <= end));
   if (!typed.length && !lost.length) return [];
   const text = flatText(parts);
   const letters = text.replaceAll('\uFFFC', ' ').split('');
@@ -325,7 +347,7 @@ function lostWords(block: TextBlock): Problem[] {
   const why = (at: number, signs: string[]) => {
     const near = Math.max(0, at - 400); // enough for the words that are shown, also of a line as long as a page
     const words = clip(sayWords(clipAround(heard.slice(near, at + 400), at - near)));
-    return `The student hears "${words}"${/[.?!]$/.test(words) ? '' : '.'} The sign${signs.length > 1 ? `s ${signs.slice(0, -1).join(', ')} and ${signs.at(-1)} are` : ` ${signs[0]} is`} not said.`;
+    return `The student hears ${words ? `"${words}"${/[.?!]$/.test(words) ? '' : '.'}` : 'nothing here.'} The sign${signs.length > 1 ? `s ${signs.slice(0, -1).join(', ')} and ${signs.at(-1)} are` : ` ${signs[0]} is`} not said.`;
   };
   const place = (at: number) => { const [part, from] = placeOf(parts, at); return { part, from }; };
   const dashes = Array.from(text.matchAll(/[-−–—]/g), ({ index }) => index); // a mended one still counts, so the next one keeps its id
@@ -368,6 +390,30 @@ function lettersProblem(blocks: Block[], i: number, at?: Path): Problem[] {
   return [{ code: 'choices-or-parts', why, letters, ...(at && { at }) }];
 }
 
+const FOR_TEACHER = /\banswer keys?\b|\bteacher(?:['’]?s|s['’])? notes?\b|\b(answers|solutions|key(?=\W*$))\b/gi;
+const SHEET = /^(?:worksheets?|quiz|test|exam|homework|practice|review|unit|lesson|chapter|part|section|page|version|for|to|the|and|\d+|\p{L})$/iu;
+/** A line that only names the part for the teacher: "Answer Key", "Fractions Quiz: Answers", but not "Key terms", "Check the answer key" or "Answers" over lines to write on. */
+function keyProblem(blocks: Block[], i: number): Problem[] {
+  const block = blocks[i];
+  const text = block.kind === 'table' ? '' : flatText(block.parts);
+  const found = Array.from(text.matchAll(FOR_TEACHER));
+  if (!found.length || label(block as TextBlock)) return [];
+  const words = (text: string) => text.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+  const name = blocks.slice(0, 5).flatMap((b, k) => (b.kind === 'table' || k === i ? [] : words(flatText(b.parts)))); // the name of the worksheet stands in one of its first lines
+  if (!(sectionTitle(block) && /\banswer key\W*$/i.test(text)) && !words(text.replace(FOR_TEACHER, ' ')).every((word) => SHEET.test(word) || name.includes(word))) return [];
+  const next = blocks.findIndex((b, k) => k > i + 1 && startsNew(b));
+  const under = blocks.slice(i + 1, next < 0 ? undefined : next);
+  const labelOf = (b?: Block) => (b && b.kind !== 'table' ? label(b) : '');
+  const isKey = () => {
+    if (found.some(([, unsure]) => !unsure)) return under.some((b) => (b.kind === 'table' ? !isLines(b) : b.kind === 'picture' || !isRoom(b)));
+    // "Answers" may also stand over room to write, "Solutions" over questions about salt water, and "Key" beside a map.
+    const asked = blocks.slice(0, i).filter((b) => asksFor(b) || b.answer);
+    if (!asked.length || !under.length || asksFor(under[0]) || under.some(hasBlank)) return false;
+    return labelOf(under[0]) ? asked.some((b) => labelOf(b) === labelOf(under[0])) : /answers/i.test(text);
+  };
+  return isKey() ? [{ code: 'answer-key', why: 'Everything under this line goes to the student too.' }] : [];
+}
+
 /** "Part" for "Part B" and "Part B: Graphs". */
 const partOf = (block: Block) => (block.kind === 'table' ? undefined : /^\s*(\p{L}+) (?:\d+|[A-Z])\s*(?:[:.–-]|$)/u.exec(flatText(block.parts))?.[1]);
 
@@ -379,13 +425,20 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
   // With no title, the first line that looks like a heading is most likely the title. "Part B" goes on the level of "Part A".
   let above = worksheet.blocks.some((b) => b.kind === 'heading' && b.level <= 1) ? 1 : 0;
   const levels = new Map(worksheet.blocks.flatMap((b) => (b.kind === 'heading' && partOf(b) ? [[partOf(b), b.level]] : [])));
+  const texts = worksheet.blocks.map((block) => Array.from(textBlocks([block]), ({ block }) => besideShapes(flatText(block.parts))).join(' '));
+  /** Whether the words of a table or the nearest ones above or below a line ask to count. Other rows of dots are passed over. */
+  const counts = (i: number) => HAS_SHAPE.test(texts[i]) && (COUNTS.test(texts[i]) || [-1, 1].some((step) => {
+    let k = i + step;
+    while (k in texts && (ROW.test(texts[k]) || !/\p{L}{2}/u.test(texts[k]))) k += step;
+    return COUNTS.test(texts[k] ?? '');
+  }));
   const blocks = worksheet.blocks.map((block, i) => {
     if (block.kind === 'heading') above = block.level;
     const level = Math.min(levels.get(partOf(block)) ?? (above ? Math.max(2, above) : 1), 6);
     // Floating boxes in a row are one question to the teacher, not one for each line in them.
-    const found = problems(block, { level, path: [i], hues, looks }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
+    const found = problems(block, { level, path: [i], hues, looks, counts: counts(i) }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
-    return { block, path: [i], problems: [...found, ...lettersProblem(worksheet.blocks, i)] };
+    return { block, path: [i], problems: [...found, ...lettersProblem(worksheet.blocks, i), ...keyProblem(worksheet.blocks, i)] };
   });
   const file: Problem[] = [
     ...worksheet.lost.map((t) => ({ code: 'not-read' as const, why: `The student hears nothing for this, because it could not be read: "${clip(t)}".`, found: t })),
