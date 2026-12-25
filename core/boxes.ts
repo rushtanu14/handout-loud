@@ -149,7 +149,7 @@ export function boxesOf(blocks: Block[]): Boxes {
     // A line that is only a blank, or a long one, is for more than a word or two. About 80 underscores fill a line in Word.
     const alone = b.parts.every((q) => q === part || (q.type === 'text' && !q.text.trim()));
     const lines = part.raw.split('\n').reduce((sum, line) => sum + Math.max(1, Math.round(line.length / 80)), 0);
-    const rows = alone || part.raw.length >= 40 ? Math.min(lines, MOST_ROWS) : 0;
+    const rows = part.large ? 4 : alone || part.raw.length >= 40 ? Math.min(lines, MOST_ROWS) : 0;
     const places = b.parts.filter((q) => q.type === 'blank');
     if (room) return add(part, roomName(mark, places.indexOf(part), places.length), rows);
 

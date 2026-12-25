@@ -90,6 +90,8 @@ One press is only for what is certain, because a blind student cannot see that t
 - **Choices or parts.** Lines a), b) and c) under a question share one box if they are choices, and get a box each if they are
   parts. Where the words do not show which, as in "What is the verb?" over three lines, the teacher is asked. A box that was set
   by hand stays.
+- **Side by side.** Problems on one line, such as "1) x + 4 = 9    2) 2x = 10", get a box each. Press the line, and you can make
+  its boxes large, so there is room to show the steps.
 - **None** for titles and for directions over a list of questions, such as "II. True or false? Circle T or F."
 - **No boxes here.** A table or a line that is no place to answer, such as a calendar, loses its boxes with one press and gets
   them back with another.
