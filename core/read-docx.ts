@@ -2,7 +2,7 @@
 import { strFromU8, unzipSync, type Unzipped, zipSync } from 'fflate';
 import { attr, flat, HIDDEN, kid, kids, ommlToMathml, on, tag } from './omml.ts';
 import { asks, asksFor, label, markQuestions } from './questions.ts';
-import { cutBlanks, flatText, LONE_LABEL, type Look, NotReadable, sameLook, textBlocks, type TextPart } from './text.ts';
+import { cutBlanks, flatText, LONE_LABEL, type Look, NotReadable, PRICE_OR_PAGE, sameLook, textBlocks, type TextPart } from './text.ts';
 import type { Block, Hue, ListInfo, Part, Picture, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 export { NotReadable };
@@ -300,8 +300,8 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       }
       // "Name:        Class:        " with nothing but room after each label.
       for (const gap of text.matchAll(/(?<=[\p{L})]:)(?:[ \u00a0]*\t[ \t\u00a0]*|[ \u00a0]{5,})(?=$|[\p{L}' ]{1,20}:)/gu)) spots.push({ start: gap.index, end: gap.index + gap[0].length });
-      // A dotted tab in front of a page number belongs to a table of contents.
-      const lines = spots.filter((s) => s.tab === undefined || !/^\s*\d+\s*$/.test(text.slice(s.end)));
+      // A dotted tab in front of a page number belongs to a table of contents, in front of a price to a menu.
+      const lines = spots.filter((s) => s.tab === undefined || !PRICE_OR_PAGE.test(text.slice(s.end)));
       out.push(...cutBlanks(run, () => 0, lines.map((s) => [s.start, s.end])));
       run = [];
       spots = [];
