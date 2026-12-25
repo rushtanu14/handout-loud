@@ -392,15 +392,16 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await left(page, 2).waitFor();
     }));
 
-  test("on the finish the second half of a double click presses no button", () =>
+  test("the second half of a double click on Finish saves nothing", () =>
     visit({}, async (page) => {
       const saved: string[] = [];
       page.on("download", (file) => saved.push(file.suggestedFilename().replace(/^.*\./, "")));
       await open(page);
       await finish(page);
-      await button(page, "Save the page for the student").dblclick();
+      const { x, y } = (await button(page, "Save the page for the student").boundingBox())!;
+      await page.mouse.click(x + 9, y + 9); // at once, wherever the button comes up
       await Promise.all([page.waitForEvent("download", (file) => file.suggestedFilename().endsWith(".docx")), button(page, "Save the Word file").click()]);
-      assert.deepEqual(saved, ["html", "docx"]);
+      assert.deepEqual(saved, ["docx"]);
     }));
 
   test("the finish says what is still missing, with the way there", () =>

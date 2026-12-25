@@ -4,7 +4,7 @@ import { boxesOf } from "../../core/boxes.ts";
 import { toPage } from "../../core/page.ts";
 import { clip, textBlocks } from "../../core/text.ts";
 import type { Worksheet } from "../../core/types.ts";
-import { Forget } from "@/components/kept";
+import { Forget, useReady } from "@/components/kept";
 import { NoBox } from "@/components/no-box";
 import { Button } from "@/components/ui/button";
 import { type Open, useDesk } from "@/lib/desk";
@@ -117,6 +117,7 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
     }
   }
 
+  const ready = useReady();
   /** A long list would push the buttons out of sight, so most of it opens on request. */
   const shown = left.length > 4 ? 3 : left.length;
   const list = (spots: Spot[]) => (
@@ -135,8 +136,8 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
   const others = asIs.flatMap((spot) => (spot.path.length || !spot.problem!.found ? [] : [`"${clip(spot.problem!.found, 6)}" ${whereOf(spot)}`]));
   return (
     <div className="grid max-w-[760px] grid-cols-[minmax(0,1fr)] gap-x-9 gap-y-8 min-[1024px]:max-w-none min-[1024px]:grid-cols-[608px_minmax(0,1fr)] min-[1176px]:grid-cols-[760px_minmax(0,1fr)]">
-      {/* First for the keyboard and on a phone, and on the right where there is room. It comes up where the teacher pressed Finish, so the second half of a double click is no press of its buttons. */}
-      <section aria-labelledby="hand-out" onClickCapture={(event) => event.detail > 1 && event.stopPropagation()} className="grid grid-cols-[minmax(0,1fr)] content-start gap-4 text-lg wrap-anywhere min-[1024px]:order-1">
+      {/* First for the keyboard and on a phone, and on the right where there is room. */}
+      <section aria-labelledby="hand-out" className={`grid grid-cols-[minmax(0,1fr)] content-start gap-4 text-lg wrap-anywhere min-[1024px]:order-1 ${ready ? "" : "pointer-events-none"}`}>
         <h2 id="hand-out" ref={title} tabIndex={-1} className="text-[2.125rem] leading-[1.1] font-bold">
           {left.length ? `Ready, except for ${left.length === 1 ? "1 thing" : `${left.length} things`}` : "The student page is ready"}
         </h2>
