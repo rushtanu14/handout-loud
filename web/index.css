@@ -152,19 +152,79 @@
     }
   }
 
-  @media (min-width: 900px) and (max-width: 1199px) and (min-height: 30rem) {
-    .over-sheet {
-      position: fixed;
-      right: 1rem;
-      bottom: calc(var(--under) - 0.875rem);
-      z-index: 5;
-      width: 372px;
-      max-height: calc(100dvh - var(--under) - 1rem);
-      overflow-y: auto;
-      border: 2px solid var(--foreground);
-      background: var(--background);
-      padding: 0.5rem 1rem 1rem;
+  /* The sheet, and the column that stays in sight while it goes by. It lies over the side of the sheet where there is no room for both. */
+  .bench {
+    display: grid;
+  }
+  .bench > * {
+    grid-area: 1 / 1;
+  }
+  .column {
+    align-self: start;
+    justify-self: end;
+    position: sticky;
+    top: 1rem;
+    z-index: 5;
+    width: 372px;
+    max-height: calc(100dvh - var(--under) + 0.5rem); /* down to the band */
+    overflow-y: auto;
+    border: 2px solid var(--foreground);
+    background: var(--background);
+    padding: 0.5rem 1rem 1.5rem;
+  }
+  /* Then the sheet slides to the left until the strip that is open or has the focus ends beside the column. */
+  @media (max-width: 1199px) {
+    .sheet {
+      translate: clamp(100vw - 1208px, 100vw - 452px - var(--right), 0px); /* at most until all of the sheet is beside it */
     }
+    .sheet.moves {
+      transition: translate 200ms var(--ease-out);
+    }
+  }
+  /* From here on there is room for a whole picture on the sheet, and its form does not repeat it. */
+  @media (min-width: 1024px) {
+    .bench form img {
+      display: none;
+    }
+  }
+  @media (min-width: 1200px) {
+    .bench {
+      grid-template-columns: 760px minmax(0, 1fr);
+      column-gap: 2.25rem;
+    }
+    .column {
+      grid-column: 2;
+      justify-self: stretch;
+      width: auto;
+      border: 0;
+      margin: -8px -8px 0;
+      padding: 8px 8px 1.5rem; /* room for the ring around what has the focus */
+    }
+  }
+
+  /* From 1200 pixels the form of a spot hangs from a line of ink that starts at its strip. The sheet knows the place of the strip, so both scroll with it. */
+  .ink-line {
+    position: absolute;
+    border-top: 2px solid var(--ink);
+  }
+  .ink-line.moves {
+    animation: draw 200ms var(--ease-out) backwards;
+    transform-origin: 0 0;
+  }
+  .hung {
+    position: absolute;
+    width: min(408px, 100vw - 837px); /* the gap and the column, and 17 pixels for a bar to scroll with */
+    border-top: 2px solid var(--foreground);
+    padding: 0.625rem 0 var(--under) 2.25rem;
+  }
+  .hung.moves > * {
+    animation: appear 220ms var(--ease-out) backwards;
+  }
+  .hung > * {
+    scroll-margin-top: 4rem; /* the strip is above the line */
+  }
+  @keyframes draw {
+    from { transform: scaleX(0); }
   }
 
   /* Domed paving, the kind that marks the edge of a platform. The first picture holds two rows of 16 domes, as Safari leaves a thin line where one picture meets the next. The second holds one dome. */
@@ -290,10 +350,10 @@
     animation: rise 200ms var(--ease-out) var(--wait) backwards;
   }
   .sink {
-    animation: sink 220ms var(--ease-out) forwards;
+    animation: sink 220ms var(--ease-out) var(--wait) forwards;
   }
   .appear {
-    animation: appear 220ms var(--ease-out) backwards;
+    animation: appear 220ms var(--ease-out) var(--wait) backwards;
   }
   @keyframes rise {
     from { opacity: 0; transform: translateY(5px); }

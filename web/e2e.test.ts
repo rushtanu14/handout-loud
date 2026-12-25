@@ -7,13 +7,13 @@ import { strFromU8, unzipSync } from "fflate";
 import type { Frame, Page } from "playwright-core";
 import { readDocx } from "../core/read-docx.ts";
 import { image, makeDocx, p, run as words } from "../core/sample.ts";
-import { base, button, close, finish, hasFocus, left, openFile, openNext, openSample, PICTURE, passesAxe, sheet, skip, start, tabTo, visit } from "./testing.ts";
+import { base, button, close, finish, hasFocus, left, openFile, openNext, openSample, PICTURE, passesAxe, sheet, skip, start, strip, tabTo, visit } from "./testing.ts";
 
 const AREAS = sheet("Areas", ...[1, 2, 3].flatMap((n) => [`${n}. Find the area of square ${n}.`, "a) 12 cm", "b) 14 cm"]), "4. Open the valve.", PICTURE);
 const goOn = (page: Page) => button(page, "Back to the sheet").click();
 
 async function describePicture(page: Page, text: string) {
-  await button(page, "Picture with no description").first().click();
+  await strip(page, "Picture with no description").first().click();
   await page.getByLabel("What does the picture show?").fill(text);
   await button(page, "Use this description").click();
 }
@@ -89,25 +89,15 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await tabTo(button(page, "Try the sample"), "Shift+Tab");
       await keyboard.press("Enter");
       await hasFocus(page.getByRole("heading", { name: "Sample worksheet.docx" }));
-      await tabTo(button(page, "Fix the first one"));
+      await tabTo(page.getByRole("checkbox", { name: "1 equation" }));
+      await keyboard.press("Space"); // this one by hand
+      await tabTo(button(page, "Do these 9"), "Shift+Tab");
       await keyboard.press("Enter");
 
       const next = async () => {
         await hasFocus(button(page, "Next spot"));
         await keyboard.press("Enter");
       };
-      await hasFocus(button(page, "Put in all 8 boxes"));
-      await keyboard.press("Enter");
-      await next();
-      await hasFocus(page.locator("math-field")); // it already holds the math from the file
-      const { nodes } = await (await page.context().newCDPSession(page)).send("Accessibility.getFullAXTree");
-      const names = nodes.flatMap(({ name, description }) => [name?.value, description?.value]);
-      assert.ok(names.includes("The equation: x squared minus 5 x plus 6 equals 0"));
-      assert.deepEqual(names.filter((name) => /</.test(name)), []); // the library would read its own markup out
-      await keyboard.press("Enter");
-      await next();
-      await hasFocus(button(page, "Make it a level 2 heading"));
-      await keyboard.press("Enter");
       await next();
       await hasFocus(page.getByLabel("What does the picture show?"));
       await keyboard.type("Distance in meters against time in seconds.");
@@ -135,13 +125,19 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await empty.waitFor({ state: "detached" });
       assert.equal(await formula.getAttribute("aria-label"), "The equation: v equals d over t"); // what is there now, not what it started with
       await keyboard.press("Enter");
+      await next(); // nothing is left but what had no tick
+      await hasFocus(page.locator("math-field")); // it already holds the math from the file
+      const { nodes } = await (await page.context().newCDPSession(page)).send("Accessibility.getFullAXTree");
+      const names = nodes.flatMap(({ name, description }) => [name?.value, description?.value]);
+      assert.ok(names.includes("The equation: x squared minus 5 x plus 6 equals 0"));
+      assert.deepEqual(names.filter((name) => /</.test(name)), []); // the library would read its own markup out
+      await keyboard.press("Enter");
       await hasFocus(button(page, "Finish"));
-      await page.locator("p[role=status]", { hasText: /^Fixed\. The student now hears: .+ That was the last one\.$/ }).waitFor();
-      await tabTo(button(page, "Undo the last change to line 13"));
+      await page.locator("p[role=status]", { hasText: /^Fixed\. The student now hears "1\. Use the formula .+" That was the last one\.$/ }).waitFor();
+      await tabTo(button(page, "Undo the last change to line 4"));
       await keyboard.press("Enter");
       await hasFocus(page.locator("math-field"));
       await left(page, 1).waitFor();
-      await keyboard.type("v=d/t");
       await keyboard.press("Enter");
       await hasFocus(button(page, "Finish"));
       await keyboard.press("Enter");
@@ -205,7 +201,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
         await openSample(page);
         await passesAxe(page, "worksheet");
         for (const spot of ["Math typed as plain text", "Only looks like a heading", "Picture with no description", "Needs color to follow", "Maybe a picture of an equation"]) {
-          await button(page, spot).click();
+          await strip(page, spot).click();
           await page.locator("form [data-leave]").waitFor();
           await passesAxe(page, spot);
           if (spot.startsWith("Picture")) assert.equal(await page.locator("form img").evaluate((picture) => getComputedStyle(picture).backgroundColor), "rgb(255, 255, 255)"); // black lines on a see-through background
@@ -253,7 +249,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
         await openSample(page);
         await check(page, "worksheet");
         for (const spot of ["Math typed as plain text", "Picture with no description"]) {
-          await button(page, spot).click();
+          await strip(page, spot).click();
           await page.locator("form [data-leave]").waitFor();
           await check(page, spot);
         }
@@ -280,7 +276,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await openFile(page, "Biology.docx", sheet("Look at the cell.", PICTURE, "1. Which part makes energy?"));
       await describePicture(page, "An animal cell.");
       await openFile(page, "History.docx", sheet("Study the map.", PICTURE, "1. Name a river."));
-      await button(page, "Picture with no description").click();
+      await strip(page, "Picture with no description").click();
       await page.getByLabel("What does the picture show?").fill("A map of Eur");
       await everything(page);
       await openSample(page);
@@ -293,7 +289,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await left(page, 1).waitFor(); // the picture is described, and the answer has no box yet
       await page.goto(base);
       await goBack(page, "History.docx").click();
-      await button(page, "Picture with no description").click();
+      await strip(page, "Picture with no description").click();
       assert.equal(await page.getByLabel("What does the picture show?").inputValue(), "A map of Eur"); // typed, and not used yet
       await page.getByRole("link", { name: "Handout Loud, start page" }).click();
       await page.getByText(/^1 spot done, last open .+ [AP]M$/).first().waitFor();
@@ -632,13 +628,13 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await describePicture(page, "A river with two bends.");
       await button(page, "Points to a place on the page").first().click();
       await reword("Use Figure 1:"); // the blank after these words stays
-      await button(page, "Next spot").click();
-      await button(page, "Put in all 2 boxes").click();
-      await button(page, "Next spot").click();
+      await openNext(page);
       await hasFocus(page.locator("math-field"));
       await button(page, "Use this equation").click();
-      await button(page, "Next spot").click();
+      await openNext(page);
       await reword("Look at Figure 1.");
+      await openNext(page); // what one press could have done comes last
+      await button(page, "Put in all 2 boxes").click();
       await finish(page);
 
       const [download] = await Promise.all([page.waitForEvent("download"), word.click()]);
@@ -660,7 +656,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await page.getByText("x squared equals 9").first().waitFor();
 
       await openFile(page, "Rivers.docm", Buffer.from(makeDocx(p(words("Look at the graph on the right."))))); // dropped on the page, a file with macros opens too
-      await button(page, "Points to a place on the page").click();
+      await strip(page, "Points to a place on the page").click();
       await reword("Look at Figure 1.");
       await finish(page);
       const [macros] = await Promise.all([page.waitForEvent("download"), word.click()]);
@@ -673,7 +669,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       const says = (text: string) => page.locator("p[role=status]", { hasText: text }).waitFor();
       await openFile(page, "Areas.docx", AREAS);
       await left(page, 7).waitFor(); // three questions with a) and b), a box for each of them, and the picture
-      await tabTo(button(page, "Fix the first one"));
+      await tabTo(button(page, "Next spot"));
       await keyboard.press("Enter");
       await page.getByText("Are a) and b) choices, or parts to answer one by one?").waitFor();
       const guess = button(page, "Choices, one box");
@@ -711,7 +707,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await button(page, "Choices or parts?").first().click();
       await button(page, "Choices, one box").click();
       await button(page, "Same for the 2 others like it").click();
-      await button(page, "Picture with no description").click();
+      await strip(page, "Picture with no description").click();
       await button(page, "Leave it as it is").click();
       await finish(page);
       await hasFocus(end("Ready, except for 3 things"));
