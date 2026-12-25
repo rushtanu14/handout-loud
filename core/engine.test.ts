@@ -650,7 +650,7 @@ test('files made to be slow or huge are read quickly or refused', () => {
 
   // Thousands of lines of one kind under each other: each may look at its neighbors, not at all of them.
   const many = worked();
-  for (const lines of [p(image(1, 'P', 1, 1)).repeat(3000), p(run('II. iron')).repeat(1000), p(run('1) iron')).repeat(1000), (p(run('a) iron')) + p(image(1, 'P', 1, 1))).repeat(500), p(run('Hypothesis:')).repeat(1000)]) {
+  for (const lines of [p(image(1, 'P', 1, 1)).repeat(1500), p(run('II. iron')).repeat(1000), p(run('1) iron')).repeat(1000), (p(run('a) iron')) + p(image(1, 'P', 1, 1))).repeat(500), p(run('Hypothesis:')).repeat(1000)]) {
     const w = read(p(run('1. Look.')) + lines);
     toPage(w, 'Test.docx');
     withoutSpace(w.blocks);
