@@ -451,10 +451,10 @@ function copyOf(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; fix: Fix | 
       return mathml; // it was in the file before, and nothing was done to it
     }
   }
-  /** Everything a worksheet says, without the ids and what only the student page has. A dead link may go with the words it was on. */
+  /** Everything a worksheet says, without the ids and what only the student page has, such as what the number of a line makes of it. A dead link may go with the words it was on. */
   const essence = ({ lang, blocks, lost, elsewhere }: Worksheet, gone: Set<string | null>) =>
     JSON.stringify([lang, blocks, lost.filter((words) => !gone.has(words) && !words.startsWith('link to ')), elsewhere], (key, value) => {
-      if (!value || ['id', 'n', 'checked', 'answer'].includes(key)) return;
+      if (!value || ['id', 'n', 'checked', 'answer', 'part', 'sub'].includes(key)) return;
       if (key === 'mathml') return asWord(value);
       if (key === 'src') return value.length;
       if (typeof value === 'string') return clean(value);

@@ -27,6 +27,8 @@ const ADVICE: Partial<Record<ProblemCode, string>> = {
   "text-box": "Check that the words make sense at this point. If they do not, move them out of the box",
   "not-read": "If the student needs it, write it out on a line of the page",
   "outside-page": "If the student needs it, move it to a line of the page itself",
+  link: "If that is not right, change the link",
+  "answer-key": "If the student should not have it, take it out",
 };
 
 const LEVELS = ["the title", "a main part", "inside a part", "", "", ""];
@@ -64,6 +66,7 @@ export function FixForm(props: FormProps) {
   if (problem.code === "equation-picture") return <Equation {...props} typed={[]} other={<Button onClick={() => setDescribing(true)}>It is not an equation</Button>} />;
   if (problem.code === "typed-math") return <Equation {...props} typed={(block as TextBlock).parts} />;
   if (problem.code === "equation-unsure") return <Equation {...props} typed={[]} />;
+  if (problem.code === "minus") return <Form {...props} action="Make it a minus sign" onSubmit={() => props.onFix({ kind: "minus", part: problem.part!, from: problem.from! })}>{() => null}</Form>;
   return (
     <Form {...props} asks={advice}>
       {() => (
@@ -279,7 +282,7 @@ function Reword({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   const found = problem.found!;
   useEffect(() => {
-    const at = text.indexOf(found);
+    const at = first ? -1 : text.indexOf(found); // in a ready line the sign is in words, and another one like it may be fine
     if (at >= 0) field.current!.setSelectionRange(at, at + found.length);
   }, []);
   const write = (text: string) => {
@@ -293,18 +296,19 @@ function Reword({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
       other={
         second && (
           <Button
+            className="max-w-full whitespace-normal"
             onClick={() => {
               write((text === second.line ? first : second).line);
               field.current!.focus();
             }}
           >
-            {`Here it means "${(text === second.line ? first : second).means}"`}
+            {`Here it means "${clip((text === second.line ? first : second).means)}"`}
           </Button>
         )
       }
       onSubmit={() => {
         if (!text.trim()) return "Type the new words first.";
-        if (text.includes(found)) return `The line still says "${found}". Change those words, or leave the line as it is.`;
+        if (text.split(found).length >= words.split(found).length) return `The line still says "${found}". Change those words, or leave the line as it is.`;
         onFix({ kind: "reword", part: problem.part!, text: before + text.trim() + after });
       }}
       onLeave={onLeave}

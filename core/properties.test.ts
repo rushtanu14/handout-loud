@@ -20,7 +20,7 @@ const RUNS = 300;
 before(() => startSpeech());
 
 const HOSTILE = ['<script>alert(1)</script>', '"><img src=x onerror=alert(1)>', '</textarea></main><h1>', "' onfocus='alert(1)", '<!--', ']]>', '&lt;b&gt;', 'javascript:alert(1)', '${alert(1)}', '</style><style>*{}', '<math><mi>', '\\u003cb>', 'data-name'];
-const WORDS = ['What', 'Explain', 'why', 'the', 'river', 'x', '=', '12', 'cell?', 'Name:', '1.', 'a)', 'B.', 'Solve', 'speed.', 'red line', 'true or false', '(', '-', '~p', '4 · 3', '[2, 5)', '{1, 2}', 'x^2', '|y|', '|', '[3]'];
+const WORDS = ['What', 'Explain', 'why', 'the', 'river', 'x', '=', '12', 'cell?', 'Name:', '1.', 'a)', 'B.', 'Solve', 'speed.', 'red line', 'true or false', '(', '-', '~p', '4 · 3', '[2, 5)', '{1, 2}', 'x^2', '|y|', '|', '[3]', '8 - 3 =', '12 – 5', '2 × (4 + 3) =', '5!', '★ + 5 =', 'How many ●●●', 'AB || CD', '|||| |', '℃.'];
 
 function sheet(seed: number) {
   let state = seed + 1;
@@ -187,11 +187,12 @@ test(`${RUNS} random worksheets: a sign nobody hears belongs to one spot, and wi
       const { parts } = block;
       const unheard = (parts: Part[]) => hear({ ...block, parts }).flatMap(({ silent, part = 0, from, to }) => (silent && from !== undefined ? [{ part, at: startOf(parts, part) + from, signs: flatText([parts[part]]).slice(from, to) }] : []));
       const spots = problems(block).filter(({ code }) => code === 'sign');
+      const minus = problems(block).filter(({ code }) => code === 'minus').map(({ part, from }) => startOf(parts, part!) + from!);
       const math = typedMath(parts);
       assert.deepEqual(problems(block).filter(({ code }) => code === 'typed-math').map(({ found }) => found), math.map(({ text }) => text));
       for (const { part, at } of unheard(parts)) {
         const mine = spots.filter((spot) => wordsAround(parts, spot.part!)[0] === wordsAround(parts, part)[0]);
-        if (!math.some(({ start, end }) => at >= start && at < end)) assert.equal(mine.length, 1, flatText(parts));
+        if (!minus.includes(at) && !math.some(({ start, end }) => at >= start && at < end)) assert.equal(mine.length, 1, flatText(parts));
       }
       for (const { part, ready } of spots) for (const { line } of ready!) {
         const next = blockAt(applyFix(worksheet, path, { kind: 'reword', part: part!, text: line }), path) as TextBlock;
@@ -217,7 +218,7 @@ test(`${RUNS} random worksheets: one press leaves nothing of what it puts right,
     for (const { was, now } of sure) assert.ok(was !== now && now, was);
     assert.deepEqual(writeDocx(bytes, fixes.map(({ path, fix }) => ({ path, fix: fix! })), DOMParser).left, []);
   });
-  assert.ok(['boxes', 'math', 'heading'].every((kind) => seen.get(kind)! > 20), JSON.stringify([...seen]));
+  assert.ok(['boxes', 'minus', 'math', 'heading'].every((kind) => seen.get(kind)! > 20), JSON.stringify([...seen]));
 });
 
 // Reads the page strictly: anything that looks like a tag has to be one the page is allowed to write.
@@ -347,7 +348,7 @@ test(`${RUNS} random equations: every one passes the page's gate unchanged and h
 
 test(`${RUNS} random worksheets: a copy of the Word file with the fixes in it reads as the fixed worksheet, and nothing else in it changes`, () => {
   /** What a worksheet says. Ids and what only the student page has are not in the file. */
-  const said = ({ lost: _, ...rest }: Worksheet) => JSON.parse(JSON.stringify(rest, (key, value) => (['id', 'n', 'checked', 'answer'].includes(key) ? undefined : Array.isArray(value) ? value.filter((part) => !part?.added) : value || undefined)));
+  const said = ({ lost: _, ...rest }: Worksheet) => JSON.parse(JSON.stringify(rest, (key, value) => (['id', 'n', 'checked', 'answer', 'part', 'sub'].includes(key) ? undefined : Array.isArray(value) ? value.filter((part) => !part?.added) : value || undefined)));
   each(({ bytes, trace, worksheet, below, pick }) => {
     const after = (steps: ReturnType<typeof anyFix>[]) => steps.reduce((now, { path, fix }) => applyFix(now, path, fix), worksheet);
     let steps: ReturnType<typeof anyFix>[] = [];

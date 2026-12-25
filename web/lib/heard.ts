@@ -1,9 +1,11 @@
 // Cuts what is heard on every line where the page has something else to show: domes where a blind student misses something, or a box to type in.
 import type { Box, Boxes } from "../../core/boxes.ts";
-import { hear, type review, say } from "../../core/listen.ts";
+import { hear, type review, sayWords } from "../../core/listen.ts";
 import type { Block, Part, Path, Problem, Sound, TextBlock } from "../../core/types.ts";
 import type { Step } from "./desk.ts";
 import type { Piece, Spot, Stop } from "./line.ts";
+
+export { sayWords };
 
 /** Two problems are the same spot when they are about the same words or picture, even after another fix moved them. Only the start says which line it is. */
 export const keyOf = (line: number, { code, at, id, found, part, nth }: Problem) => [line, code, at?.slice(1), id ?? found ?? part].join(" ") + (nth ? ` ${nth}` : "");
@@ -67,9 +69,6 @@ function spotsAt(path: Path, thing: Block | [], problems: Problem[], boxes: Boxe
     ...answers(thing, "answer"),
   ];
 }
-
-/** What the voice says for a few plain words. */
-export const sayWords = (text: string) => say({ kind: "paragraph", level: 0, list: null, title: false, parts: [{ type: "text", text }] });
 
 /** Cuts a sound at the letters where a spot starts or ends. `start` is where its part starts. Where the words before that place cannot be told apart, it stays whole. */
 function* cut(sound: Sound, start: number, letters: string, edges: number[]): Generator<Sound> {

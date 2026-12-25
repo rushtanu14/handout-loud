@@ -234,7 +234,7 @@ test('questions in a table: every one has a place to answer, also in the first r
   const names = ['Answer to 1. Solve 3x + 5 = 20', 'Answer to 2. Solve 2x - 1 = 9', 'Answer to 3. Solve x + 4 = 11', 'Answer to 4. Solve 5x = 45', 'Answer to 5. Solve 7x = 49'];
   assert.deepEqual(labels(read(grid)), names);
   // Its first row names no columns, whatever the file says, and nobody is asked which row does.
-  assert.deepEqual(review(read(grid)).blocks[0].problems, []);
+  assert.deepEqual(review(read(grid)).blocks[0].problems.map(({ code }) => code), ['minus']);
   const marked = read(grid.replace('<w:tr w:rsidR="00A1">', '<w:tr><w:trPr><w:tblHeader/></w:trPr>'));
   assert.deepEqual(labels(marked), names);
   assert.doesNotMatch(toPage(marked, 'Test.docx'), /<th\b/);

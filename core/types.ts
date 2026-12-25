@@ -83,7 +83,7 @@ export type ProblemCode =
   | 'no-box' | 'no-place' // only web/lib/missing.ts finds these two
   | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
   | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
-  | 'choices-or-parts' | 'sign' | 'gap'
+  | 'choices-or-parts' | 'sign' | 'gap' | 'minus' | 'link' | 'answer-key'
   | 'not-read' | 'outside-page';
 
 export interface Problem {
@@ -92,13 +92,13 @@ export interface Problem {
   why: string;
   /** Which part of the block it is about, when it is about one part. */
   part?: number;
-  /** The `id` of that part. */
+  /** The `id` of that part. 'minus': how many dashes stand before it on the line. */
   id?: number;
   /** Where it is, for problems inside a table cell. Defaults to the block itself. */
   at?: Path;
-  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign': the sign, or the words between two of them. 'gap': the words the gaps stand in. */
+  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign' and 'minus': the sign, or the words between two of them. 'link': its words. 'gap': the words the gaps stand in. */
   found?: string;
-  /** 'typed-math': how far into its part they start. */
+  /** 'typed-math', 'sign' and 'minus': how far into its part they start. */
   from?: number;
   /** How many problems with the same words come before it on its line. Missing for the first one. */
   nth?: number;
@@ -142,6 +142,8 @@ export type Fix =
   | { kind: 'reword'; part: number; text: string }
   /** A 'reword' of every part of the line that has a gap, in one. */
   | { kind: 'blanks'; blanks: [part: number, text: string][] }
+  /** The dash that stands so far into the part becomes the real minus sign. */
+  | { kind: 'minus'; part: number; from: number }
   | { kind: 'letters'; are: Letters }
   /** null takes out every box of the block, also the ones of its blanks or empty cells. */
   | { kind: 'answer-space'; lines: 0 | 1 | 3 | null };

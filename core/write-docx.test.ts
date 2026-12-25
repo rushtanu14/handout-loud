@@ -5,8 +5,9 @@ import { test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { startSpeech } from './listen.ts';
+import { readDocx } from './read-docx.ts';
 import { image, M, makeDocx, p, run, style } from './sample.ts';
-import type { Fix, Path } from './types.ts';
+import type { Fix, Path, TextBlock } from './types.ts';
 import { writeDocx } from './write-docx.ts';
 
 type Step = [path: number | Path, fix: Fix | null];
@@ -153,6 +154,13 @@ test('only the words that differ are written, and everything between the others 
   // Next to words that Word fills in by itself, new ones go into the words of the teacher.
   const see = (front: string, back: string) => p(`${run(front)}<w:fldSimple w:instr=" REF q1 ">${run('Figure 1 on page 2')}</w:fldSimple>${run(back)}`);
   assert.equal(fixed(see('See ', '.'), [0, reword('See also Figure 1 on page 2 first.')]), see('See also ', ' first.'));
+});
+
+test('a line can lose the number that made it the title of a part, or a choice', () => {
+  const body = ['I. Warm-up', '1. Name a river.', 'II. Short answer', '1. Why do rivers bend?', '2. Which gas is it?', '(1) oxygen', '(2) helium'].map((line) => p(run(line))).join('');
+  const { blocks } = readDocx(makeDocx(body), DOMParser);
+  assert.deepEqual([2, 6].map((i) => { const { part, sub } = blocks[i] as TextBlock; return [part, sub]; }), [[true, undefined], [undefined, true]]);
+  assert.match(fixed(body, [2, reword('Short answer')], [6, reword('or helium')]), />Short answer<.*>or helium</);
 });
 
 test('white words in a box or a shaded cell stay white, and no other words turn white', () => {

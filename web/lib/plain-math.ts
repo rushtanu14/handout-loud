@@ -1,6 +1,6 @@
 import { convertAsciiMathToLatex, convertLatexToAsciiMath, convertLatexToMathMl } from "mathlive";
 import { safeMathml } from "../../core/mathml.ts";
-import { NotReadable, type TypedMath, typedMath } from "../../core/text.ts";
+import { flatText, NotReadable, type TypedMath, typedMath } from "../../core/text.ts";
 import type { Part } from "../../core/types.ts";
 
 /** What MathLive draws but leaves out of its MathML, or writes so that it is heard as something else, and what to give it instead. */
@@ -57,7 +57,7 @@ const INSIDE = String.raw`\s*\(((?:[^()]|\([^()]*\))*)\)`;
 const ROOT = new RegExp(`(?<![a-z])root${INSIDE}${INSIDE}`, "gi");
 const FRACTION = /(?<![\w^_.)\]])([a-z]|\d+(?:\.\d+)?)\s*\/\s*([a-z]|\d+(?:\.\d+)?)(?![\w^([])/gi;
 /** "12 in^2" is no "12 is a member of", and the cm of "g/cm^3" no function. */
-const UNIT = /(?<=^|[\d/·*]\s*)(?:in(?=\^)|(?:[cdkmn]m|ft|yd|mi|mol|[km]g|lb|m[LJs]|k[NJW]|k?Pa)(?![a-z(]))/gi;
+const UNIT = /(?<=^|[\d/·*]\s*)(?:in(?=\^)|(?:[cdkmn]m|ft|yd|mi|mol|[km]g|lb|m[LJs]|k[NJW]|k?Pa|units?)(?![a-z(]))/gi;
 const INTERVAL = /\[([^()[\]]*,[^()[\]]*)\)|\(([^()[\]]*,[^()[\]]*)\]/g; // MathLive loses a bracket of [2, 5)
 
 /** Plain text to LaTeX, with what MathLive does not read by itself: d/t as a fraction, root(3)(8) as a cube root, and intervals. LaTeX, such as x^{2}, stays as it is. */
@@ -76,7 +76,7 @@ function readPlain(text: string): string {
     .replace(ROOT, (_, power, inside) => keep(`\\sqrt[${fromPlain(power)}]{${fromPlain(inside)}}`))
     .replace(INTERVAL, (_, closed, open) => keep(closed === undefined ? `(${fromPlain(open)}\\rbrack ` : `\\lbrack ${fromPlain(closed)})`))
     .replace(UNIT, (unit) => keep(`\\mathrm{${unit}}`))
-    .replace(/(?<=\d)\s*x\s*(?=\d)/g, " xx "); // "3 x 10^8" is 3 times
+    .replace(/(?<=\d)\s*x\s*(?=\d)|(?<=[\d)])\s+x\s+(?=[\d(])/g, " xx "); // "3 x 10^8" and "2 x (4 + 3)" are times, but not "2x(x + 3)"
   return convertAsciiMathToLatex(rest.replace(FRACTION, "($1)/($2)"))
     .replace(/[_^]\{#\?[^}]*\}|#\?/g, "") // the empty boxes MathLive adds after lim
     .replace(/(\\left\\l(?:brace|brack))(?=[a-z])/gi, "$1 ")
@@ -96,13 +96,14 @@ export function toPlain(latex: string): string {
   return !latex || comesBack(text) ? text : latex;
 }
 
-/** The math a teacher typed as text, with its raised and lowered letters written as ^ and _. `at` says where it starts, when a line has more than one. */
+/** The math a teacher typed as text, with its raised and lowered letters written as ^ and _. `at` says where it starts, when a line has more than one. A raised 0 is a power in "5⁰" and "x⁰ = 1", and else it stands for degrees. */
 export function typedPlain(parts: Part[], at?: TypedMath["from"]): string {
   const all = typedMath(parts);
   const typed = all.find(({ from }) => `${from}` === `${at}`) ?? all[0];
   if (!typed) return "";
   const [first, start] = typed.from;
   const [last, end] = typed.to;
+  const angle = /angle|∠|degree|°/i.test(flatText(parts));
   return parts
     .slice(first, last + 1)
     .map((part, i) => {
@@ -111,5 +112,6 @@ export function typedPlain(parts: Part[], at?: TypedMath["from"]): string {
       return part.script && text ? `${part.script === "sup" ? "^" : "_"}(${text})` : text;
     })
     .join("")
-    .replace(/([\^_])\((\w)\)/g, "$1$2");
+    .replace(angle ? /\^\([0oO]\)/g : /(?<=[\d.]\d|\))\^\(0\)|\^\([oO]\)/g, "°")
+    .replace(/([\^_])\((\w)\)(?!\d)/g, "$1$2"); // "log_(3)9" is no "log_39"
 }

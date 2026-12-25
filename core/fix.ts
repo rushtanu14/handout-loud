@@ -57,6 +57,10 @@ function fixed(worksheet: Worksheet, block: Block, fix: Exclude<Fix, { kind: 'le
     const words = reworded(block.parts.slice(from, to) as TextPart[], fix.text, !!part.struck);
     return { ...block, parts: block.parts.toSpliced(from, to - from, ...cutBlanks(words, () => ++n)) };
   }
+  if (fix.kind === 'minus') {
+    if (part?.type !== 'text' || !/[-–—]/.test(part.text[fix.from])) throw new TypeError('There is no dash here.');
+    return { ...block, parts: block.parts.with(fix.part, { ...part, text: `${part.text.slice(0, fix.from)}−${part.text.slice(fix.from + 1)}` }) };
+  }
   if (part?.type !== 'image') throw new TypeError('Only a picture can be described.');
   const described = fix.kind === 'describe' ? { alt: fix.text.trim(), decorative: false, checked: true as const } : { alt: '', decorative: true };
   return { ...block, parts: block.parts.with(fix.part, { ...part, ...described }) };

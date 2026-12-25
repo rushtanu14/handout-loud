@@ -658,13 +658,13 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     // "1." "2." "3." under each other are lines to write on.
     const lone = out.map((b) => b.kind === 'paragraph' && LONE_LABEL.test(flatText(b.parts).trim()));
     for (const [i, b] of out.entries()) if (lone[i] && (lone[i - 1] || lone[i + 1])) (b as TextBlock).parts.push(room());
-    for (const [i, b] of out.entries()) if (lacksLast(b, out[i + 1])) (b as TextBlock).parts.push(room('____'));
     // "Teacher:" alone on a line, or "Period:" at the end of the line with the name, has room after it. In a table the room is another cell.
     for (const [i, b] of out.entries()) {
       const words = b.kind === 'paragraph' ? flatText(b.parts).trimEnd() : '';
       const last = words.split(/[\t\n\uFFFC]/).at(-1)!;
       if (words.endsWith(':') && /\p{L}/u.test(last) && FORM_WORDS.test(last) && linesOnly(out[i + 1]) === undefined && (last !== words || tag(container) !== 'tc')) (b as TextBlock).parts.push(room('_'.repeat(20)));
     }
+    for (const [i, b] of out.entries()) if (lacksLast(b, out[i + 1])) (b as TextBlock).parts.push(room('____'));
     return out.filter((b, i) => {
       const above = out[i - 1];
       const words = above && above.kind !== 'table' ? flatText(above.parts).trim() : '';
