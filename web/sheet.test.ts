@@ -33,6 +33,28 @@ const HARD = Buffer.from(
 /** Places that are only the rest of the paper, so nothing in the file says where they are: after the last sum, after "Period:" and after "3." */
 const REST = sheet("1. 7 × 8 =          2. 6 × 9 =", "Name: ________ Period:", "3.", "4.", PICTURE);
 
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+const level = (n: number, format: string, text: string, more = "") => `<w:lvl w:ilvl="${n}"><w:start w:val="1"/><w:numFmt w:val="${format}"/>${more}<w:lvlText w:val="${text}"/></w:lvl>`;
+const item = (n: number, text: string) => p(run(text), `<w:numPr><w:ilvl w:val="${n}"/><w:numId w:val="1"/></w:numPr>`);
+/** What the drawn page has to be told: room without a line, numbers that go on in the next section, a dark head row as Word 2007 wrote it, and an empty text box. */
+const TOLD = Buffer.from(
+  makeDocx(
+    [
+      p(run("Name: ____ Period:")),
+      p(run("Teacher:")),
+      ...[item(0, "Rivers"), item(1, "What is a river?"), item(1, "What is a lake?"), item(0, "Weather"), item(1, "What is rain?")],
+      table([p(run("Metal"))], [p(run("Iron, ") + run("Fe", '<w:color w:val="FFFFFF"/>'))]).replace("TableGrid", "Dark").replace("</w:tblPr>", '<w:tblLook w:val="0420"/></w:tblPr>'),
+      p(run("Show your work in the box.") + floating("").replace("<wps:wsp>", '<wps:wsp><wps:spPr><a:prstGeom xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" prst="rect"/></wps:spPr>')),
+      p(run("Look at the red dot.")),
+    ].join(""),
+    [["rIdN", "numbering", "numbering.xml"]],
+    {
+      "word/numbering.xml": `<w:numbering ${W}><w:abstractNum w:abstractNumId="0">${level(0, "upperLetter", "Section %1")}${level(1, "decimal", "%2.", '<w:lvlRestart w:val="0"/>')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`,
+      "word/styles.xml": `<w:styles ${W}><w:style w:type="table" w:styleId="Dark"><w:tblStylePr w:type="firstRow"><w:rPr><w:color w:val="FFFFFF"/></w:rPr><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="1F3864"/></w:tcPr></w:tblStylePr></w:style></w:styles>`,
+    },
+  ),
+);
+
 /** Does something to the worksheet, and waits until the page is drawn again. */
 async function redrawn(page: Page, act: () => Promise<void>) {
   await page.locator("[inert] > *").evaluate((old: HTMLElement) => void (old.dataset.old = ""));
@@ -105,7 +127,7 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
   before(start);
   after(close);
 
-  for (const [name, file, count] of [["Motion.docx", SAMPLE, 14], ["Forces.docx", HARD, 29], ["Sums.docx", REST, 7]] as const) {
+  for (const [name, file, count] of [["Motion.docx", SAMPLE, 14], ["Forces.docx", HARD, 29], ["Sums.docx", REST, 7], ["Told.docx", TOLD, 8]] as const) {
     test(`every strip lies on what it is about, from the first to the last fix in ${name}`, () =>
       visit({}, async (page) => {
         await openFile(page, name, file);
@@ -193,6 +215,37 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       await one.click();
       await hasFocus(page.locator("form"));
       assert.deepEqual(await one.boundingBox(), before);
+    }));
+
+  test("the drawn page has the numbers that are heard, and the colors that decide what is heard", () =>
+    visit({}, async (page) => {
+      await openFile(page, "Told.docx", TOLD);
+      await page.locator("[data-spot]").first().waitFor();
+      const seen = await page.evaluate(() => {
+        const drawn = document.querySelector("[inert]")!.firstElementChild!.shadowRoot!;
+        const last = (list: string) => Number(list.split(" ").at(-1));
+        const numbers = [...drawn.querySelectorAll("p[class*=docx-num]")].map((p) => last(getComputedStyle(p).counterSet) + last(getComputedStyle(p, "::before").counterIncrement));
+        const colors = [...drawn.querySelectorAll("td")].slice(0, 2).map((cell) => [getComputedStyle(cell).backgroundColor, getComputedStyle([...cell.querySelectorAll("span")].at(-1)!).color]);
+        return { numbers, colors };
+      });
+      assert.deepEqual(seen.numbers, [1, 1, 2, 2, 3]);
+      assert.deepEqual(seen.colors, [["rgb(31, 56, 100)", "rgb(255, 255, 255)"], ["rgba(0, 0, 0, 0)", "rgb(255, 255, 255)"]]);
+    }));
+
+  test("the styles in a file change its own sheet and nothing around it", () =>
+    visit({ reducedMotion: "reduce" }, async (page) => {
+      /** docx-preview writes the name of a typeface into a style as it stands. */
+      const typeface = (name: string) => Buffer.from(makeDocx(p(run("1. The speed is ____ m/s.")), [["rIdT", "theme", "theme/theme1.xml"]], { "word/theme/theme1.xml": `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme><a:majorFont><a:latin typeface="${name}"/></a:majorFont></a:fontScheme></a:themeElements></a:theme>` }));
+      const look = async (name: string) => {
+        await openFile(page, "Speed.docx", typeface(name));
+        await page.locator("[data-spot]").first().waitFor();
+        return Promise.all([page.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 70 } }), page.locator("[data-spot]").screenshot()]);
+      };
+      const [header, domes] = await look("Arial");
+      const [under] = (await look("x; } :host { z-index: 9 !important } .y { color: red")).slice(1);
+      assert.ok(under.equals(domes), "the domes are gone");
+      const [covered] = await look("x; } :host { position: fixed !important; inset: 0 !important; transform: none !important; z-index: 9 !important; background: red !important } .y { color: red");
+      assert.ok(covered.equals(header), "the file lies over the header");
     }));
 
   test("the arrow keys go from line to line, and Tab goes on from there", () =>

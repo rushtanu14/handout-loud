@@ -117,9 +117,9 @@ Before a page matters, listen to it with the screen reader the student uses.
 
 ## How it works
 
-1. The browser opens the Word file and reads its text, lists, tables, pictures and equations. What Word hides, and words typed in
-   white, stay off the student page, because they may be the answers. The teacher sees a list of those, and of every part that
-   could not be read.
+1. The browser opens the Word file and reads its text, lists, tables, pictures and equations. What Word hides, and words in the
+   color of what is behind them, such as white on white, stay off the student page, because they may be the answers. The teacher
+   sees a list of those, and of every part that could not be read.
 2. Each line becomes words close to the ones NVDA passes to the voice at its default settings. Where the file has something and
    the voice has nothing, there is a spot. speech-rule-engine puts equations into words.
 3. A voice that is stored on the device reads them. Online voices are never used, because they would send the worksheet to

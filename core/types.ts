@@ -8,6 +8,8 @@ export interface Worksheet {
   lost: string[];
   /** Text outside the page body: [where, text]. */
   elsewhere: [where: string, text: string][];
+  /** What the Word copy still holds and the page does not show. Missing when it holds neither. */
+  keeps?: ('comments' | 'tracked changes')[];
 }
 
 export type Hue = 'red' | 'orange' | 'brown' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink' | 'grey';
@@ -15,12 +17,12 @@ export type Hue = 'red' | 'orange' | 'brown' | 'yellow' | 'green' | 'blue' | 'pu
 export type Part =
   /** `colour` and `mark` are the text and highlight colours the teacher gave these words. `line` is an underline, `struck` a line through them. */
   | { type: 'text'; text: string; bold?: boolean; italic?: boolean; struck?: boolean; script?: 'sup' | 'sub'; line?: boolean; href?: string; colour?: Hue; mark?: Hue }
-  /** `raw` is what stood in the file: ruled lines under each other are one blank, with a line of `raw` for each. `n` is different for every blank and never changes. */
-  | { type: 'blank'; raw: string; n: number }
+  /** `raw` is what stood in the file: ruled lines under each other are one blank, with a line of `raw` for each. `n` is different for every blank and never changes. `added` is room without a line in the file, as after "Teacher:". */
+  | { type: 'blank'; raw: string; n: number; added?: true }
   /** `id` is different for every picture and equation of a paragraph. It stays the same when a fix moves the parts of a line around. */
   | { type: 'math'; id?: number; mathml: string; problems: string[] }
   | {
-      type: 'image'; id?: number; alt: string; name: string; src: string | null; inches?: [wide: number, high: number]; ole?: string; decorative: boolean;
+      type: 'image'; id?: number; alt: string; name: string; src: string | null; inches?: [wide: number, high: number]; ole?: string; href?: string; decorative: boolean;
       /** The teacher described it, so it is not asked about again. */
       checked?: true;
       /** Shares of the picture that Word hides at each edge. It is not shown until they are cut off, because they may hold the answers. */

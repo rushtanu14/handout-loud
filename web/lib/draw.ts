@@ -42,6 +42,8 @@ const LOOK = `
   .docx > footer { padding-top: 14px; }
   .docx .floating { margin: 6px 0; padding: 4px 10px; border: 1px solid #77766f; }
   .docx .floating td { padding: 1px 7px; border: 1px solid #77766f; }
+  .docx .floating td:empty { width: 160px; height: 40px; }
+  .docx .floating td:empty:only-child { border: 0; }
   .docx .picture { display: inline-block; overflow: hidden; }
   .docx .picture > img { display: block; }
   .docx .unshown { padding: 14px 18px; border: 1px solid #77766f; }`;
@@ -52,6 +54,8 @@ const LOOK = `
  * No letters are ever compared.
  */
 const NUMBER = /\uE0F0(\d+)\uE0F1/;
+/** The room after "Teacher:", where the file has no line. It is as wide as a strip of domes. */
+const ROOM = "\u00A0".repeat(8);
 
 /**
  * The file that was drawn last, with a number in the place of every photo, and the address of each photo by its number as
@@ -80,20 +84,36 @@ export async function draw(file: Open["bytes"], steps: Step[], sheet: Worksheet)
   const found: ((node: Text) => void)[] = [];
   const number = (then: (node: Text) => void) => `\uE0F0${found.push(then) - 1}\uE0F1`;
 
-  const make = (name: "r" | "t", inside: string | Node) => {
+  const make = (name: string, ...inside: (string | Node)[]) => {
     const element = trace.root.ownerDocument.createElementNS(trace.root.namespaceURI, `w:${name}`);
-    element.append(inside);
+    element.append(...inside);
     return element;
   };
   const run = (text: string) => make("r", make("t", text));
   const first = (p: Element, text: string) => p.insertBefore(run(text), kid(p, "pPr")?.nextSibling ?? p.firstChild);
   const paragraph = (node: Text) => node.parentElement!.closest("p")!;
 
-  function numberLine({ parts }: TextBlock, path: Path) {
+  // docx-preview takes the color of a run and of a cell only from the place itself. What the reader found out goes there.
+  for (const [colors, group, name, value] of [[trace.inks, "rPr", "color", "val"], [trace.shades, "tcPr", "shd", "fill"]] as const) for (const [element, color] of colors) {
+    const look = kid(element, group) ?? make(group);
+    const own = make(name);
+    own.setAttributeNS(trace.root.namespaceURI, `w:${value}`, color);
+    kid(look, name)?.remove();
+    look.append(own);
+    element.prepend(look);
+  }
+
+  function numberLine({ parts, list }: TextBlock, path: Path) {
     const line: DrawnLine = { elements: [], words: [], things: new Map() };
     lines.set(path.join(), line);
     const from = trace.lines.get(parts);
-    for (const p of trace.ruled.get(parts) ?? (from ? [from.p] : [])) first(p, number((node) => line.elements.push(paragraph(node))));
+    for (const p of trace.ruled.get(parts) ?? (from ? [from.p] : [])) first(p, number((node) => {
+      const drawn = paragraph(node);
+      line.elements.push(drawn);
+      // docx-preview counts lists by rules of its own, so each number is the one that is heard.
+      const counter = [...drawn.classList].find((name) => /^docx-num-/.test(name));
+      if (counter && list?.number !== undefined) drawn.style.counterSet = `${counter} ${list.number - 1}`; // it counts one on before it shows the number
+    }));
     let at = 0;
     for (const [element, text] of from?.pieces ?? []) {
       const [from, to] = [at, (at += text.length)];
@@ -101,6 +121,8 @@ export async function draw(file: Open["bytes"], steps: Step[], sheet: Worksheet)
       const words = make("t", number((node) => line.words.push({ node: stays ? node.nextSibling! : node, from, to })) + (stays ? "" : text));
       element.parentNode![stays ? "insertBefore" : "replaceChild"](words, element);
     }
+    const last = parts.at(-1);
+    if (from && last?.type === "blank" && last.added) from.p.append(run(" "), run(number((node) => line.words.push({ node, from: at, to: at + last.raw.length })) + ROOM));
     for (const [k, part] of parts.entries()) {
       if (part.type !== "math" && part.type !== "image") continue;
       let { from } = trace.parts.get(part)!;
@@ -223,7 +245,7 @@ function frame(picture: HTMLImageElement, words: number) {
 
 /** One part of a line, for what docx-preview does not draw. */
 function write(part: Part): Node {
-  if (part.type === "blank") return new Text(part.raw);
+  if (part.type === "blank") return new Text(part.added ? ROOM : part.raw);
   const element = document.createElement(part.type === "image" && canShow(part) ? "img" : "span");
   if (part.type === "math") {
     element.innerHTML = part.mathml.replaceAll(MATH_BLANK, "<mtext>_____</mtext>");
@@ -281,7 +303,7 @@ function writeOut({ lines, cells }: Pick<Drawing, "lines" | "cells">, blocks: Bl
       }
       continue;
     }
-    const table = block.box && (float("table") as HTMLTableElement);
+    const table = (block.box || !cells.has([...at, 0, 0].join())) && (float("table") as HTMLTableElement); // an empty text box is a table with one cell
     for (const [r, row] of block.rows.entries()) {
       const written = table && table.insertRow();
       for (const [c, inside] of row.entries()) {

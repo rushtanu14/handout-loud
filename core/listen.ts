@@ -117,9 +117,10 @@ export function hear(block: Block, { level = DEFAULT, boxes }: Hearing = {}): So
       const isLost = (at: number) => lost.some(({ from, to }) => start + at >= from && start + at < to);
       return [{ text: i.href ? ' link ' : '' }, ...hearText(i.text, level, isLost).map((sound) => ({ ...sound, part }))];
     }
-    if (i.decorative) return [];
-    if (boxes && !canShow(i)) return [whole(i.alt ? ` Picture: ${i.alt} ` : ' Picture not included ')];
-    return [whole(` graphic${i.alt || boxes ? `, ${i.alt || NO_DESCRIPTION}` : ''} `)];
+    const link = i.href ? ' link' : '';
+    if (i.decorative) return i.href ? [whole(`${link} ${i.href} `)] : [];
+    if (boxes && !canShow(i)) return [whole(link + (i.alt ? ` Picture: ${i.alt} ` : ' Picture not included '))];
+    return [whole(`${link} graphic${i.alt || boxes ? `, ${i.alt || NO_DESCRIPTION}` : ''} `)];
   };
   const lead = `${block.kind === 'heading' ? `heading level ${block.level}, ` : ''}${block.list?.text ? `${sayText(block.list.text, level)} ` : ''}`;
   return tidy([{ text: lead }, ...block.parts.flatMap(partOf), ...boxesAt(block)]);

@@ -63,8 +63,9 @@ export function toPage(worksheet: Worksheet, file: string, id = ''): string {
       if (i.type === 'math') return math(i, block.kind !== 'equation');
       if (i.type === 'blank') return boxesFor(i).map(box).join('');
       if (i.type === 'image') {
-        if (canShow(i)) return `<img src="${esc(i.src!)}" alt="${esc(i.decorative ? '' : i.alt || NO_DESCRIPTION)}"${i.inches?.[0] ? ` width="${Math.round(i.inches[0] * 96)}"` : ''}>`;
-        return i.decorative ? '' : `<em>${esc(i.alt ? `Picture: ${i.alt}` : 'Picture not included')}</em>`;
+        const alt = i.decorative ? (i.href ?? '') : i.alt || NO_DESCRIPTION; // a link on a decoration is called by its address
+        const shown = canShow(i) ? `<img src="${esc(i.src!)}" alt="${esc(alt)}"${i.inches?.[0] ? ` width="${Math.round(i.inches[0] * 96)}"` : ''}>` : i.decorative ? esc(alt) : `<em>${esc(i.alt ? `Picture: ${i.alt}` : 'Picture not included')}</em>`;
+        return i.href ? `<a href="${esc(i.href)}">${shown}</a>` : shown;
       }
       let html = esc(i.text).replace(/\n/g, '<br>').replace(/\t/g, '\u2003');
       if (i.script) html = `<${i.script}>${html}</${i.script}>`;

@@ -102,7 +102,7 @@ test("after an update that reads some lines in another way, only what was done t
 
   // An update that finds out more about each line changes nothing about the fixes. The first version noted all it knew of a line.
   const sample = readDocx(new Uint8Array(readFileSync(new URL("../../public/sample.docx", import.meta.url))));
-  const first = sample.blocks.map((block) => JSON.stringify(block, (key, value) => (key === "src" ? undefined : value)).length).join(" ");
+  const first = sample.blocks.map((block) => JSON.stringify(block, (key, value) => (key === "src" || key === "space" ? undefined : value)).length).join(" "); // it knew nothing of empty lines
   const later = JSON.parse(JSON.stringify(sample), (_, value) => (value?.type || value?.kind ? { ...value, caps: false } : value));
   const work = { ...before, steps: sample.blocks.map((_, i): Step => ({ path: [i], fix: null })), drafts: new Map() };
   for (const lines of [linesOf(sample), first]) for (const worksheet of [sample, later]) assert.deepEqual(refit(worksheet, { ...work, lines }), { steps: work.steps, drafts: work.drafts, note: undefined });

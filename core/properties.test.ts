@@ -47,6 +47,10 @@ function sheet(seed: number) {
     const e = (deep: number): string => (deep && random() < 0.6 ? pick([() => M.frac(e(deep - 1), e(deep - 1)), () => M.sup(e(deep - 1), e(deep - 1)), () => M.sqrt(e(deep - 1)), () => M.paren(pick(['(', '[', '&quot;', '&lt;']), ')', e(deep - 1)), () => M.matrix([[e(0), e(0)]]), () => M.nary('∑', e(0), e(0), e(deep - 1))])() : atom());
     return M.math(M.text(`${mark()} `), e(2), M.r('+'), e(1)); // the sign keeps two blanks in a row from being one long blank
   };
+  const field = (code: string, result = '') => `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r>${result && `<w:r><w:fldChar w:fldCharType="separate"/></w:r>${result}`}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+  const shape = (inner: string) => `<wps:wsp><wps:spPr><a:prstGeom xmlns:a="a" prst="rect"/></wps:spPr>${inner}</wps:wsp>`;
+  const textBox = (inner: string) => shape(`<wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx>`);
+  const drawing = (inner: string, about = '') => `<w:r><w:drawing><wp:docPr id="9" name="Drawing"${about}/>${inner}</w:drawing></w:r>`;
   const inline = () =>
     pick([
       () => run(words(), pick(looks)), () => run(words(), pick(looks)), () => run(words()),
@@ -62,6 +66,14 @@ function sheet(seed: number) {
       () => `<m:oMath><m:strange><m:r><m:t>${mark()}</m:t></m:r></m:strange></m:oMath>`,
       () => `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:txbx><w:txbxContent>${p(run(words()))}</w:txbxContent></wps:txbx></w:drawing></mc:Choice><mc:Fallback><w:t>copy</w:t></mc:Fallback></mc:AlternateContent></w:r>`,
       () => `<w:sdt><w:sdtContent>${run(words())}</w:sdtContent></w:sdt>`,
+      () => run(words(), pick(['<w:color w:val="FFFFFF"/>', '<w:color w:val="000000" w:themeColor="background1"/>', '<w:highlight w:val="black"/>'])),
+      // The writer changes no words in a field, so there is nothing to put right in these two.
+      () => field('HYPERLINK "https://example.org/?a=1&amp;b=2"', run(`the video ${mark()} `)),
+      () => `<w:fldSimple w:instr="HYPERLINK &quot;https://example.org/?a=1&amp;b=2&quot;">${run(`the video ${mark()} `)}</w:fldSimple>`,
+      () => (random() < 0.5 ? field('EQ \\f(3,4)') : '<w:fldSimple w:instr="EQ \\f(x,2)"/>'),
+      () => field(`MACROBUTTON NoMacro [${mark()}]`),
+      () => drawing(`${shape('')}${textBox(p(run(words())))}`, random() < 0.5 ? ' descr="A cell"' : ''),
+      () => (emptyCells++, drawing(textBox(p('')))),
     ])();
   const paragraph = () => p(`${run(`${mark()} `)}${some(4, inline)}`, pick(['', '', style('Heading2'), style('nothing'), ...[0, 1, 2].map((l) => `<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr>`)]));
   const table = (deep: number): string => {
@@ -77,28 +89,35 @@ function sheet(seed: number) {
     }));
     return `<w:tbl>${cells.map((row, r) => `<w:tr>${r === 0 && random() < 0.4 ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${row.map((content) => `<w:tc>${content || p('')}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
   };
-  const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : random() < 0.2 ? p(run(`${pick(['Part', 'Part', 'Part', 'Name:', 'Answer', 'Why'])} ${random() < 0.5 ? mark() : ''}`, '<w:b/>')) : paragraph());
+  const bold = (deep: number) => {
+    const [word, more] = [pick(['Part', 'Part', 'Part', 'Name:', 'Answer', 'Why']), random() < 0.5 ? mark() : ''];
+    if (word === 'Name:' && !more && deep === 2) blanks++; // room to write, but not in a cell
+    return p(run(`${word} ${more}`, '<w:b/>'));
+  };
+  const block = (deep: number): string => (deep > 0 && random() < 0.25 ? table(deep) : random() < 0.2 ? bold(deep) : paragraph());
   const body = (random() < 0.5 ? p(run(mark()), style('Heading1')) : '') + some(7, () => block(2));
   const bytes = makeDocx(body, [['good', 'hyperlink', 'https://example.org/?a=1&b="2"', 'External'], ['bad', 'hyperlink', 'javascript:alert(1)', 'External']]);
   const trace = {} as Trace;
   return { bytes, trace, worksheet: readDocx(bytes, DOMParser, trace), marks, blanks, mathBlanks, emptyCells, mayBeLeft, random, below, pick };
 }
 
+/** Words and fractions that Word keeps in a field, and drawings with words in them. The writer puts nothing else in their place, and says so. */
+const fixed = (q: Part) => (q.type === 'text' ? !!q.href?.endsWith('b=2') : q.type === 'math' ? /<mfrac><m.>[3x]<\/m.><mn>[24]<\/mn><\/mfrac><\/math>$/.test(q.mathml) : q.type === 'image' && q.name === 'Drawing');
 /** Something a teacher could do to this worksheet, anywhere in it. */
 function anyFix(worksheet: Worksheet, { below, pick }: Pick<ReturnType<typeof sheet>, 'below' | 'pick'>): { path: Path; fix: Fix } {
   const spots: { path: Path; fix: Fix }[] = [];
   const visit = (blocks: Block[], base: Path) => blocks.forEach((block, i) => {
     const path = [...base, i];
-    if (block.kind === 'table') return spots.push({ path, fix: { kind: 'header-row' } }), block.rows.forEach((row, r) => row.forEach((cell, c) => visit(cell, [...path, r, c])));
+    if (block.kind === 'table') return block.rows.flat(2).length && spots.push({ path, fix: { kind: 'header-row' } }), block.rows.forEach((row, r) => row.forEach((cell, c) => visit(cell, [...path, r, c])));
     spots.push({ path, fix: { kind: 'heading', level: 1 + below(6) } }, { path, fix: { kind: 'answer-space', lines: pick([0, 1, 3] as const) } });
     block.parts.forEach((q, part) => {
-      if (q.type === 'text') {
+      if (q.type === 'text' && !block.parts.slice(...wordsAround(block.parts, part)).some(fixed)) {
         const words = flatText(block.parts.slice(...wordsAround(block.parts, part))).split(' ');
         words.splice(below(words.length), below(3), ...pick([[], ['new'], [pick(HOSTILE), '____', 'new']]));
         for (const text of [`${pick(HOSTILE)} ____ new`, words.join(' ')]) if (text.trim()) spots.push({ path, fix: { kind: 'reword', part, text } });
       }
       if (q.type === 'image') spots.push({ path, fix: { kind: 'describe', part, text: pick(HOSTILE) } }, { path, fix: { kind: 'decorative', part } });
-      if (q.type !== 'blank') spots.push({ path, fix: { kind: 'equation', part, mathml: '<mfrac><mi>d</mi><mi>t</mi></mfrac>' } });
+      if (q.type !== 'blank' && !block.parts.some((other) => fixed(other) || (other.type === 'blank' && other.added))) spots.push({ path, fix: { kind: 'equation', part, mathml: '<mfrac><mi>d</mi><mi>t</mi></mfrac>' } });
     });
   });
   visit(worksheet.blocks, []);
@@ -217,7 +236,7 @@ test(`${RUNS} random worksheets: hostile text, descriptions, names and links sta
       assert.ok(ALLOWED.has(name), `tag ${name}`);
       const rest = inner.slice(name.length).replace(/ ([\w-]+)(?:="([^"]*)")?/g, (_, key: string, value = '') => {
         assert.ok(ALLOWED.get(name)!.has(key), `${key} on ${name}`);
-        if (key === 'href') assert.match(value, /^https:\/\/example\.org\/\?a=1&#38;b=&#34;2&#34;$/);
+        if (key === 'href') assert.match(value, /^https:\/\/example\.org\/\?a=1&#38;b=(?:2|&#34;2&#34;)$/);
         if (key === 'src') assert.match(value, /^data:image\/png;base64,[\w+/=]+$/);
         return '';
       });
@@ -304,7 +323,7 @@ test(`${RUNS} random equations: every one passes the page's gate unchanged and h
 
 test(`${RUNS} random worksheets: a copy of the Word file with the fixes in it reads as the fixed worksheet, and nothing else in it changes`, () => {
   /** What a worksheet says. Ids and what only the student page has are not in the file. */
-  const said = ({ lost: _, ...rest }: Worksheet) => JSON.parse(JSON.stringify(rest, (key, value) => (['id', 'n', 'checked', 'answer'].includes(key) ? undefined : value || undefined)));
+  const said = ({ lost: _, ...rest }: Worksheet) => JSON.parse(JSON.stringify(rest, (key, value) => (['id', 'n', 'checked', 'answer'].includes(key) ? undefined : Array.isArray(value) ? value.filter((part) => !part?.added) : value || undefined)));
   each(({ bytes, trace, worksheet, below, pick }) => {
     const after = (steps: ReturnType<typeof anyFix>[]) => steps.reduce((now, { path, fix }) => applyFix(now, path, fix), worksheet);
     let steps: ReturnType<typeof anyFix>[] = [];
@@ -321,9 +340,10 @@ test(`${RUNS} random worksheets: a copy of the Word file with the fixes in it re
     const [was, now] = [bytes, copy.bytes].map((file) => unzipSync(file));
     const { lines, right, parts, same } = copy.proof;
     assert.deepEqual([right, parts - same], [lines, Object.keys(now).filter((name) => Buffer.compare(now[name], was[name])).length]);
-    // What cannot be read in an equation leaves the file only with that equation.
-    const missing = worksheet.lost.filter((words) => !again.lost.includes(words));
-    assert.ok(again.lost.length + missing.length === worksheet.lost.length && missing.length <= steps.filter(({ fix }) => fix.kind === 'equation').length);
+    // What cannot be read in an equation leaves the file only with that equation, and a dead link with its words.
+    const [had, has] = [worksheet, again].map(({ lost }) => lost.filter((words) => !words.startsWith('link to ')));
+    const missing = had.filter((words) => !has.includes(words));
+    assert.ok(has.length + missing.length === had.length && missing.length <= steps.filter(({ fix }) => fix.kind === 'equation').length);
     for (const words of missing) assert.ok(!strFromU8(now['word/document.xml']).includes(words));
     assert.deepEqual(Object.keys(now), Object.keys(was));
     for (const name of Object.keys(was)) if (!/^word\/(?:document|styles)\.xml$/.test(name)) assert.deepEqual(now[name], was[name]);
