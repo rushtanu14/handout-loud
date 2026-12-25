@@ -2,18 +2,45 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
+import { DOMParser } from "@xmldom/xmldom";
 import type { Locator, Page } from "playwright-core";
-import { base, button, close, hasFocus, passesAxe, skip, startWith, tabTo, visit } from "./testing.ts";
+import { review, startSpeech } from "../core/listen.ts";
+import { readDocx } from "../core/read-docx.ts";
+import { fixes } from "../video/teacher.ts";
+import type { Step } from "./lib/desk.ts";
+import { button, close, finish, hasFocus, openSample, passesAxe, skip, start, tabTo, visit } from "./testing.ts";
 
 const PHONE = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true };
 const DOOR = "This tests your page. It is not what being blind is like.";
 const QUESTION = "3. Use the steep line in the graph to find the speed of the cart.";
 const LINE = "Speed: Question 3, after Speed, edit m slash s";
 
-/** The small workspace of web/trial.tsx, with the sample in it and every spot mended. `ask` can leave some out, or start at the end. */
-async function open(page: Page, ask = "") {
-  await page.goto(`${base}/web/trial.html${ask}`);
-  await button(page, /with the light off$|^Turn the light off/).first().waitFor();
+/** Everything a teacher does to the sample. */
+let steps: Step[];
+/** Opens the sample as if the teacher came back to it with every spot mended, but for the ones in the lines of `left`. */
+async function open(page: Page, ...left: number[]) {
+  await openSample(page);
+  await page.evaluate(
+    (steps) =>
+      new Promise<void>((done) => {
+        const request = indexedDB.open("handout-loud");
+        request.onsuccess = () => {
+          const works = request.result.transaction("works", "readwrite").objectStore("works");
+          works.getAll().onsuccess = ({ target }) => works.put({ ...(target as IDBRequest).result[0], steps });
+          works.transaction.oncomplete = () => done(request.result.close());
+        };
+      }),
+    steps.filter(({ path }) => !left.includes(path[0] + 1)),
+  );
+  await page.reload();
+  await page.getByText(left.length ? /\d spots? left/ : /No spots left/).first().waitFor();
+}
+/** The first line of each question. */
+const LINES = [4, 7, 10, 14];
+/** Goes to a question, and gives the button that is offered there. */
+async function offer(page: Page, question: number) {
+  await page.locator(`[data-stop="${LINES[question - 1]}"]`).click();
+  return button(page, `Do question ${question} with the light off`);
 }
 /** Whether its first and its last line can be seen, with nothing over them. */
 const inSight = (target: Locator) =>
@@ -32,12 +59,21 @@ const says = (page: Page, text: string) => page.waitForFunction((text) => window
 const type = (page: Page, text: string) => page.keyboard.type(text, { delay: 120 });
 
 describe("lights off", { skip, timeout: 170_000 }, () => {
-  before(() => startWith("index.html", "web/trial.html"));
+  before(async () => {
+    await start();
+    await startSpeech();
+    Object.assign(globalThis, { DOMParser }); // the teacher of the film reads the file the way a browser does
+    const bytes = readFileSync(new URL("../public/sample.docx", import.meta.url));
+    const { blocks } = review(readDocx(bytes));
+    const mended = fixes(bytes).map((step): Step => ({ ...step, problem: blocks[step.path[0]].problems.find(({ part }) => "part" in step.fix && step.fix.part === part) }));
+    steps = [{ path: [], fix: null, boxes: true }, ...mended];
+  });
   after(close);
 
   test("a teacher answers a question by ear, with the keyboard alone, and the picture is gone", () =>
     visit({}, async (page) => {
       await open(page);
+      for (let line = 1; line < 10; line++) await page.keyboard.press("ArrowDown");
       await tabTo(button(page, "Do question 3 with the light off"));
       await page.keyboard.press("Enter");
       await dialog(page).getByText(DOOR, { exact: true }).last().waitFor();
@@ -80,7 +116,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
   test("Down and Up change the line, Tab goes through the boxes of the question, and what was typed is still there", () =>
     visit({}, async (page) => {
       await open(page);
-      await button(page, "Do question 1 with the light off").click();
+      await (await offer(page, 1)).click();
       await page.keyboard.press("ArrowDown"); // nobody has to wait for the first sentence
       const [first, second] = ["Question 1, blank 1 of 2", "Question 1, blank 2 of 2"].map((name) => field(page, name));
       await hasFocus(first);
@@ -121,7 +157,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
   test("the light can be turned on at every moment, and then nothing goes on", () =>
     visit({}, async (page) => {
       await open(page);
-      const off = button(page, "Do question 3 with the light off");
+      const off = await offer(page, 3);
       const moments: [string, () => Promise<unknown>][] = [
         ["at the door", async () => {}],
         ["in a line", () => page.waitForFunction(() => window.spoken.at(-1)!.startsWith("graphic"))],
@@ -147,7 +183,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
   test("with the voice off every line waits, and a screen reader finds the words", () =>
     visit({}, async (page) => {
       await open(page);
-      await button(page, "Do question 3 with the light off").press("Enter");
+      await (await offer(page, 3)).press("Enter");
       const speed = field(page, "Question 3, after Speed");
       await hasFocus(speed);
       await tabTo(button(page, "Turn the voice off"));
@@ -178,7 +214,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       {},
       async (page) => {
         await open(page);
-        await button(page, "Do question 2 with the light off").press("Enter");
+        await (await offer(page, 2)).press("Enter");
         await dialog(page).getByText("so the words show without sound").waitFor();
         await page.keyboard.press("ArrowDown");
         await page.waitForFunction(() => document.querySelector("dialog p[aria-hidden]")!.firstChild!.textContent === "2. Find the value"); // the others are not there yet
@@ -192,7 +228,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
   test("on a phone three large buttons are enough, and the box stays in sight above the keyboard", () =>
     visit(PHONE, async (page) => {
       await open(page);
-      await button(page, "Do question 4 with the light off").tap();
+      await (await offer(page, 4)).tap();
       const [before, next, on] = ["Line before", "Next", "Lights on"].map((name) => button(page, name));
       for (const key of [before, next, on]) {
         const { width, height } = (await key.boundingBox())!;
@@ -224,12 +260,13 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
 
   test("on a phone what was done in the dark is in view once the light is on, and so are the words to change", () =>
     visit(PHONE, async (page) => {
-      await open(page, "?left=8");
+      await open(page, 9);
       const words = page.getByLabel("What does the picture show?");
       await button(page, "Picture with no description").tap();
       await words.fill("Two straight lines.");
-      await button(page, "Use this description").tap(); // the light also comes on again right after a fix
-      await button(page, "Do question 3 with the light off").tap();
+      await button(page, "Use this description").tap();
+      await finish(page);
+      await button(page, "Turn the light off and try it").tap();
       await field(page, "Question 3, after Speed").fill("1.5");
       await button(page, "Lights on").tap();
       const said = page.getByRole("heading", { name: "You answered question 3 without seeing the graph." });
@@ -242,17 +279,27 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       assert.ok(await inSight(words));
     }));
 
+  for (const width of [1280, 1000, 375]) {
+    test(`it is offered in sight of the question at ${width} px`, () =>
+      visit({ viewport: { width, height: 800 }, reducedMotion: "reduce" }, async (page) => {
+        await open(page);
+        assert.ok(await inSight(await offer(page, 3)));
+      }));
+  }
+
   test("it is not offered where something is still missing", () =>
     visit({}, async (page) => {
-      await open(page, "?left=8");
-      assert.deepEqual(await button(page, /with the light off$/).allInnerTexts(), ["Do question 1 with the light off", "Do question 2 with the light off", "Do question 4 with the light off"]);
-      await open(page, "?finish&left=8");
+      await open(page, 9); // the picture of question 3
+      for (const question of [1, 2, 4]) await (await offer(page, question)).waitFor();
+      await (await offer(page, 3)).waitFor({ state: "detached" });
+      await finish(page);
       await page.getByText("The screen goes black, and you do question 1 by ear.").waitFor();
     }));
 
   test("the finish is the student's own page, live, with a receipt for the Word file", () =>
     visit({}, async (page) => {
-      await open(page, "?finish");
+      await open(page);
+      await finish(page);
       await hasFocus(page.getByRole("heading", { name: "The student page is ready" }));
       await page.getByText("4 questions, 8 boxes.").waitFor();
       await passesAxe(page, "the finish");
@@ -284,14 +331,16 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await page.keyboard.press("Enter");
       await button(page, "Change my words").click();
       await page.locator('[data-stop="9"][aria-current]').waitFor();
+      await hasFocus(page.getByLabel("What does the picture show?"));
     }));
 
   test("the finish says what is still missing, with the way there", () =>
     visit({}, async (page) => {
-      await open(page, "?finish&left=8,9");
+      await open(page, 9, 10);
+      await finish(page);
       await hasFocus(page.getByRole("heading", { name: "Ready, except for 3 things" }));
       assert.deepEqual(await page.locator("#hand-out + ul button").allInnerTexts(), ["Line 9", "Line 10", "Line 10"]);
       await button(page, "Line 9").click();
-      await page.locator('[data-stop="9"][aria-current=true]').waitFor();
+      await hasFocus(page.getByLabel("What does the picture show?"));
     }));
 });

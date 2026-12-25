@@ -7,7 +7,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { type Browser, type BrowserContextOptions, chromium, type Locator, type Page } from "playwright-core";
+import { type Browser, type BrowserContextOptions, chromium, type Frame, type Locator, type Page } from "playwright-core";
 import { build } from "vite";
 import { image, makeDocx, p, run as words } from "../core/sample.ts";
 
@@ -32,11 +32,9 @@ let server: ChildProcess;
 export let base = "";
 
 /** Builds the site and starts its server. */
-export const start = () => startWith("index.html");
-/** The same with more pages, which the site itself does not have. */
-export async function startWith(...input: string[]) {
+export async function start() {
   const root = new URL("..", import.meta.url).pathname;
-  await build({ root, logLevel: "error", build: { rolldownOptions: { input } } });
+  await build({ root, logLevel: "error" });
   server = spawn(process.execPath, ["server/main.ts"], { cwd: root, env: { ...process.env, PORT: "0" }, stdio: ["ignore", "pipe", "inherit"] });
   const [line] = await once(server.stdout!, "data");
   base = /http:\S+/.exec(String(line))![0];
@@ -111,7 +109,7 @@ export async function tabTo(target: Locator, key = "Tab") {
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 
 /** Fails when axe finds something wrong. `name` says where. */
-export async function passesAxe(page: Page, name: string) {
+export async function passesAxe(page: Page | Frame, name: string) {
   await page.evaluate(axe);
   const wrong = await page.evaluate(async () => {
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); // until then a button may still have its old color

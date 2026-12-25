@@ -1,11 +1,18 @@
 // The worksheet as the list of lines a student hears. It is there on small screens, at 400% zoom, and when the page cannot be drawn.
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Heard } from "@/components/heard";
 import { LineWork } from "@/components/line-work";
 import { type Bench, bringUp, placeOf } from "@/lib/bench";
 import { nameOf } from "@/lib/line";
 
-export function Lines({ bench, onFinish }: { bench: Bench; onFinish: () => void }) {
+interface Props {
+  bench: Bench;
+  onFinish: () => void;
+  /** What else can be done at the line that is read now. */
+  offer: ReactNode;
+}
+
+export function Lines({ bench, onFinish, offer }: Props) {
   const { blocks, stops, spots, current, opened, press } = bench;
   const outside = spots.filter(({ path }) => !path.length);
   useEffect(() => {
@@ -32,6 +39,7 @@ export function Lines({ bench, onFinish }: { bench: Bench; onFinish: () => void 
             ))}
             <div className="pl-3.5 *:mb-5">
               <LineWork bench={bench} line={i} onFinish={onFinish} />
+              {i === current.line && offer}
             </div>
           </li>
         ))}

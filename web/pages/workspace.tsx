@@ -1,17 +1,21 @@
 // The page of the open worksheet: which of its parts are there, and where they stand. What they show and do is in web/lib/bench.ts.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Band } from "@/components/band";
 import { Summary } from "@/components/column";
+import { Dark } from "@/components/dark";
 import { Drop } from "@/components/drop";
-import { HandOut } from "@/components/hand-out";
+import { Finish } from "@/components/finish";
 import { KeptList } from "@/components/kept";
+import { Light } from "@/components/light";
 import { LineWork } from "@/components/line-work";
 import { Lines } from "@/components/lines";
 import { Sheet } from "@/components/sheet";
 import { PageLink, SiteHeader } from "@/components/site";
-import { useBench } from "@/lib/bench";
+import { Button } from "@/components/ui/button";
+import { bringUp, placeOf, useBench } from "@/lib/bench";
 import { drawn, type Open, restore, SAMPLE, useDesk } from "@/lib/desk";
 import { stop } from "@/lib/voice";
+import { inTheDark, questionsOf, type Typed, wordsFor } from "@/lib/walk";
 
 export function Workspace() {
   const { open, reading } = useDesk();
@@ -50,10 +54,14 @@ const watch = (changed: () => void) => {
 /** One open worksheet. On a wide screen it is the drawn page with a column beside it, and otherwise the list of its lines. */
 function Work(open: Open) {
   const bench = useBench(open);
-  const { sheet, blocks, stops, spots, outside, opened, done, playing, current, news, openSpot, moveTo } = bench;
+  const { sheet, blocks, boxes, stops, spots, outside, opened, done, playing, current, news, openSpot, moveTo, undo } = bench;
   const wide = useSyncExternalStore(watch, () => roomy.matches);
   const [failed, setFailed] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  /** The line where the light went off. */
+  const [dark, setDark] = useState<number>();
+  /** What was answered in the dark, until the teacher says whether it can be. */
+  const [typed, setTyped] = useState<Typed>(new Map());
   const title = useRef<HTMLHeadingElement>(null);
   const onDrawing = wide && !failed;
   /** The line that the column is about. It does not run along with the voice. */
@@ -65,6 +73,7 @@ function Work(open: Open) {
   }, []);
   function finish() {
     stop();
+    setTyped(new Map());
     setFinishing(true);
   }
   /** Back from the end to the worksheet, or to one line of it with its first spot open. */
@@ -75,6 +84,38 @@ function Work(open: Open) {
     title.current!.focus({ preventScroll: true });
     if (line !== undefined) moveTo(stops.findIndex((stop) => stop.line === line));
   }
+
+  const questions = useMemo(() => questionsOf(sheet.blocks, boxes), [sheet]);
+  /** After a change to the worksheet the box of an answer can be gone. */
+  const lit = !opened && [...boxes.values()].flat().some(({ name }) => typed.has(name));
+  const answered = questions.find(({ boxes }) => boxes.some(({ name }) => typed.has(name)));
+  const words = answered && wordsFor(answered, open.steps);
+  const light = lit && (
+    <Light
+      blocks={sheet.blocks}
+      boxes={boxes}
+      typed={typed}
+      onDone={() => {
+        setTyped(new Map());
+        title.current!.focus({ preventScroll: true }); // the button that had the focus goes away
+      }}
+      onWords={
+        words &&
+        (() => {
+          setTyped(new Map());
+          setFinishing(false);
+          moveTo(stops.findIndex(({ line }) => line === words.path[0]));
+          undo(words);
+          bringUp(placeOf(`${words.path[0] + 1}`)); // its form is open there, and undo leaves the window where it was
+        })
+      }
+    />
+  );
+  /** The question of this line, once nothing in it is silent any more. */
+  const ready = !lit && !opened && line !== undefined && inTheDark(questions, spots.map(({ path }) => path[0])).find(({ from, to }) => line >= from && line <= to);
+  const offer = ready && (
+    <Button onClick={() => setDark(ready.from)}>Do {ready.name} with the light off</Button>
+  );
 
   return (
     <div id="worksheet">
@@ -90,35 +131,50 @@ function Work(open: Open) {
           {!wide ? "Open a file" : open.id === SAMPLE ? "Open your own Word file" : "Open another file"}
         </PageLink>
       </SiteHeader>
-      <Band bench={bench} keys={onDrawing && !finishing} />
+      <Band bench={bench} keys={onDrawing && !finishing && dark === undefined} />
+      {/* Outside of main, whose children keep clear of the band when they scroll. */}
+      {dark !== undefined && (
+        <Dark
+          blocks={sheet.blocks}
+          boxes={boxes}
+          start={dark}
+          onLight={(typed) => {
+            setDark(undefined);
+            setTyped(typed);
+            if (typed.size && onDrawing) moveTo(stops.findIndex(({ pieces }) => pieces.some(({ box }) => box && typed.has(box.name))));
+          }}
+        />
+      )}
       <main className="page pt-3 pb-(--under)">
-        {finishing ? (
-          <HandOut
+        {finishing && !typed.size ? (
+          <Finish
             open={open}
             sheet={sheet}
             left={[...outside.map((problem) => ({ block: -1, problem })), ...blocks.flatMap(({ problems }, block) => problems.filter(({ code }) => code !== "blank").map((problem) => ({ block, problem })))]}
             onBack={() => back()}
             onSpot={back}
+            onDark={setDark}
           />
         ) : onDrawing ? (
           // The column stands beside the sheet where there is room. On a narrower screen it stands above, and the work on a line lies over the sheet.
           <div className="grid grid-cols-[760px] gap-x-9 gap-y-6 min-[1200px]:grid-cols-[760px_minmax(0,1fr)]">
             <div className="grid content-start gap-4 min-[1200px]:sticky min-[1200px]:top-6 min-[1200px]:order-1 min-[1200px]:self-start">
               {/* The picture can be seen on the sheet itself, so its form needs no second one. */}
-              <div className="over-sheet empty:hidden min-[1200px]:[&_img]:hidden">
-                {line !== undefined && <LineWork bench={bench} line={line} onFinish={finish} />}
+              <div className="over-sheet space-y-4 empty:hidden min-[1200px]:[&_img]:hidden">
+                {light || (line !== undefined && <LineWork bench={bench} line={line} onFinish={finish} />)}
+                {offer}
               </div>
-              <div className={opened ? "min-[1200px]:hidden" : ""}>
+              <div className={opened || lit ? "min-[1200px]:hidden" : ""}>
                 <Summary bench={bench} onFinish={finish} />
               </div>
             </div>
-            <Sheet bench={bench} onFail={() => setFailed(true)} />
+            <Sheet bench={bench} typed={typed} onFail={() => setFailed(true)} />
           </div>
         ) : (
           <div className="grid max-w-[760px] gap-6">
             {failed && wide && <p className="text-lg font-semibold">The page could not be drawn. Every line that could be read is still in the list.</p>}
-            <Summary bench={bench} onFinish={finish} />
-            <Lines bench={bench} onFinish={finish} />
+            {light || <Summary bench={bench} onFinish={finish} />}
+            <Lines bench={bench} onFinish={finish} offer={offer} />
           </div>
         )}
       </main>
