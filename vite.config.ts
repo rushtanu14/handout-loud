@@ -48,5 +48,6 @@ const written: Plugin = {
 export default defineConfig({
   plugins: [react(), tailwindcss(), policy, written],
   resolve,
-  build: { target: "es2024", assetsInlineLimit: 0 }, // the server only allows fonts from files
+  // The server only allows fonts from files.
+  build: { target: "es2024", assetsInlineLimit: 0, license: { fileName: "licenses.txt" } },
 });

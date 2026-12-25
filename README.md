@@ -241,15 +241,22 @@ These each do part of this, and may suit you better:
 
 Built with [speech-rule-engine](https://github.com/zorkow/speech-rule-engine) and
 [docx-preview](https://github.com/VolodymyrBaydalka/docxjs) (Apache 2.0), and [MathLive](https://github.com/arnog/mathlive),
-[fflate](https://github.com/101arrowz/fflate), React, Base UI, Phosphor Icons, Tailwind CSS, Hono and Vite (MIT). The typeface is
-Atkinson Hyperlegible Next by the Braille Institute (SIL Open Font License). One test file, a page of equations from Word 16, comes from
-the tests of docx-preview. The film is encoded with [Mediabunny](https://mediabunny.dev), its music is made in code, and its reading voice
-is [eSpeak NG](https://github.com/espeak-ng/espeak-ng), the open source voice that comes with NVDA.
+[fflate](https://github.com/101arrowz/fflate), React, Base UI, Phosphor Icons, Tailwind CSS, Hono and Vite (MIT). The
+typeface is Atkinson Hyperlegible Next by the Braille Institute (SIL Open Font License). The buttons and fields began as
+[shadcn/ui](https://ui.shadcn.com) components (MIT). One test file, a page of equations from Word 16, comes unchanged from
+the tests of docx-preview by Volodymyr Baydalka, with its licence next to it. The names of the signs were checked against
+NVDA's own list. A build writes the licences of its parts to `dist/licenses.txt`. The film is encoded with
+[Mediabunny](https://mediabunny.dev), its music is made in code, and its reading voice is [eSpeak
+NG](https://github.com/espeak-ng/espeak-ng), the open source voice that comes with NVDA.
 
-**AI use.** The code, the texts, the film and its music were made with Claude Code. The testers, reviewers and designers
-in the commit messages were AI helpers too. The app itself uses no language model.
+The idea for the start page, one scene in two lights with one switch, came from [Lumen
+Roof](https://motionsites.ai/?prompt=lumen-roof-hero), a free design on MotionSites. None of its code, texts or pictures is
+in here.
 
-**History.** Work began on December 23, 2026. The first commit, "base", holds the draft of that first night, from before
-Git was used.
+**AI use.** The code, the texts, the film and its music were made with Claude Code. The testers, readers, reviewers and
+designers in the commit messages were AI helpers too. The app itself uses no language model.
+
+**History.** Work began on December 23, 2026. The first commit, "base", holds the draft of that first night, from before Git
+was used.
 
 [MIT license](LICENSE).
