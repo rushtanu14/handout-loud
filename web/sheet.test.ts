@@ -33,6 +33,23 @@ const HARD = Buffer.from(
 /** Places that are only the rest of the paper, so nothing in the file says where they are: after the last sum, after "Period:" and after "3." */
 const REST = sheet("1. 7 × 8 =          2. 6 × 9 =", "Name: ________ Period:", "3.", "4.", PICTURE);
 
+/** The most common line of a math sheet: problems side by side, with tabs or spaces between them. Six do not fit in a row. */
+const square = (n: number) => run(`${n}) x`) + run("2", '<w:vertAlign w:val="superscript"/>') + run(` = ${n * n}`);
+const sums = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `${from + i}. ${i + 5} + 3 =`);
+const SIDE = Buffer.from(
+  makeDocx(
+    [
+      p(run("Solve each one. Show all steps.")),
+      p(square(1) + run("\t\t\t\t") + square(2)),
+      p([3, 4, 5].map(square).join(run("      "))),
+      p(run(sums(6, 9).join("\t"))),
+      p(run(sums(10, 15).join("        "))),
+      p(run("16. Name a gas.\t17. Name a liquid.")),
+      PICTURE,
+    ].join(""),
+  ),
+);
+
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const level = (n: number, format: string, text: string, more = "") => `<w:lvl w:ilvl="${n}"><w:start w:val="1"/><w:numFmt w:val="${format}"/>${more}<w:lvlText w:val="${text}"/></w:lvl>`;
 const item = (n: number, text: string) => p(run(text), `<w:numPr><w:ilvl w:val="${n}"/><w:numId w:val="1"/></w:numPr>`);
@@ -158,7 +175,7 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
   before(start);
   after(close);
 
-  for (const [name, file, count] of [["Motion.docx", SAMPLE, 14], ["Forces.docx", HARD, 29], ["Sums.docx", REST, 7], ["Told.docx", TOLD, 8], ["Ramp.docx", FLOWS, 3]] as const) {
+  for (const [name, file, count] of [["Motion.docx", SAMPLE, 14], ["Forces.docx", HARD, 29], ["Sums.docx", REST, 7], ["Told.docx", TOLD, 8], ["Ramp.docx", FLOWS, 3], ["Quadratics.docx", SIDE, 23]] as const) {
     test(`every strip lies on what it is about, from the first to the last fix in ${name}`, () =>
       visit({}, async (page) => {
         await openFile(page, name, file);
@@ -174,6 +191,41 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
         }
         await page.locator(".domes:not(header *)").filter({ visible: true }).first().waitFor({ state: "detached" }); // yellow is only left in the name
         assert.ok(await page.locator(".strip.box").count());
+      }));
+  }
+
+  for (const width of [1366, 1024]) {
+    test(`problems side by side are on the page once at ${width}, and each has a box beside it that an answer fits in`, () =>
+      visit({ viewport: { width, height: 800 } }, async (page) => {
+        await openFile(page, "Quadratics.docx", SIDE);
+        await redrawn(page, () => button(page, "Do these 22").click());
+        const { labels, boxes } = await page.evaluate(() => {
+          const drawn = document.querySelector("[inert]")!.firstElementChild!.shadowRoot!.querySelector("section")!;
+          const letters: { letter: string; right: number; left: number; y: number }[] = [];
+          const texts = document.createTreeWalker(drawn, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          while (texts.nextNode()) {
+            const node = texts.currentNode as Text;
+            for (let i = 0; i < node.length; i++) {
+              range.setStart(node, i);
+              range.setEnd(node, i + 1);
+              const { left, right, top, bottom } = range.getBoundingClientRect();
+              if (node.data[i].trim()) letters.push({ letter: node.data[i], left, right, y: (top + bottom) / 2 });
+            }
+          }
+          const boxes = Array.from(document.querySelectorAll(".strip.box"), (box) => {
+            const { left, right, top, bottom, width } = box.getBoundingClientRect();
+            const row = letters.filter(({ y }) => y > top - 4 && y < bottom + 2);
+            const under = row.filter((one) => one.right > left + 1 && one.left < right - 1).map(({ letter }) => letter);
+            const [before] = row.filter((one) => one.right <= left + 1 && one.right > left - 12).sort((a, b) => b.right - a.right);
+            return { top: Math.round(top), wide: width >= 40, under: under.join(""), after: before?.letter };
+          });
+          return { labels: drawn.textContent!.match(/\d+(?=[.)] )/g)!.map(Number), boxes };
+        });
+        assert.deepEqual(labels, Array.from({ length: 17 }, (_, i) => i + 1));
+        assert.deepEqual(boxes.filter(({ wide, under }) => !wide || under), []);
+        assert.equal(boxes.map(({ after }) => after).join(""), "14965==========..");
+        assert.deepEqual([...Map.groupBy(boxes, ({ top }) => top).values()].map((row) => row.length), [2, 3, 4, 3, 3, 2]);
       }));
   }
 

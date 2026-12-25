@@ -46,6 +46,8 @@ const LOOK = `
   .docx .floating td:empty:only-child { border: 0; }
   .docx .picture { display: inline-block; overflow: hidden; }
   .docx .picture > img { display: block; }
+  .docx .room { display: inline-block; width: var(--room); margin: 0 1em 0 .3em; line-height: normal; }
+  .docx .problem { display: inline-block; max-width: 100%; text-indent: 0; }
   .docx .unshown { padding: 14px 18px; border: 1px solid #77766f; }`;
 
 /*
@@ -54,8 +56,28 @@ const LOOK = `
  * No letters are ever compared.
  */
 const NUMBER = /\uE0F0(\d+)\uE0F1/;
-/** The room after "Teacher:", where the file has no line. It is as wide as a strip of domes. */
-const ROOM = "\u00A0".repeat(8);
+/**
+ * A place to answer where the file has no line: after "Teacher:", after the last sum, and between two problems, where docx-preview
+ * would draw a tab as one space. A box fits in it, and no row of words ends inside it.
+ */
+function room() {
+  const place = document.createElement("span");
+  place.className = "room";
+  place.textContent = "\u00A0"; // as high as the words beside it
+  return place;
+}
+
+/** Makes the room for each box as wide as it can be. Four sums that stand side by side in Word get narrower boxes before the last one goes to the next row. The page has to be in the window for this. */
+export function fit(lines: Drawing["lines"]) {
+  const set = (wide: number) => left.forEach((line) => line.style.setProperty("--room", `${wide}em`));
+  let left = [...lines.values()].flatMap(({ elements }) => elements as HTMLElement[]).filter((line) => line.querySelector(".room"));
+  set(3);
+  const least = new Map(left.map((line) => [line, line.offsetHeight]));
+  for (const wide of [6, 5, 4, 3]) {
+    set(wide);
+    left = left.filter((line) => line.offsetHeight > least.get(line)!);
+  }
+}
 
 /**
  * The file that was drawn last, with a number in the place of every photo, and the address of each photo by its number as
@@ -85,6 +107,7 @@ export async function draw(file: Open["bytes"], steps: Step[], sheet: Worksheet)
   const lines: Drawing["lines"] = new Map();
   const cells: Drawing["cells"] = new Map();
   const found: ((node: Text) => void)[] = [];
+  const gaps: (() => void)[] = [];
   const number = (then: (node: Text) => void) => `\uE0F0${found.push(then) - 1}\uE0F1`;
 
   const make = (name: string, ...inside: (string | Node)[]) => {
@@ -125,7 +148,14 @@ export async function draw(file: Open["bytes"], steps: Step[], sheet: Worksheet)
       element.parentNode![stays ? "insertBefore" : "replaceChild"](words, element);
     }
     const last = parts.at(-1);
-    if (from && last?.type === "blank" && last.added) from.p.append(run(" "), run(number((node) => line.words.push({ node, from: at, to: at + last.raw.length })) + ROOM));
+    if (from && last?.type === "blank" && last.added) {
+      from.p.append(run(number((node) => {
+        const place = room();
+        node.replaceWith(place);
+        line.words.push({ node: place, from: at, to: at + last.raw.length });
+      })));
+    }
+    gaps.push(() => widen(line, parts));
     for (const [k, part] of parts.entries()) {
       if (part.type !== "math" && part.type !== "image") continue;
       let { from } = trace.parts.get(part)!;
@@ -211,6 +241,7 @@ export async function draw(file: Open["bytes"], steps: Step[], sheet: Worksheet)
     if (all) (node.data = node.data.replace(all, "")), numbered.push([node, Number(n)]);
   }
   for (const [node, n] of numbered) found[n](node);
+  for (const gap of gaps) gap();
   writeOut({ lines, cells }, sheet.blocks, blocks, [], body.querySelector("article") ?? body);
   for (const picture of body.querySelectorAll("img, image")) {
     const from = picture.localName === "img" ? "src" : "href";
@@ -246,9 +277,47 @@ function frame(picture: HTMLImageElement, words: number) {
   place.append(picture);
 }
 
+/** Gives each gap between the problems of a line the room for a box. Tabs with a line under them are a place to write already. */
+function widen({ elements, words }: DrawnLine, parts: Part[]) {
+  let to = 0;
+  for (const part of parts) {
+    if (part.type !== "text" && part.type !== "blank") continue;
+    const from = to;
+    to += (part.type === "text" ? part.text : part.raw).length;
+    if (part.type === "text" || part.added || part.raw.trim()) continue;
+    // The words on both sides may share a piece of text with it.
+    for (const at of [from, to]) {
+      const i = words.findIndex((word) => word.from < at && word.to > at);
+      if (i < 0) continue;
+      const node = words[i].node as Text;
+      words.splice(i, 1, { ...words[i], to: at }, { ...words[i], node: node.splitText(Math.min(at - words[i].from, node.length)), from: at });
+    }
+    const gap = words.filter((word) => word.from >= from && word.to <= to && word.to > word.from);
+    if (!gap.length || gap.some(({ node }) => node.parentElement!.closest('[style*="underline"]'))) continue;
+    const place = room();
+    (gap[0].node as ChildNode).before(place);
+    for (const { node } of gap) (node as ChildNode).remove();
+    words.splice(words.indexOf(gap[0]), gap.length, { node: place, from, to });
+  }
+  // A problem and its box stay together, so a row ends between two problems. What floats beside the words would lose its place in there.
+  const [line] = elements;
+  const places = line?.querySelectorAll(".room") ?? [];
+  if (places.length < 2 || line.querySelector('[style*="float"], [style*="absolute"]')) return;
+  const rest = document.createRange();
+  rest.setStart(line, 0);
+  for (const place of places) {
+    rest.setEndAfter(place);
+    const problem = document.createElement("span");
+    problem.className = "problem";
+    problem.append(rest.extractContents());
+    rest.insertNode(problem);
+    rest.setStartAfter(problem);
+  }
+}
+
 /** One part of a line, for what docx-preview does not draw. */
 function write(part: Part): Node {
-  if (part.type === "blank") return new Text(part.added ? ROOM : part.raw);
+  if (part.type === "blank") return part.added || !part.raw.trim() ? room() : new Text(part.raw);
   const element = document.createElement(part.type === "image" && canShow(part) ? "img" : "span");
   if (part.type === "math") {
     element.innerHTML = part.mathml.replaceAll(MATH_BLANK, "<mtext>_____</mtext>");
@@ -276,7 +345,7 @@ function writeLine(line: DrawnLine, into: Element, parts: Part[], lead = "") {
     const node = write(part);
     into.append(node);
     if (part.type === "math" || part.type === "image") line.things.set(k, node as Element);
-    else line.words.push({ node: node.firstChild ?? node, from: at, to: (at += (part.type === "text" ? part.text : part.raw).length) });
+    else line.words.push({ node: (part.type === "text" && node.firstChild) || node, from: at, to: (at += (part.type === "text" ? part.text : part.raw).length) });
   }
 }
 

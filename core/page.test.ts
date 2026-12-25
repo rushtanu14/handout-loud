@@ -541,6 +541,31 @@ test('on a phone a label and its box share a line, and a long answer still fits'
   await page.close();
 });
 
+test('of problems side by side, each has its number and its box on one row', async (t: TestContext) => {
+  if (skip) return t.skip(skip);
+  const equation = (n: number) => run(`${n}) `) + M.math(M.r(`x+${n}=${n * n}`));
+  const body = [p(run('Solve each one.')), p([1, 2, 3].map(equation).join(run('\t\t'))), p(run('4. 5 + 3 =      5. 6 + 2 =')), p(run('6. 7 + 9 = ____\t7. 8 + 8 = ____'))].join('');
+  const url = save('beside.html', toPage(read(body), 'Beside.docx'));
+  for (const width of [1366, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    await page.goto(url);
+    const problems = await page.$$eval('main [data-q^=Question]', (boxes) => boxes.map((box) => {
+      const n = (box as HTMLElement).dataset.q!.slice(9);
+      const texts = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT);
+      let at = -1;
+      while (at < 0 && texts.nextNode()) at = texts.currentNode.textContent!.search(new RegExp(`(?<!\\d)${n}[.)]`));
+      const number = document.createRange();
+      number.setStart(texts.currentNode, at);
+      number.setEnd(texts.currentNode, at + 1);
+      const [from, to, before] = [number, box, box.previousElementSibling ?? number].map((one) => one.getBoundingClientRect());
+      return { n, row: from.top > to.top && from.bottom < to.bottom, apart: to.left - before.right > 3, left: Math.round(from.left) };
+    }));
+    assert.deepEqual(problems.map(({ n, row, apart }) => [n, row, apart]), Array.from({ length: 7 }, (_, i) => [String(i + 1), true, true]), `at ${width}`);
+    if (width === 390) assert.equal(new Set(problems.map(({ left }) => left)).size, 1, 'each starts at the edge of the page');
+    await page.close();
+  }
+});
+
 test('in a table no column moves while somebody types, and Tab brings every box into view as a whole', async (t: TestContext) => {
   if (skip) return t.skip(skip);
   const page = await browser.newPage({ viewport: { width: 320, height: 640 } }); // a small phone, or 400% zoom
