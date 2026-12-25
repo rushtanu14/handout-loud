@@ -37,8 +37,6 @@ export function Finish({ open, sheet, left, onBack, onSpot, onDark }: Props) {
   const { id, name, bytes, steps, drafts } = open;
   const { unkept } = useDesk();
   const page = useMemo(() => toPage(sheet, name, id), [sheet, name, id]);
-  /** In the frame, what a link leads to would take the place of the page. So here, and only here, it gets a window of its own. */
-  const preview = useMemo(() => page.replaceAll('<a href="', '<a target="_blank" href="'), [page]);
   const { noSpace, count, byEar } = useMemo(() => {
     const boxes = boxesOf(sheet.blocks);
     const noSpace = withoutSpace(sheet.blocks);
@@ -170,8 +168,8 @@ export function Finish({ open, sheet, left, onBack, onSpot, onDark }: Props) {
           </div>
         </Offer>
       </section>
-      {/* Sealed: it is the real page with its script, but it cannot reach this one. */}
-      <iframe title="The page the student gets" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={preview} className="h-[calc(100dvh-var(--under,2rem)-5rem)] min-h-96 w-full bg-paper shadow-paper min-[1200px]:sticky min-[1200px]:top-6" />
+      {/* Sealed: it is the real page with its script, but it cannot reach this one. What a link leads to would take its place, so here, and only here, a link opens a window of its own. */}
+      <iframe title="The page the student gets" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={page.replaceAll('<a href="', '<a target="_blank" href="')} className="h-[calc(100dvh-var(--under,2rem)-5rem)] min-h-96 w-full bg-paper shadow-paper min-[1200px]:sticky min-[1200px]:top-6" />
     </div>
   );
 }
