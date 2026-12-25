@@ -340,7 +340,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
     visit({}, async (page) => {
       await open(page);
       await finish(page);
-      await hasFocus(page.getByRole("heading", { name: "The student page is ready" }));
+      await hasFocus(page.getByRole("heading", { name: "No spots left" }));
       await page.getByText("4 questions, 8 boxes.").waitFor();
       await passesAxe(page, "the finish");
       const student = page.frameLocator("iframe");
@@ -351,7 +351,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
 
       const [word] = await Promise.all([page.waitForEvent("download"), button(page, "Save the Word file").click()]);
       assert.equal(word.suggestedFilename(), "Sample worksheet fixed.docx");
-      await page.getByText("Look in your downloads for Sample worksheet fixed.docx. The new file was read again. 15 of 15 lines say what you fixed. 7 of its 8 parts are the same as before, byte for byte.").waitFor();
+      await page.getByText("Look in your downloads for Sample worksheet fixed.docx. The new file was read again: 15 of 15 lines say what they should. Everything you did not fix is as it was.").waitFor();
       const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Save the page for the student").click()]);
       assert.match(file.suggestedFilename(), /^Sample worksheet \d\d-\d\d-\d\d\.html$/);
       assert.equal(readFileSync(await file.path(), "utf8"), await page.locator("iframe").getAttribute("srcdoc"));
@@ -362,7 +362,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await type(page, "2");
       await page.keyboard.press("Enter");
       await button(page, "It can be answered").click();
-      await hasFocus(page.getByRole("heading", { name: "The student page is ready" }));
+      await hasFocus(page.getByRole("heading", { name: "No spots left" }));
 
       // The words can be changed from here as well, and their line is then the one that counts.
       await button(page, "Turn the light off and try it").click();
@@ -408,7 +408,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
     visit({}, async (page) => {
       await open(page, 9, 10);
       await finish(page);
-      await hasFocus(page.getByRole("heading", { name: "Ready, except for 3 things" }));
+      await hasFocus(page.getByRole("heading", { name: "3 spots left" }));
       assert.deepEqual(await page.locator("#hand-out + ul button").allInnerTexts(), ["Line 9", "Line 10", "Line 10"]);
       await button(page, "Line 9").click();
       await hasFocus(page.getByLabel("What does the picture show?"));

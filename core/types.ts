@@ -114,6 +114,8 @@ export interface Problem {
   ready?: { means: string; line: string }[];
   /** 'sign': nobody could have meant anything but the first of them, as with "puppy : dog :: kitten : ____" and "1. 4)128". 'spaced': a row of words, or two columns that can be put under each other. */
   sure?: 'analogy' | 'division' | 'list' | 'columns';
+  /** 'spaced': how many lines the two columns have. */
+  rows?: number;
   /** 'gap': the same line with a blank for every gap, for the fix of that name. */
   blanks?: [part: number, text: string][];
   /** 'fake-heading': the level to suggest. */

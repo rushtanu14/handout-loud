@@ -430,7 +430,7 @@ function columnsProblem(blocks: Block[], i: number, at?: Path): Problem[] {
   const columns = columnsAt(blocks, i);
   if (!columns) return [];
   const why = `The student hears "${clip(say(blocks[i]))}" straight across, as if the two sides belong together.`;
-  return [{ code: 'spaced', why, part: 0, found: columns.found, ...(columns.lines && { sure: 'columns' }), ...(at && { at }) }];
+  return [{ code: 'spaced', why, part: 0, found: columns.found, ...(columns.lines && { sure: 'columns', rows: columns.count }), ...(at && { at }) }];
 }
 
 const FOR_TEACHER = /\banswer keys?\b|\bteacher(?:['’]?s|s['’])? (?:notes?|copy|edition|version|guide|use)\b|\bfor (?:the )?teachers?\b|\bmark(?:ing)? scheme\b|\b(answers|solutions|key(?=\W*(?:$|\()))\b/gi;

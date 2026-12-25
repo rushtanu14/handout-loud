@@ -194,8 +194,30 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
       await stands(page, 0);
       await hasFocus(button(page, "Finish"));
       await page.keyboard.press("Enter");
-      await hasFocus(page.getByRole("heading", { name: "The student page is ready" }));
+      await hasFocus(page.getByRole("heading", { name: "No spots left" }));
       await page.getByText("No boxes. Handout Loud cannot find every spot").waitFor();
+    }));
+
+  test("two columns to match: the right one goes under the left one, and taking that back takes back what was done to its lines since", () =>
+    visit({ reducedMotion: "reduce" }, async (page) => {
+      await openFile(page, "Units.docx", sheet("Match each unit.", "____ 1. newton\tA. mass", "____ 2. kilogram\tB. force, shown in red", "Which one is a unit of force? ____"));
+      await stands(page, 5);
+      await strip(page, /^newton/).click();
+      const straight = page.getByText('The student hears "1. newton A. mass" straight across, as if the two sides belong together.');
+      await straight.waitFor();
+      await button(page, "Left side first, then the right").click();
+      await page.getByText("Fixed. The student hears the left side first, then the right.", { exact: true }).waitFor();
+      await stands(page, 4);
+      await strip(page, /in red/).click();
+      await page.getByLabel("Say it without color").fill("2. kilogram A. mass B. force");
+      await button(page, "Use these words").click();
+      await stands(page, 3);
+      await page.locator("#line-2").click();
+      await page.getByText("Line 2 is fixed.", { exact: true }).waitFor();
+      await button(page, "Undo the last change to line 2").click();
+      await straight.waitFor(); // its form is open again
+      await page.keyboard.press("Escape");
+      await stands(page, 5);
     }));
 
   test("after a press the strips sink from the top of the window down, and after a key nothing moves", () =>

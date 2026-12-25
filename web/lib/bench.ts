@@ -60,6 +60,8 @@ export function bringUpOpen() {
 
 /** Whether it is about the box of a line. That goes with every other fix of the line, before it or after it. */
 export const isBox = ({ fix }: Step) => fix?.kind === "answer-space";
+/** The lines a step changed: one, or all that two columns to match have. */
+const linesOf = ({ path: [line], problem }: Step) => Array.from({ length: problem?.at ? 1 : (problem?.rows ?? 1) }, (_, k) => line + k);
 /** What stands in no line, or stands there no more. */
 const spotOf = ({ line, problem }: Missing): Spot => ({ key: keyOf(line, problem), path: line < 0 ? [] : [line], problem, said: "" });
 
@@ -214,7 +216,9 @@ export function useBench(open: Open, finishing: boolean) {
   }
   /** Takes steps back, and opens the form of what was done with one of them at a line. A step that a later one on the same line stands on has to stay. */
   function undo(line: number | undefined, ...these: Step[]) {
-    const back = these.filter((step) => isBox(step) || !steps.slice(steps.indexOf(step) + 1).some((later) => !these.includes(later) && later.problem && !isBox(later) && later.path[0] === step.path[0]));
+    const onIt = (step: Step) => steps.slice(steps.indexOf(step) + 1).filter((later) => !these.includes(later) && later.problem && !isBox(later) && linesOf(step).includes(later.path[0]));
+    // At a line only the last step is offered. Two columns have more lines than one, so what was done to another of them since goes too.
+    const back = these.length === 1 ? [...these, ...onIt(these[0])] : these.filter((step) => isBox(step) || !onIt(step).length);
     const [{ path, problem, boxes: all }, more] = these;
     const place = all && [...stops.slice(stops.indexOf(current)), ...stops].flatMap(({ pieces }) => pieces).find(({ box }) => box && waiting.includes(box))?.spot;
     const again = more || line === undefined ? undefined : place ? place.key : problem && keyOf(path[0] ?? -1, problem);

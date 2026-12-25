@@ -86,8 +86,8 @@ One press is only for what is certain, because a blind student cannot see that t
 - **None** for titles and for directions over a list of questions, such as "II. True or false? Circle T or F."
 - **No boxes here.** A table or a line that is no place to answer, such as a calendar, loses its boxes with one press and gets
   them back with another.
-- **Ready.** "The student page is ready" only stands at the end when nothing is missing that it knows of: no spot, no line that
-  asks something and has no box, and no part of the file that could not be read. The sheet and the start page go by the same
+- **No spots left.** The end only says so when nothing is missing that it knows of: no spot, no line that asks something and has
+  no box, and no part of the file that could not be read. The sheet and the start page go by the same
   list. A sheet without a single box is on it too, until you say that they only read it. What you leave as it is counts as done,
   and the end names it. Now and then a line on the list needs no box. One press says so, and "Undo" takes it back.
 

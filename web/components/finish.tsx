@@ -92,7 +92,7 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
       await new Promise((resolve) => setTimeout(resolve, 50)); // writing holds the page still for a moment, so let the line above show first
       const copy = writeDocx(bytes, steps);
       const same = copy.bytes === bytes;
-      const { lines, right, parts, same: kept } = copy.proof;
+      const { lines, right } = copy.proof;
       const [, plain, ending = ".docx"] = /^(.*?)(\.do[ct][xm])?$/is.exec(name)!;
       const missed = [...new Set(copy.left.map(([i]) => i))].sort((a, b) => a - b);
       setSaved({
@@ -101,7 +101,7 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
             {same ? "No Word file was made, because it would be the same as yours." : `${download(new Blob([copy.bytes], { type: WORD_TYPES[ending.toLowerCase()] }), `${plain} fixed${ending}`)}. `}
             {!same && (
               <span className="font-normal">
-                The new file was read again. {right} of {lines} lines say what you fixed. {kept} of its {parts} parts are the same as before, byte for byte. Look it over in Word before you pass it on.
+                The new file was read again: {right} of {lines} lines say what they should.{right === lines && " Everything you did not fix is as it was."} Look it over in Word before you pass it on.
               </span>
             )}
             {missed.length > 0 && (
@@ -140,7 +140,7 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
       {/* First for the keyboard and on a phone, and on the right where there is room. */}
       <section aria-labelledby="hand-out" className={`grid grid-cols-[minmax(0,1fr)] content-start gap-4 text-lg wrap-anywhere min-[1024px]:order-1 ${ready ? "" : "pointer-events-none"}`}>
         <h2 id="hand-out" ref={title} tabIndex={-1} className="text-[2.125rem] leading-[1.1] font-bold">
-          {left.length ? `Ready, except for ${left.length === 1 ? "1 thing" : `${left.length} things`}` : "The student page is ready"}
+          {left.length === 1 ? "1 spot left" : `${left.length || "No"} spots left`}
         </h2>
         {left.length > 0 && list(left.slice(0, shown))}
         {left.length > shown && (
@@ -161,6 +161,11 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
         )}
         {left.length === shown && noBox}
         <p>{count} Handout Loud cannot find every spot, so try the page yourself first.</p>
+        {byEar && (
+          <Offer about={`The screen goes black, and you do ${byEar.name} by ear.`}>
+            <Button onClick={() => onDark(byEar.from)}>Turn the light off and try it</Button>
+          </Offer>
+        )}
         <Offer news={saved.page} about="One file that opens in any browser. The student types the answers and pastes them into Classroom or an email.">
           <Button variant="primary" onClick={savePage}>
             Save the page for the student
@@ -169,11 +174,6 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
         <Offer news={saved.word} about={`A copy of yours with your fixes in it. The answer boxes are only on the page.${inCopyToo(sheet)}`}>
           <Button onClick={saveWord}>Save the Word file</Button>
         </Offer>
-        {byEar && (
-          <Offer about={`The screen goes black, and you do ${byEar.name} by ear.`}>
-            <Button onClick={() => onDark(byEar.from)}>Turn the light off and try it</Button>
-          </Offer>
-        )}
         <Offer about={unkept ? "This browser is not keeping what you do on this page, so closing it loses your fixes." : "This worksheet and your fixes stay in this browser until you forget them or your browser clears them."}>
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={() => onBack()}>Back to the sheet</Button>

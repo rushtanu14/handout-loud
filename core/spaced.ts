@@ -10,14 +10,14 @@ const FRONT = /^\s*(?:\(?(?:\d{1,3}|\p{L})[.)]\s+)?(?:[^:]{1,60}:\s*)?/u;
 /** "She was very   very   tired" is a sentence. */
 const IN_SENTENCE = /\b(?:I|you|he|she|it|we|they|is|are|was|were|has|have|had|do|does|did|can|will)\b/i;
 
-/** "inertia   net force   velocity" with commas, and the first two of the words as they stand there. Not a form, and no sentence with gaps in it. */
+/** "inertia   net force   velocity" with commas, and as it stands there. Not a form, and no sentence with gaps in it. */
 function withCommas(line: string): { line: string; found: string } | undefined {
   const [front] = FRONT.exec(line)!;
   const row = line.slice(front.length).trimEnd();
   const words = row.split(new RegExp(WIDE));
   const isWord = (one: string) => one.length <= 40 && /\p{L}{2}/u.test(one) && !/[.,;:?!=\uFFFC]|^\(?[\p{L}\d]{1,3}\)/u.test(one) && !OPEN.test(one) && !IN_SENTENCE.test(one);
   if (words.length < 3 || !words.every(isWord)) return;
-  return { line: front + words.join(', '), found: new RegExp(`\\S+${WIDE}\\S+`).exec(row)![0] };
+  return { line: front + words.join(', '), found: row };
 }
 
 /** The words of a line in a row, with commas between them. */

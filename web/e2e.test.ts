@@ -156,7 +156,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
       await keyboard.press("Enter");
       await hasFocus(button(page, "Finish"));
       await keyboard.press("Enter");
-      const ready = page.getByRole("heading", { name: "The student page is ready" });
+      const ready = page.getByRole("heading", { name: "No spots left" });
       await hasFocus(ready);
       await tabTo(button(page, "Back to the sheet"));
       await keyboard.press("Enter");
@@ -669,7 +669,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
       assert.equal(await field.inputValue(), "Two lines from zero.");
       await button(page, "Use this description").click();
       await finish(page);
-      await page.getByRole("heading", { name: "The student page is ready" }).waitFor();
+      await page.getByRole("heading", { name: "No spots left" }).waitFor();
       await page.getByText("Left as it is: Line 1.").waitFor(); // the other picture
       assert.equal(await page.getByText("What you typed there is not used yet.").count(), 0);
 
@@ -709,7 +709,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
 
       const [download] = await Promise.all([page.waitForEvent("download"), word.click()]);
       assert.equal(download.suggestedFilename(), "Rivers fixed.docx");
-      const became = page.getByText(/^Look in your downloads for Rivers fixed\.docx\. The new file was read again\. .+ The fix in this line could not be put into it safely: Line 5\./);
+      const became = page.getByText(/^Look in your downloads for Rivers fixed\.docx\. The new file was read again: .+ The fix in this line could not be put into it safely: Line 5\./);
       await became.getByRole("button", { name: "Line 5" }).waitFor();
       const seen = await became.evaluate((part) => {
         const { left, bottom } = part.getBoundingClientRect();
@@ -823,7 +823,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
       await strip(page, "Picture with no description").click();
       await button(page, "Leave it as it is").click();
       await finish(page);
-      await hasFocus(end("Ready, except for 2 things"));
+      await hasFocus(end("2 spots left"));
       assert.deepEqual(await page.locator("#hand-out + ul > li").allTextContents(), [
         "Line 11, no box to answer in",
         "Line 12, no box to answer in",
@@ -835,25 +835,25 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
       await button(page, "Give it a small box").click();
       await left(page, 4).waitFor(); // line 11, and the three boxes that are still to be put in
       await finish(page);
-      await end("Ready, except for 1 thing").waitFor();
+      await end("1 spot left").waitFor();
       await left(page, 1).waitFor(); // on the student page the three are in
       const student = await studentPage(page);
       assert.equal(await student.locator("img").evaluate((picture) => picture.parentElement!.nextElementSibling!.getAttribute("aria-label")), "Answer to picture 1");
       await button(page, "This line needs no box").click();
-      await hasFocus(end("The student page is ready"));
+      await hasFocus(end("No spots left"));
       await reload(page);
       await finish(page);
       await page.getByText("1 line gets no box.").waitFor(); // what was said can be taken back, also after a reload
       await button(page, "Undo").click();
-      await hasFocus(end("Ready, except for 1 thing"));
+      await hasFocus(end("1 spot left"));
       await button(page, "This line needs no box").click();
-      await hasFocus(end("The student page is ready"));
+      await hasFocus(end("No spots left"));
       await asItIs.getByRole("button").click();
       await page.getByLabel("Answer box for line 12").selectOption("Large box");
       await button(page, "Undo the last change to line 12").click();
       await button(page, "It is only decoration").click();
       await finish(page);
-      await hasFocus(end("The student page is ready"));
+      await hasFocus(end("No spots left"));
       assert.deepEqual([await page.locator("#hand-out + ul").count(), await asItIs.count()], [0, 0]);
     }));
 
@@ -864,13 +864,13 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
       await button(page, "Do this one").click();
       await left(page, 1).waitFor();
       await finish(page);
-      await page.getByRole("heading", { name: "Ready, except for 1 thing" }).waitFor();
+      await page.getByRole("heading", { name: "1 spot left" }).waitFor();
       assert.equal(await page.locator("#hand-out + ul > li").textContent(), 'Not on the student page, "drop-down choices: mitosis, meiosis" in your Word file');
       await button(page, "Not on the student page").click();
       await button(page, "Leave it as it is").click();
       await left(page, 0).waitFor();
       await finish(page);
-      await page.getByRole("heading", { name: "The student page is ready" }).waitFor();
+      await page.getByRole("heading", { name: "No spots left" }).waitFor();
       await page.getByText('Left as it is: "drop-down choices: mitosis, meiosis" in your Word file.').waitFor();
     }));
 
@@ -896,7 +896,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
       await reload(page);
       await left(page, 0).waitFor();
       assert.deepEqual(await names(), all.slice(-1)); // and the box that stays keeps its name
-      await page.getByRole("heading", { name: "The student page is ready" }).waitFor();
+      await page.getByRole("heading", { name: "No spots left" }).waitFor();
       await goOn(page);
       for (const stop of ["1", "2.1"]) {
         await page.locator(`[data-stop="${stop}"]`).click();
