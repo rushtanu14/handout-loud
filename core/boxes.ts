@@ -1,6 +1,6 @@
 // Every answer box on the student page, and the name it is heard by. The page writes the boxes and the preview says them, so the two cannot differ.
 import { ownWords, sayMath } from './listen.ts';
-import { ANSWER, asks, BULLET, columnOf, even, FORM_LINE, goesOnWith, hasBlank, headsOf, HOUSEKEEPING, isApart, isEmptyCell, isFrame, isLine, isLines, isOption, isPair, isNumberOnly, isRoom, isSign, isSum, label, lettered, MATH_BLANK, namedBy, numberBlanks, OPEN, picturesLast, placesFirst, POINTS, questionFor, questionsIn, startsNew, typedLabel, withoutMatches, withoutPair } from './questions.ts';
+import { ANSWER, asks, BULLET, columnOf, even, FORM_LINE, goesOnWith, hasBlank, headsOf, HOUSEKEEPING, isApart, isEmptyCell, isFrame, isLine, isLines, isOption, isPair, isNumberOnly, isRoom, isSign, isSum, label, lettered, MATH_BLANK, namedBy, numberBlanks, OPEN, picturesLast, placesFirst, questionFor, questionsIn, startsNew, typedLabel, withoutMatches, withoutPair, withoutPoints } from './questions.ts';
 import { MOST_ROWS } from './student.ts';
 import { clip, flatText, ONLY_TICKS, textBlocks, withoutTicks } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock } from './types.ts';
@@ -34,12 +34,12 @@ function asked(text: string): string {
   const all = withoutTicks(withoutPair(text));
   const sign = typedLabel(all)?.[0] ?? '';
   const across = /[a-z]\W*$/i.test(sign) ? /$^/ : /(?<![.?!:])\t\(?[a-z][.)]\)?\s.*$/i; // not in "a) 3x     b) 5x", which has one box
-  const question = withoutPair(all.slice(sign.length)).replace(/(?<=\S)\s+\(?(?:a[.)]\)?\s.{1,80}?\s\(?b|1\)\s.{1,80}?\s\(?2)[.)]\)?\s.*$/i, '').replace(across, '').replace(POINTS, '').replace(/,$/, '');
+  const question = withoutPoints(withoutPair(all.slice(sign.length)).replace(/(?<=\S)\s+\(?(?:a[.)]\)?\s.{1,80}?\s\(?b|1\)\s.{1,80}?\s\(?2)[.)]\)?\s.*$/i, '').replace(across, '')).replace(/,$/, '');
   return clip(SAYS.test(question) ? `${sign.trim()} ${question}`.trim() : text, 12);
 }
 const short = (text: string) => clip(text, 6).replace(/(?<![.:,;])[.:,;]$/, '');
 /** The last words before a blank, from the sentence it stands in. */
-const ending = (text: string) => withoutPair(text.slice(-300).replace(POINTS, '').trim().replace(/^.*[.?!]["”’)\]]*\s+(?=\S)/, '')).split(/\s+/).slice(-6).join(' ').replace(/^[,.;:)]+ |[:,.]$/g, '');
+const ending = (text: string) => withoutPair(withoutPoints(text.slice(-300)).trim().replace(/^.*[.?!]["”’)\]]*\s+(?=\S)/, '')).split(/\s+/).slice(-6).join(' ').replace(/^[,.;:)]+ |[:,.]$/g, '');
 /** "Speed", but not "The speed is" or "Explain why". */
 const isLabel = (text: string) => /^\p{Lu}$/u.test(text) || (/\p{L}{2}/u.test(text) && text.split(/\s+/).length < 5 && !WHOLE.test(text) && !OPEN.test(text));
 

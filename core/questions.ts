@@ -43,7 +43,7 @@ export const withoutPair = (text: string) => even(text.trim()).replace(PAIR_FIRS
 const NO_STATEMENT = /^(?:\(?\w{1,4}[.):]\W*|(?:part|section|exercise|activity)\b.{0,6}|(?:questions?|statements?|sentences?|facts?|claims?|items?)\W*)$/i;
 /** "T   F   The sun is hot.", but not "True or false? Circle T or F.", "Part B: True or False" or "True/False Questions": those stand over the statements. */
 const hasPair = (text: string) => {
-  const own = even(text.replace(POINTS, '').trim());
+  const own = even(withoutPoints(text).trim());
   const rest = withoutPair(own);
   return /\p{L}/u.test(rest) && rest !== own && !NO_STATEMENT.test(rest) && !(ORDER.test(rest) && (TRUE_FALSE.test(rest) || /\banswers?\b/i.test(rest)));
 };
@@ -269,8 +269,9 @@ export const OPEN = /(?:\b(?:is|are|was|were|be|has|have|had|can|could|will|woul
 const NO_OBJECT = new RegExp(`^(?:please\\s+)?(?:${ORDERS}|add|subtract|multiply|divide|complete|finish)(?:\\s+(?:and|or|then)\\s+(?:${ORDERS}|check))?(?:\\s+(?:completely|fully|mentally))?(?:\\s+(?:to|into|for|in|as|by|from|using|with|without|if|whether)\\b[^:=\\uFFFC]*)?\\s*[.:]?$`, 'i');
 const TO_FIND = new RegExp(`(?:,\\s+|\\b(?:and|to|then)\\s+)(?:${ORDERS})\\s*:?$`, 'i'); // "Use the graph to find:"
 const HOW = /^(?:(?:write|give|round|express|leave|check) (?:your|the|all) (?:final )?answers?|answer (?:in|to|as))\b/i; // "Answer in cm."
-/** "(2 points)" or "[2]" at the end, and "(3)" after a sentence. */
-export const POINTS = /(?<!\s)\s*(?:[([]\s*\d+(?:\.\d+)?\s*(?:marks?|points?|pts?)\b[^()[\]]*[)\]]|\[\s*\d{1,2}\s*\]|(?<=[.?!:]\s*)\(\s*\d{1,2}\s*\))\s*$/i;
+const POINTS = /(?<!\s)\s*(?:[([]\s*\d+(?:\.\d+)?\s*(?:marks?|points?|pts?)\b[^()[\]]*[)\]]|\[\s*\d{1,2}\s*\]|(?<=[.?!:]\s*)\(\s*\d{1,2}\s*\))\s*$/i;
+/** A line without the "(2 points)" or "[2]" at its end, or a "(3)" after a sentence. The look at the last sign keeps long lines quick. */
+export const withoutPoints = (text: string) => (/[)\]]$/.test(text.trimEnd()) ? text.replace(POINTS, '') : text);
 const GIVEN = /[\d=\uFFFC]|:\s*\S/;
 const VALUE = /^(?!\p{L}\()(?:\p{L}\s*=\s*)?[^=+×*÷]*[\d\uFFFC][^=+×*÷]*$/u; // "x = 5" or "12 cm", but not "f(2)"
 const EQUATION = /^(?!\p{L}\s*=)[^=]*[^\s=]\s*=\s*[^\s=]/u; // "2x = 10" is a task, "x = 5" an answer
@@ -402,7 +403,7 @@ function whatAre(lines: TextBlock[], options: string[], question: TextBlock, nex
   if (TRUE_FALSE.test(text) || lines.every((b) => hasBlank(b) || isSum(b) || TICKS.test(words(b)) || hasPair(bare(b)))) return sure('parts');
   if (hasBlank(question)) return sure('choices');
 
-  const asked = text.replace(POINTS, '');
+  const asked = withoutPoints(text);
   const sentences = asked.split(/(?<=[.?!])\s+/);
   const last = sentences.findLastIndex((sentence) => !HOUSEKEEPING.test(sentence) && !HOW.test(sentence));
   const sentence = sentences[last] ?? asked;
@@ -504,7 +505,7 @@ const PART_MARK = /^(?:[IVX]+|[A-Z])$/;
 const isRoman = (mark: string) => /^[IVX]+$/.test(mark);
 const isPart = (b: Block | undefined) => !!b && b.kind !== 'table' && !!b.part;
 /** "Question 1" or "4. (2 points)" with its words on the next line. */
-const isAlone = (b: TextBlock) => !hasBlank(b) && !bare(b).replace(POINTS, '');
+const isAlone = (b: TextBlock) => !hasBlank(b) && !withoutPoints(bare(b));
 /** Where the numbered question above line `i` stands, or the title of something new. */
 function itemAbove(blocks: Block[], i: number): number {
   let k = i - 1;

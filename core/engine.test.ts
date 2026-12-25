@@ -599,12 +599,13 @@ test('files made to be slow or huge are read quickly or refused', () => {
 
   // Long runs of one sign, in each place where text is tidied.
   const run80 = (sign: string) => sign.repeat(80_000);
+  const sheets: Worksheet[] = [];
   const long = performance.now();
   for (const body of [p(image(1, 'P', 1, 1, `a${run80(' ')}b`) + run('Look')), p(run(`a${run80(',')}b ____`)), p(run(`Answer${run80('!')} x y ____`)), p(run(`one two ${run80(',')}three four five six seven eight nine ten eleven?`)), p(run(`x^2${run80('!')}y`)), p(run(`all of the${run80(' ')}x`)), p(run(`a ${run80('- ')}>`)), p(run(`:${run80(' ')}:`)), p(run(`${run80('T F ')}x ____`)), p(run(`${run80('Answer questions ')}:`)), p(run(`1. Find${run80(' ')}x.`)) + p(run(`a) ${run80('(')}1`)) + p(run(`b) ${run80('a) ')}2`)), p(run('1. Look.')) + p(run(`a${run80(' ')}b ____`)), p(run(`What? ${'[1] '.repeat(20_000)}`))]) {
     const w = read(body);
     review(w);
     toPage(w, 'Test.docx');
-    withoutSpace(w.blocks);
+    sheets.push(w);
   }
   assert.ok(performance.now() - long < 4000, `${performance.now() - long} ms`);
 
@@ -613,9 +614,12 @@ test('files made to be slow or huge are read quickly or refused', () => {
   for (const lines of [p(image(1, 'P', 1, 1)).repeat(3000), p(run('II. iron')).repeat(1000), p(run('1) iron')).repeat(1000), (p(run('a) iron')) + p(image(1, 'P', 1, 1))).repeat(500), p(run('Hypothesis:')).repeat(1000)]) {
     const w = read(p(run('1. Look.')) + lines);
     toPage(w, 'Test.docx');
-    withoutSpace(w.blocks);
+    sheets.push(w);
   }
   assert.ok(performance.now() - many < 15_000, `${performance.now() - many} ms`);
+  const listed = performance.now();
+  for (const w of sheets) withoutSpace(w.blocks);
+  assert.ok(performance.now() - listed < 4000, `${performance.now() - listed} ms`);
 });
 
 test('a part that lies about its size is cut to that size before another reader sees it', () => {
