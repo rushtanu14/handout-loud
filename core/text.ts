@@ -10,29 +10,43 @@ export type Look = Omit<TextPart, 'type' | 'text'>;
 /** Words next to each other that look the same are one part. */
 export const sameLook = (a: Look, b: Look) => (['bold', 'italic', 'struck', 'script', 'line', 'href', 'colour', 'mark'] as const).every((key) => (a[key] || 0) === (b[key] || 0));
 
-// Three or more underscores, or a lone pair (so __init__ is left alone), or a dotted line, which has more dots than any pause.
+// Three or more underscores, or one or two that touch no letter, digit or quote: "5 + _ = 12", not c_t, a_n, "_" or __init__.
+// Or a dotted line, which has more dots than any pause. Word turns every three dots into one "…", so two of those are enough.
 // Dashes only after words, because a row of them alone divides the page. "- - - ->" is an arrow.
-const LINE = String.raw`_{3,}|_(?:[ \u00a0]_){2,}(?!_)|(?<![\p{L}\p{N}_])__(?![\p{L}\p{N}_])|…{3,}|[.…](?:[ \u00a0]?[.…]){5,}|(?<=[\p{L}\p{N}:=).,?][ \u00a0]*)[-–—](?:[ \u00a0]?[-–—]){3,}(?![ \u00a0]*[-–—>→▶])`;
+const LINE = String.raw`_{3,}|_(?:[ \u00a0]_){2,}(?!_)|(?<![\p{L}\p{N}_"“'‘])_(?:[ \u00a0]?_)?(?![\p{L}\p{N}_"”'’])|[.…](?:[ \u00a0]?[.…]){5,}|…(?:[ \u00a0]?…)+\.*|(?<=[\p{L}\p{N}:=).,?][ \u00a0]*)[-–—](?:[ \u00a0]?[-–—]){3,}(?![ \u00a0]*[-–—>→▶])`;
 // A square to write in or tick, drawn or typed as [  ].
 const SQUARE = String.raw`[□▢⬜⬚☐]|\[[ \u00a0]+\]|\([ \u00a0]{2,}\)`;
-const BLANK = new RegExp(`${LINE}|${SQUARE}`, 'gu');
+// "( )" with one space may only name the brackets ("Put T or F in each ( )."), so it is a blank only before the first word of a line.
+const TICK = String.raw`${SQUARE}|\([ \u00a0]\)`;
+const BLANK = new RegExp(String.raw`${LINE}|${SQUARE}|\([ \u00a0]\)(?<=(?:^|\n)\P{L}{0,99})`, 'gu');
 const LINE_ONLY = new RegExp(LINE, 'gu');
+/** "5 ◯ 7     3 cm ◯ 9 cm": <, > or = goes into the circle. Every circle has two numbers of its own, or they are all to tick: "○ 5 ○ 7", "1 ○ 2 ○ 3". */
+const COMPARES = /^[^○◯]*\d\s{0,3}(?:\p{L}{1,3}\s{0,3})?(?:[○◯]\s{0,3}[-−.$£€]?\d\S*\s[^○◯]*\d\s{0,3}(?:\p{L}{1,3}\s{0,3})?)*[○◯]\s{0,3}[-−.$£€]?\d[^○◯]*$/u;
 /** Two squares or more, each in front of a word, at the start of a line or a sentence: "□ Yes □ No". That is one choice to make, not a blank for each square. */
-export const TICKS = new RegExp(`(?:^\\s*|[.?!:]\\s+)(?:${SQUARE})\\s*\\p{L}.*(?:${SQUARE})\\s*\\p{L}`, 'u');
+export const TICKS = new RegExp(`(?:^\\s*|[.?!:]\\s+)(?:${TICK})\\s*\\p{L}.*(?:${TICK})\\s*\\p{L}`, 'u');
 
 /** "□ Yes □ No" with nothing asked before the first square. */
-export const ONLY_TICKS = new RegExp(`^\\s*(?:${SQUARE})`, 'u');
+export const ONLY_TICKS = new RegExp(`^\\s*(?:${TICK})`, 'u');
 
 /** "1." or "b)" with nothing after it. */
 export const LONE_LABEL = /^\(?(?:\p{L}|\d{1,3}|[ivx]{1,4})[.):]\)?$/iu;
 
 /** What stands before "□ Yes □ No". */
-export const withoutTicks = (text: string) => (TICKS.test(text) ? text.slice(0, text.search(new RegExp(SQUARE, 'u'))) : text);
+export const withoutTicks = (text: string) => (TICKS.test(text) ? text.slice(0, text.search(new RegExp(TICK, 'u'))) : text);
+
+/** What a row of dots leads to when it is no place to write: "Hamburger ..... $4.50", "The cell ..... 12". Not "Date ..... 2026" or "..... 12 apples". */
+export const PRICE_OR_PAGE = /^\s*(?:[$£€]\s?\d+(?:[.,]\d\d)?|(?!(?:19|20)\d\d)\d{1,4}(?:[.,]\d\d)?)\s*(?:$|[\t\n]| {3})/;
+/** Whether it does so from the end of some words or of "Chapter 1". "5 ..... 7" is a gap. */
+function leads(text: string, start: number, end: number): boolean {
+  const before = text.slice(Math.max(0, start - 40), start);
+  return /[.…–—-]/.test(text[start]) && PRICE_OR_PAGE.test(text.slice(end, end + 24)) && (/\p{L}\p{L}[^\p{L}\d:=+]*$/u.test(before) || LABEL.test(before.replace(/[\d.)]+\s*$/, '')));
+}
 
 /** Cuts the answer blanks out of a run of text parts. A blank may be spread over several of them. */
 export function cutBlanks(parts: TextPart[], newBlank: () => number, spots: [start: number, end: number][] = []): Part[] {
   const text = parts.map((p) => p.text).join('');
-  const found = [...spots, ...Array.from(text.matchAll(TICKS.test(text) ? LINE_ONLY : BLANK), (m): [number, number] => [m.index, m.index + m[0].length])].sort((a, b) => a[0] - b[0]);
+  const signs = [...text.matchAll(TICKS.test(text) ? LINE_ONLY : BLANK), ...(COMPARES.test(text) ? text.matchAll(/[○◯]/g) : [])];
+  const found = [...spots, ...signs.map((m): [number, number] => [m.index, m.index + m[0].length]).filter(([start, end]) => !leads(text, start, end))].sort((a, b) => a[0] - b[0]);
   const joined: [number, number][] = [];
   for (const [start, end] of found) {
     const last = joined.at(-1);

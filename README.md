@@ -45,6 +45,7 @@ the student has already typed comes back only where the words of its question ar
 ## What it finds
 
 - Blanks that nobody hears, and signs that are left out, such as ~ and [ ].
+- Gaps that may be a place to write or nothing, such as "c_t" or a wide space in a sentence. The teacher is asked.
 - Pictures with no description, and pictures that are really equations.
 - Math typed as text, such as x² where the 2 is only a small letter.
 - Bold lines that look like headings and are none, and tables whose first row is a title.
@@ -58,8 +59,8 @@ One press is only for what is certain, because a blind student cannot see that t
 - **Answer boxes** for each blank, each empty table cell and each open question that is found.
 - **Equations** where the raised letters are in the file, as in "x² - 5x + 6 = 0" or "9.8 m/s²". Math with a typed ^, with a /
   that is not part of a unit, or with a root stays with the teacher, because "3^x+1" can be read in two ways.
-- **Headings** for a short bold line that can be nothing else, such as "Part B". Never for a name line, a question, an order
-  such as "Read the text", or a list of bold words.
+- **Headings** for a short bold line that can be nothing else, such as "Part B". Never for a name line, a caption, a date, a rule such
+  as "No calculators", a question, an order such as "Read the text", or a list of bold words.
 
 ### The answer boxes
 

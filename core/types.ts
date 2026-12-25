@@ -68,6 +68,8 @@ export interface TableBlock {
   rows: Block[][][];
   /** How many columns and rows each cell covers, same order as rows. 0 rows: it belongs to the joined cell above. */
   spans?: [wide: number, high: number][][];
+  /** All its cells are empty, and so many of them are shaded: a drawing, as of 3/4, and no place to write. */
+  shaded?: number;
   box?: true;
   /** The teacher said that no box is missing in it. */
   answer?: 0;
@@ -78,7 +80,7 @@ export type Block = TextBlock | TableBlock;
 export type ProblemCode =
   | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
   | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
-  | 'choices-or-parts' | 'sign'
+  | 'choices-or-parts' | 'sign' | 'gap'
   | 'not-read' | 'outside-page';
 
 export interface Problem {
@@ -91,10 +93,12 @@ export interface Problem {
   id?: number;
   /** Where it is, for problems inside a table cell. Defaults to the block itself. */
   at?: Path;
-  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign': the sign, or the words between two of them. */
+  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign': the sign, or the words between two of them. 'gap': the words the gaps stand in. */
   found?: string;
   /** 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. */
   ready?: { means: string; line: string }[];
+  /** 'gap': the same line with a blank for every gap, for the fix of that name. */
+  blanks?: [part: number, text: string][];
   /** 'fake-heading': the level to suggest. */
   suggest?: number;
   /** 'choices-or-parts': the lines it is about, as in "a) to d)", and what they are taken for until the teacher says. */
@@ -129,5 +133,7 @@ export type Fix =
   /** `found` says which words, when more than one piece of math is typed in the same part. */
   | { kind: 'equation'; part: number; mathml: string; found?: string }
   | { kind: 'reword'; part: number; text: string }
+  /** A 'reword' of every part of the line that has a gap, in one. */
+  | { kind: 'blanks'; blanks: [part: number, text: string][] }
   | { kind: 'letters'; are: Letters }
   | { kind: 'answer-space'; lines: 0 | 1 | 3 };

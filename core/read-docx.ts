@@ -2,7 +2,7 @@
 import { strFromU8, unzipSync, type Unzipped, zipSync } from 'fflate';
 import { attr, flat, HIDDEN, kid, kids, ommlToMathml, on, tag } from './omml.ts';
 import { asks, asksFor, cutSums, label, lacksLast, markQuestions } from './questions.ts';
-import { cutBlanks, flatText, LONE_LABEL, type Look, NotReadable, sameLook, textBlocks, type TextPart } from './text.ts';
+import { cutBlanks, flatText, LONE_LABEL, type Look, NotReadable, PRICE_OR_PAGE, sameLook, textBlocks, type TextPart } from './text.ts';
 import type { Block, Hue, ListInfo, Part, Picture, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 export { NotReadable };
@@ -301,8 +301,8 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       }
       // "Name:        Class:        " with nothing but room after each label.
       for (const gap of text.matchAll(/(?<=[\p{L})]:)(?:[ \u00a0]*\t[ \t\u00a0]*|[ \u00a0]{5,})(?=$|[\p{L}' ]{1,20}:)/gu)) spots.push({ start: gap.index, end: gap.index + gap[0].length });
-      // A dotted tab in front of a page number belongs to a table of contents.
-      const lines = spots.filter((s) => s.tab === undefined || !/^\s*\d+\s*$/.test(text.slice(s.end)));
+      // A dotted tab in front of a page number belongs to a table of contents, in front of a price to a menu.
+      const lines = spots.filter((s) => s.tab === undefined || !PRICE_OR_PAGE.test(text.slice(s.end)));
       out.push(...cutBlanks(run, () => 0, lines.map((s) => [s.start, s.end])));
       run = [];
       spots = [];
@@ -409,6 +409,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     const rows = rowsOf(t);
     const spans: [number, number][][] = [];
     const content = rows.map(() => [] as Block[][]);
+    const fills: string[] = [];
     trail.tables.set(content, { t, rows });
     let above = new Map<number, [number, number]>();
     rows.forEach((r, y) => {
@@ -420,6 +421,8 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
         const merge = kid(pr, 'vMerge');
         const blocks = blocksOf(c);
         content[y].push(blocks);
+        const look = ['val', 'fill'].map((name) => (attr(kid(pr, 'shd'), name) ?? '').toLowerCase()).join(' ');
+        fills.push(/^(?:clear|nil)? (?:auto|f{6})?$/.test(look) ? '' : look);
         const owner = merge && val(merge) !== 'restart' && !blocks.length ? above.get(column) : undefined;
         const span: [number, number] = [wide, 1];
         if (owner?.[0] === wide) owner[1]++, here.set(column, owner), (span[1] = 0);
@@ -448,7 +451,8 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       return lone(cell) && (!next || sort(next) === sort(cell)) && (!under || [under, over].some((other) => sort(other) === sort(cell)));
     })));
     for (const [b] of rooms) (b as TextBlock).parts.push({ type: 'blank', raw: FULL_LINE, n: 0 });
-    return { kind: 'table', header: plain !== 0, ...(names > 0 && { names }), merged, rows: content, ...(merged && { spans }) };
+    const drawn = new Set(fills).size > 1 && content.flat(2).length === 0;
+    return { kind: 'table', header: plain !== 0, ...(names > 0 && { names }), merged, rows: content, ...(merged && { spans }), ...(drawn && { shaded: fills.filter(Boolean).length }) };
   }
   function blocksOf(container: Element): Block[] {
     const out: Block[] = [];

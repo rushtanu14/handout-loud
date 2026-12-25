@@ -437,7 +437,10 @@ export function writeDocx(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; f
 
 function copyOf(bytes: Uint8Array<ArrayBuffer>, steps: { path: Path; fix: Fix | null }[], DOMParser: Parser): { bytes: Uint8Array<ArrayBuffer>; left: Path[] } {
   // Answer boxes are only on the student page, and "leave it as it is" changes nothing.
-  const fixes = steps.flatMap(({ path, fix }) => (fix && fix.kind !== 'answer-space' && fix.kind !== 'letters' ? [{ path, fix }] : []));
+  const fixes = steps.flatMap(({ path, fix }): { path: Path; fix: Exclude<Fix, { kind: 'letters' }> }[] =>
+    // The pieces of a line that get blanks go in one by one, from the last, because an equation may stand between them.
+    fix?.kind === 'blanks' ? fix.blanks.map(([part, text]) => ({ path, fix: { kind: 'reword' as const, part, text } })).reverse()
+    : fix && fix.kind !== 'answer-space' && fix.kind !== 'letters' ? [{ path, fix }] : []);
   if (!fixes.length) return { bytes, left: [] };
   const parse = (xml: string) => (new DOMParser().parseFromString(xml, 'text/xml') as Document).documentElement;
 

@@ -1254,6 +1254,25 @@ test('several questions or items in one line each lend their number and words to
   ] as const) assert.deepEqual(outcome(...lines), [names, []], lines[0]);
 });
 
+test('places to put things in order are only counted, and rows to write on go by the question above them', () => {
+  const blanks = (question = '') => [1, 2, 3, 4].map((k) => (question ? `Question ${question}, blank ${k} of 4` : `Blank ${k} of 4`));
+  const four = '____ ____ ____ ____';
+  for (const [lines, names] of [
+    [['Put these numbers in order from least to greatest.', '5   3   9   1', four], blanks()],
+    [['F. Put the words in ABC order.', 'sun   apple   moon   bear', '1) ____  2) ____  3) ____  4) ____'], blanks('F')],
+    [['Sort the words.', 'sun   apple   moon   bear', '1. ____', '2. ____', '3. ____', '4. ____'], blanks()],
+    [['3. Order from least to greatest: 5, 3, 9, 1', four], blanks('3')],
+    [['3. Put these in order: 5, 3, 9, 1', words([['', '', '', '']])], blanks('3')],
+    [['Put the words in ABC order.', 'sun, apple, moon, bear', '________________'], ['Answer to sun, apple, moon, bear']],
+    // The next task is another one, and so is one that only uses the word.
+    [['F. Put the words in ABC order.', 'sun   apple', '____     ____', 'G. Write the opposite.', 'hot     big', '____     ____'], ['Question F, blank 1 of 2', 'Question F, blank 2 of 2', 'Question G, blank 1 of 2, after hot', 'Question G, blank 2 of 2, after big']],
+    [['Use the order of operations to solve.', '3 + 4 x 2     5 x 3 - 1', '____     ____'], ['Answer to 3 + 4 x 2', 'Answer to 5 x 3 - 1']],
+  ] as const) assert.deepEqual(outcome(...lines), [names, []], lines[0]);
+  const rows = words([[''], [''], ['']]);
+  assert.deepEqual(outcome('1. Explain why the sky is blue.', rows, '2. Why does ice float?', rows),
+    [[...[1, 2, 3].map((k) => `Question 1, blank ${k} of 3, after Explain why the sky is blue`), ...[1, 2, 3].map((k) => `Question 2, blank ${k} of 3, after Why does ice float?`)], []]);
+});
+
 test('a number may stand in many ways, also alone over its question', () => {
   const asks = ['What is iron?', 'Name a river.'];
   for (const sign of ['# ', '#', 'Q', 'Question ', 'Problem ', 'No. ', '[', '*']) {
@@ -1405,6 +1424,29 @@ test('a place next to a picture goes by that picture, on whichever side it stand
   assert.deepEqual(outcome('Name each animal.', p(run('1. ') + cat + line + gap + run('2. ') + dog + line)), [['Question 1, after A cat', 'Question 2, after A dog'], []]);
   assert.deepEqual(outcome('Name each animal.', table([[cell(p(cat)), cell(p(line))], [cell(p(dog)), cell(p(line))]])), [['A cat, table 1, row 1', 'A dog, table 1, row 2'], []]);
   assert.deepEqual(outcome('Name each animal.', table([[cell(p(cat)), cell(p(dog))], [cell(p(line)), cell(p(line))]])), [['A cat, table 1, row 2', 'A dog, table 1, row 2'], []]);
+});
+
+test('an empty table with some cells shaded is a drawing: no boxes in it, and the teacher hears that the shading is lost', () => {
+  const tinted = (fill: string, text = '') => cell(p(text && run(text)), `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`);
+  const [grey, white] = [tinted('808080'), tinted('auto')];
+  const question = '1. What fraction of the bar is shaded?';
+  const spots = (w: Worksheet) => review(w).blocks[1].problems.map(({ code, why }) => [code, why]);
+  const sheet = typedLines(question, table([[grey, grey, grey, white]]), '2. What is 1/2 of 10?');
+  assert.deepEqual([labels(sheet), withoutSpace(sheet.blocks)], [['Answer to 1. What fraction of the bar is shaded?', 'Answer to 2. What is 1/2 of 10?'], []]);
+  assert.deepEqual(spots(sheet), [['needs-colour', 'The student hears an empty table, and not that 3 of its 4 cells are shaded.']]);
+  // One look for all of it, or shaded cells with words in them, is only how the table looks.
+  for (const [rows, boxes] of [[[[grey], [grey]], 2], [[[white], [white]], 2], [[[tinted('808080', 'Part'), tinted('808080', 'Job')], [cell(p(run('Root'))), white], [tinted('d9d9d9', 'Stem'), tinted('d9d9d9')]], 2]] as [string[][], number][]) {
+    const plain = typedLines('1. Complete the table.', table(rows));
+    assert.deepEqual([labels(plain).length, spots(plain)], [boxes, []]);
+  }
+});
+
+test('a picture with a long description goes by its number, as it did before somebody described it', () => {
+  const sheet = (alt: string) => labels(typedLines('4. Write the name of each part.', p(image(1, 'Picture 1', 4, 3, alt)), 'A. ____', 'B. ____', 'What is this?', p(run('5. ') + image(2, 'Picture 2', 4, 3, alt)), '____'));
+  const long = 'An animal cell. Arrow A points to the outer edge, arrow B to the large round part in the middle.';
+  assert.deepEqual(sheet(long), ['Question 4A, after picture 1', 'Question 4B, after picture 1', 'Answer to 5. picture 2']);
+  assert.deepEqual(sheet(''), sheet(long));
+  assert.deepEqual(sheet('An animal cell'), ['Question 4A, after An animal cell', 'Question 4B, after An animal cell', 'Answer to 5. An animal cell']);
 });
 
 test('a question that looks like a heading is listed, unless its place or its text stands under it', () => {

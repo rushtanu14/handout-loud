@@ -2,6 +2,7 @@
 import { PlayIcon, StopIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useState } from "react";
 import { fromChange, type Group } from "../../core/groups.ts";
+import { clip } from "../../core/text.ts";
 import { Heard } from "@/components/heard";
 import { Report } from "@/components/line-work";
 import { Button } from "@/components/ui/button";
@@ -139,7 +140,7 @@ function Spots({ bench: { yours, openSpot } }: { bench: Bench }) {
           <button type="button" onClick={() => openSpot(spot)} className="block w-full py-2 text-left leading-snug hover:bg-muted">
             <span className="block font-semibold underline underline-offset-4">{kindOf(spot)}</span>
             <span className="block text-base text-muted-foreground">
-              {spot.problem!.found && `"${spot.problem!.found}", `}
+              {spot.problem!.found && `"${clip(spot.problem!.found)}", `}
               {whereOf(spot)}
             </span>
           </button>

@@ -174,6 +174,23 @@ test('every way teachers make a blank is one blank, and look-alikes are none', (
   ]) assert.equal(count(body), 0, name);
 });
 
+test('a gap of one underscore, the dots of Word and "( )" in front of a line are blanks, and dots before a price or a page are none', () => {
+  const cut = (body: string) => partsOf(body).map((part) => (part.type === 'text' ? part.text : `‹${part.type}›`)).join('');
+  const typed = (line: string) => cut(p(run(line)));
+  for (const [line, shown] of [
+    ['5 + _ = 12', '5 + ‹blank› = 12'], ['20, _, 40, _, 60', '20, ‹blank›, 40, ‹blank›, 60'], ['_ + 3 = 9', '‹blank› + 3 = 9'], ['12 - _ = 4', '12 - ‹blank› = 4'], ['1/_ = 2/4', '1/‹blank› = 2/4'], ['b _ _ k', 'b ‹blank› k'],
+    ['Tom is …… than me. (tall)', 'Tom is ‹blank› than me. (tall)'], ['The capital of France is …….', 'The capital of France is ‹blank›'],
+    ['( ) The sun is a star.', '‹blank› The sun is a star.'], ['1. ( ) The sun is a star.', '1. ‹blank› The sun is a star.'], ['5 + ( ) = 12', '5 + ‹blank› = 12'],
+    ['5 ◯ 7     3 cm ○ 9 cm', '5 ‹blank› 7     3 cm ‹blank› 9 cm'], ['5 + ...... = 12', '5 + ‹blank› = 12'], ['5 ...... 7', '5 ‹blank› 7'], ['Date ...... 2026', 'Date ‹blank› 2026'], ['Tom has ...... 12 apples', 'Tom has ‹blank› 12 apples'],
+  ]) assert.equal(typed(line), shown);
+  for (const line of [
+    'c_t', 'a_n = 3n + 1', 'Names may hold "_" too.', 'He left….', 'Well … I know.', '( ) True ( ) False', 'Put T or F in each ( ).', 'f( )',
+    '○ 5 ○ 7', '1 ○ 2 ○ 3', '4 ○ 5 ○', 'Find (f ○ g)(2).', 'Hamburger ....... $4.50', 'Tea ...... 1.50     Milk ...... 1.25', 'What is a cell? ........ 4', 'Chapter 1 ............ 12',
+  ]) assert.equal(typed(line), line);
+  const dotted = '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9000"/></w:tabs>';
+  assert.deepEqual([cut(p(run('Hamburger\t$4.50'), dotted)), cut(p(run('Date\t2026'), dotted))], ['Hamburger\t$4.50', 'Date‹blank›2026']);
+});
+
 test('signs that are left out without a word: found, with the line in words, and left alone where they do no work', () => {
   const lost = (line: string) => review(read(p(run(line)))).blocks[0].problems.filter(({ code }) => code === 'sign');
   const lines: [line: string, signs: string, ...ready: string[]][] = [
@@ -333,12 +350,12 @@ test('every reason is short and plain, with no false claim', () => {
   const doc = read(
     [p(run(`${long} ____ ____`)), p(run('Bold title', '<w:b/>')), p(image(1, 'Picture 1', 4, 3)), p(image(2, 'Picture 2', 1.75, 0.6)), p(image(2, 'Equation', 1.75, 0.6, long)), p(math(frac(r('1'), ''))), p(run(`${long} x^2 + 2x + 1 + 3 + 4 + 5 + 6 + 7 + 8 + 9`)), p(run('Use the red line in the graph on the right.')),
       tbl([cell(p(run(long)), '<w:gridSpan w:val="3"/>')], [cell(p(run(long))), cell(p(run(long)), '<w:gridSpan w:val="2"/>')], [cell(p(run(long))), cell(p('')), cell(p(''))]), p('<w:r><w:sym w:font="Webdings" w:char="F070"/></w:r>'), p(run(long, '<w:vanish/>')),
-      ...['1. Find the area.', 'a) 12', 'b) 14', '2. Circle the verb.', 'a) She sings.', 'b) They ran.', `${long} {1, 2} ~ [0, 5) and ${long}`].map((l) => p(run(l))),
+      ...['1. Find the area.', 'a) 12', 'b) 14', '2. Circle the verb.', 'a) She sings.', 'b) They ran.', `${long} {1, 2} ~ [0, 5) and ${long}`, `${long} c_t ${long}`].map((l) => p(run(l))),
       p(`${run('Main')}<w:r><w:drawing><wps:txbx><w:txbxContent>${p(run('Hint'))}</w:txbxContent></wps:txbx></w:drawing></w:r>`)].join(''),
   );
   const { blocks, file } = review(doc);
   const all = [...blocks.flatMap((b) => b.problems), ...file];
-  assert.equal(new Set(all.map((q) => q.code)).size, 16);
+  assert.equal(new Set(all.map((q) => q.code)).size, 17);
   for (const { why } of all) {
     assert.ok(why.split(/\s+/).length <= 30, `${why.split(/\s+/).length} words: ${why}`);
     assert.ok(!/[.?!] (?!The signs? .{1,20} not said\.$)[A-Z]/.test(why.replace(/"[^"]*"/g, '""')), `one sentence, and one more for a sign: ${why}`);

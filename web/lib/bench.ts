@@ -21,6 +21,8 @@ export type Bench = ReturnType<typeof useBench>;
 /** Where a line stands on the screen, whichever way it is shown. */
 export const placeOf = (id: string) => document.querySelector<HTMLElement>(`[data-stop="${id}"]`);
 const openStrip = (within: ParentNode = document) => within.querySelector<HTMLElement>("[data-spot][aria-expanded=true]");
+/** Questions of one sort look the same: a), b), c) with the same guess, or gaps that are all like "c_t", or all only wide. */
+const sortOf = (problem?: Problem) => (problem?.code === "gap" ? (problem.found!.includes("_") ? "line" : "space") : problem?.letters?.guess);
 
 /** Changes the page around a line, and keeps the line where it is in the window. A press for a whole pile was at no line. */
 export function inPlace(id: string | undefined, change: () => void) {
@@ -166,6 +168,7 @@ export function useBench(open: Open) {
   function gain(fix: Fix, path: Path, problem?: Problem): string {
     if (fix.kind === "decorative") return "A screen reader skips this picture now.";
     if (fix.kind === "letters") return `The student gets ${fix.are === "choices" ? "one box" : "a box each"} for ${problem!.letters!.range}.`;
+    if (fix.kind === "blanks") return "The student gets a box for each gap.";
     return `The student now hears "${clip(say(blockAt(withSteps(sheet, [{ path, fix }]), path)), 25).replace(/([^.?!])$/, "$1.")}"`;
   }
   /** Does something to the worksheet, at a line or for a whole pile. What is done with one press is undone with one press. */
@@ -198,9 +201,11 @@ export function useBench(open: Open) {
     });
     if (line === undefined) document.getElementById("standing")!.focus(); // the button that had the focus is gone
   }
-  /** One answer can go for all the lines that look the same: a worksheet may have twenty questions with a), b), c) under them. */
-  const alike = ({ fix, problem }: Step): Step[] =>
-    fix?.kind !== "letters" ? [] : spots.flatMap((spot) => (spot.problem?.letters?.guess === problem!.letters!.guess ? [{ path: spot.path, fix, problem: spot.problem }] : []));
+  /** One answer can go for all the lines that look the same: a worksheet may have twenty questions with a), b), c) under them, or twenty words like "c_t". */
+  const alike = ({ fix, problem }: Step): Step[] => {
+    const sort = sortOf(problem);
+    return !sort ? [] : spots.flatMap((spot) => (sortOf(spot.problem) === sort ? [{ path: spot.path, fix: fix?.kind === "blanks" ? { ...fix, blanks: spot.problem!.blanks! } : fix, problem: spot.problem }] : []));
+  };
 
   return { open, sheet, blocks, boxes, count, given, noSpace, questions, stops, spots, sure, yours, outside, notes, current, playing, opened, done, news, playFrom, moveTo, openSpot, openNext, close, press, add, undo, alike };
 }
