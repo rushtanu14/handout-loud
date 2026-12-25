@@ -91,7 +91,7 @@ function equation(block: Block, { code, part, from, found }: Problem): Fix | und
 /** Whether the dash stands behind the number of a question, as in "1 - 8 + 3 = ____" with "2 - 4 + 9 = ____" under it. "5 - 1 = ____" and "6 - 1 = ____" have no numbers. */
 function isNumber(blocks: Block[], i: number, { id }: Problem): boolean {
   const number = (name = 'NaN') => (/^[a-h]$/i.test(name) ? name.toLowerCase().charCodeAt(0) : Number(name));
-  const at = (k: number) => (blocks[k]?.kind === 'table' ? NaN : number(/^\s*(?:Q\.?\s?)?(\d{1,2}|[a-h])\s*[-–—]\s*(?!\s*[\d.\uFFFC]+\s*=)/i.exec(flatText((blocks[k] as TextBlock | undefined)?.parts ?? []))?.[1]));
+  const at = (k: number) => (blocks[k]?.kind === 'table' ? NaN : number(/^\s*(?:Q\.?\s?)?(\d{1,2}|[a-h])\s*[-–—]\s*(?!\s*[\d.\uFFFC]+\s*(?:=|$))/i.exec(flatText((blocks[k] as TextBlock | undefined)?.parts ?? []))?.[1]));
   return !id && (at(i - 1) === at(i) - 1 || at(i + 1) === at(i) + 1);
 }
 

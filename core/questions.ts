@@ -28,9 +28,11 @@ export const HOUSEKEEPING = /^(?:name\b\W*(?:date|class|period|$)|(?:write|type|
 // A line for the teacher or the student to fill in, which answers none of the questions above it.
 export const FORM_LINE = /^(?:(?:total|final|your|students?(?:['’]s)?)\s+)?(?:score|total|marks?|grade|points?|signed|signature|parents?|teacher|name(?!\s+\p{L})|date|class)\b/iu;
 /** Nothing but the words of such a line: "Name: ____  Date: ____" or "Total points". "Grade 5 Math Review" says more. */
-export const FORM_WORDS = /^(?:\W*\b(?:first|last|full|final|total|your|students?|parents?|teachers?|names?|dates?|class|period|hour|block|room|homeroom|section|subject|table|group|members?|partners?|id|due|school|scores?|grades?|marks?|points?|signed|signatures?|and|out|of|\d+)\b(?:['’]s\b)?)+\W*$/i;
+export const FORM_WORDS = /^(?:\W*\b(?:first|last|full|final|total|your|students?|parents?|teachers?|names?|dates?|class|period|hour|block|scores?|grades?|marks?|points?|signed|signatures?|and|out|of|\d+)\b(?:['’]s\b)?)+\W*$/i;
+/** What else stands beside the name: "Name: ____ Room: ____". These are not in the list above, because "Section 2" on its own is a heading. */
+const BESIDE_NAME = /\b(?:room|homeroom|section|subject|table|group|members?|partners?|id|due|school)\b/gi;
 /** "Name: ____  Date: ____" or "Total points", but not "Grade 5 Math Review" or "5 + 7 = ____" */
-const isForm = (b: TextBlock) => FORM_LINE.test(words(b)) && FORM_WORDS.test(words(b));
+const isForm = (b: TextBlock) => FORM_LINE.test(words(b)) && FORM_WORDS.test(words(b).replace(BESIDE_NAME, ''));
 /** Bold so that nobody skips it: "Directions: Read every question" or "Show all your work". */
 export const ADVICE = /^(?:directions?|instructions?|note|remember|reminder|hint|tip|important|warning)\s*[:–-]\s*\S|^(?:please )?show (?:all )?(?:your|all) (?:work|working|steps)\W*$/i;
 /** "Part 2" or "Section B", but not "Part 1 of 3" */
@@ -154,6 +156,15 @@ function isTask(blocks: Block[], i: number): boolean {
   if (kind === 'equation') return forEach;
   // A picture may also go with the question under it, or be what the line above speaks of.
   return (!numbered(blocks[i + 1]) || isLine(blocks[i + 1])) && (forEach || PROBLEMS.test(order)) && (/\b(?:each|every)\b/i.test(order) || !FIGURE.test(order));
+}
+
+/** "x + 5 = 12", "12 + 7" or an equation of Word, alone on its line. */
+const isEquation = (b: Block | undefined) => b?.kind === 'equation' || (b?.kind === 'paragraph' && !numbered(b) && !/\p{L}{3}/u.test(words(b)) && /=|[\p{L}\d)]\s*[+×÷]\s*[\d(\p{L}]|\d\s*[−–-]\s+\d/u.test(words(b)));
+/** Under each other below "Subtract." they are one question each. Below "Solve for x." they may be one system, so there the teacher decides. */
+function isOneOfSeveral(blocks: Block[], i: number): boolean {
+  if (!isEquation(blocks[i]) || ![blocks[i - 1], blocks[i + 1]].some(isEquation)) return false;
+  const above = blocks.slice(0, i).findLast((b) => !isEquation(b));
+  return !!above && above.kind !== 'table' && !numbered(above) && ORDER.test(words(above)) && !endsAsking(words(above)) && !/=|\b(?:systems?|formulas?|steps?)\b/i.test(words(above));
 }
 
 /** How a blank inside an equation is written in MathML. */
@@ -728,10 +739,10 @@ function lineAsks(blocks: Block[], i: number, b: TextBlock, text: string): boole
   if (isNote(b) || isPartTitle(blocks, i) || isRule(blocks, i, text)) return false;
   const over = goesOnWith(blocks, i);
   if (over && !isAlone(over)) return true;
-  if ((listBelow(blocks, i) || isTask(blocks, i + 1)) && !(isRoomy(b) && standsAlone(blocks, i))) return hasPair(text) && !asks(text); // directions above a list of questions
+  if ((listBelow(blocks, i) || isTask(blocks, i + 1) || (!isEquation(b) && isOneOfSeveral(blocks, i + 1))) && !(isRoomy(b) && standsAlone(blocks, i))) return hasPair(text) && !asks(text); // directions above a list of questions
   if (hasPair(text) || isOption(blocks, i + 1) || (isPair(b) && blocks.length === 1)) return true; // a pair alone in a table cell
   if (TRUE_FALSE.test(text) ? pairBelow(blocks, i) || asksInside(blocks[i + 1]) || isOverFact(blocks, i) : pairBelow(blocks, i) && !endsAsking(text)) return false;
-  if (endsAsking(text) || isSum(b) || UNKNOWN.test(text) || HINT.test(text) || (TICKS.test(text) && !/^[□▢⬜⬚☐[\]\s]+(?:I|we)\b/i.test(text))) return true; // "□ I used capital letters □ I used full stops" is for the student alone
+  if (endsAsking(text) || isSum(b) || (isOneOfSeveral(blocks, i) && !/[\p{L}=]/u.test(text)) || UNKNOWN.test(text) || HINT.test(text) || (TICKS.test(text) && !/^[□▢⬜⬚☐[\]\s]+(?:I|we)\b/i.test(text))) return true; // "□ I used capital letters □ I used full stops" is for the student alone
   if (sectionTitle(b) || isDirections(text) || asksInside(blocks[i + 1]) || !/[.:]["”)]*$/.test(text) || /\b(?:each|following|questions|below)\b/i.test(text)) return false;
   return THEN_WRITE.test(text) || (ORDER.test(text) && !isDoing(text) && !/\banswers?\b/i.test(text));
 }
@@ -808,7 +819,7 @@ function nextItem(blocks: Block[], i: number): number {
 
 /** Its parts a) b) c) get the boxes, also when they stand in a table. */
 function hasParts(blocks: Block[], i: number, b: TextBlock): boolean {
-  if ((b.kind !== 'equation' && isTask(blocks, i + 1)) || lettersBelow(blocks, i)?.are === 'parts') return true; // equations under each other are no parts of the first
+  if ((!isEquation(b) && (isTask(blocks, i + 1) || isOneOfSeveral(blocks, i + 1))) || lettersBelow(blocks, i)?.are === 'parts') return true; // equations under each other are no parts of the first
   if ((EACH.test(words(b)) && asksInside(blocks[i + 1])) || b.part) return true;
   const k = nextItem(blocks, i);
   if (!numbered(blocks[k])) return false;
@@ -1104,15 +1115,6 @@ function maybeAsks(blocks: Block[], i: number): boolean {
   const shows = !!blocks[i - 1] && blocks[i - 1].kind !== 'table' && isQuestionItem(blocks, i - 1) && asks(words(blocks[i - 1] as TextBlock)); // the first picture under "2. Find the area." belongs to it
   const room = !!below && (isLine(below) || (hasBlank(below) && !numbered(below)));
   return blocks.length > 1 && !shows && !room && !picturesLast(blocks, i) && !speaks(above) && !speaks(below);
-}
-
-/** "x + 5 = 12", "12 + 7" or an equation of Word, alone on its line. */
-const isEquation = (b: Block | undefined) => b?.kind === 'equation' || (b?.kind === 'paragraph' && !numbered(b) && !/\p{L}{3}/u.test(words(b)) && /=|[\p{L}\d)]\s*[+×÷]\s*[\d(\p{L}]|\d\s*[−–-]\s+\d/u.test(words(b)));
-/** Equations under each other, below "Solve for x.": one question each, or one system. The last one has the box, so the teacher decides about the others. */
-function isOneOfSeveral(blocks: Block[], i: number): boolean {
-  if (!isEquation(blocks[i]) || ![blocks[i - 1], blocks[i + 1]].some(isEquation)) return false;
-  const above = blocks.slice(0, i).findLast((b) => !isEquation(b));
-  return !!above && above.kind !== 'table' && asks(words(above)) && !/=|\b(?:systems?|formulas?|steps?)\b/i.test(words(above));
 }
 
 /** "3. Pour the water into the beaker." under "Procedure" is something to do, not to answer. */

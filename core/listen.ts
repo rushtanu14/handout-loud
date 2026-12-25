@@ -261,10 +261,12 @@ interface Around {
   usedNames?: Set<string>;
   /** The words of the table or next to the line ask to count something. */
   counts?: boolean;
+  /** The words above say to subtract or to work out, so a dash is a minus. */
+  sums?: boolean;
 }
 
 /** What goes wrong in one block. */
-export function problems(block: Block, { level = 2, path = [], hues = [], looks, usedNames, counts }: Around = {}): Problem[] {
+export function problems(block: Block, { level = 2, path = [], hues = [], looks, usedNames, counts, sums }: Around = {}): Problem[] {
   const out: Problem[] = [];
   const flag = (code: ProblemCode, why: string, more?: Partial<Problem>) => out.push({ code, why, ...(path.length > 1 && { at: path }), ...more });
   if (block.box) flag('text-box', 'A floating box starts here, so the student may hear it at the wrong moment, after the paragraph it is attached to.');
@@ -276,7 +278,7 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
     if (spans.slice(names).some((row) => row.some(([wide, high]) => wide > 1 || high !== 1))) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
     if (shaded) flag('needs-colour', `The student hears an empty table, and not that ${shaded} of its ${block.rows.flat().length} cells are shaded.`);
     const lists = listsOf(block);
-    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks, usedNames, counts }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
+    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks, usedNames, counts, sums }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
     return out;
   }
   const { parts } = block;
@@ -333,17 +335,18 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
     const found = flatText([parts[struck]]).trim();
     flag('needs-look', `"${clip(found)}" is crossed out, but the student hears it like any other words.`, { part: struck, found });
   }
-  for (const { code, why, ...more } of lostWords(block, counts)) flag(code, why, more);
+  for (const { code, why, ...more } of lostWords(block, counts, sums)) flag(code, why, more);
   const gap = gapsIn(block, usedNames, typedMath(parts));
   if (gap) flag('gap', `The student hears "${clip(sayWords(clipAround(text, gap.at).replaceAll('\uFFFC', ' ')))}", and not that there may be a gap.`, { part: gap.part, found: gap.found, blanks: gap.blanks });
   return out;
 }
 
 /** The spots for the math and the signs that are lost in a line: one for each piece of typed math, one for each minus, and one for all other signs in words that are replaced together. */
-function lostWords(block: TextBlock, counts?: boolean): Problem[] {
+function lostWords(block: TextBlock, counts?: boolean, sums?: boolean): Problem[] {
   const { parts } = block;
   const typed = typedMath(parts);
-  const lost = lostIn(parts).filter(({ from, to, alone }) => (counts || !alone) && !typed.some(({ start, end }) => from >= start && to <= end));
+  const lost = lostIn(parts).filter(({ from, to, alone }) => (counts || !alone) && !typed.some(({ start, end }) => from >= start && to <= end))
+    .map((one) => (sums && one.words.includes('minus') ? { ...one, words: ['minus'], minus: true as const } : one));
   if (!typed.length && !lost.length) return [];
   const text = flatText(parts);
   const letters = text.replaceAll('\uFFFC', ' ').split('');
@@ -449,14 +452,14 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
     while (k in texts && (ROW.test(texts[k]) || !/\p{L}{2}/u.test(texts[k]))) k += step;
     return COUNTS.test(texts[k] ?? '');
   }));
-  /** "1) 45 - 17" under "Subtract.": there the dash can only be a minus, as before a "=". */
-  const isDifference = (i: number) => /^\s*(?:\(?\w{1,2}[.)])?\s*[\d.,]+\s?[-–—]\s?[\d.,]+\s*$/.test(texts[i]) && /\bsubtract\b/i.test(texts.findLast((text, k) => k < i && /\p{L}{2}/u.test(text)) ?? '');
+  /** "1) 45 - 17" under "Subtract.": without any words in its line the dash can only be a minus there, as before a "=". */
+  const sums = (i: number) => !/\p{L}{2}/u.test(texts[i]) && /[-–—]/.test(texts[i])
+    && /^(?!.*\b(?:pages?|chapters?|problems|exercises|questions)\b).*\b(?:subtract|differences?|evaluate|simplify|calculate|compute)\b/is.test(texts.findLast((text, k) => k < i && /\p{L}{2}/u.test(text)) ?? '');
   const blocks = worksheet.blocks.map((block, i) => {
     if (block.kind === 'heading') above = block.level;
     const level = Math.min(levels.get(partOf(block)) ?? (above ? Math.max(2, above) : 1), 6);
     // Floating boxes in a row are one question to the teacher, not one for each line in them.
-    const found = problems(block, { level, path: [i], hues, looks, usedNames, counts: counts(i) }).filter((one) => (one.code !== 'text-box' || !worksheet.blocks[i - 1]?.box) && !goesOn(worksheet.blocks, i, one))
-      .map(({ ready, ...problem }): Problem => (problem.code === 'sign' && ready?.[0]?.means === 'minus' && isDifference(i) ? { ...problem, code: 'minus', id: 0 } : { ...problem, ...(ready && { ready }) }));
+    const found = problems(block, { level, path: [i], hues, looks, usedNames, counts: counts(i), sums: sums(i) }).filter((one) => (one.code !== 'text-box' || !worksheet.blocks[i - 1]?.box) && !goesOn(worksheet.blocks, i, one));
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
     const key = keyProblem(worksheet.blocks, i); // then nobody needs to know whether it is a heading or what its letters are
     return { block, path: [i], problems: key.length ? [...found.filter(({ code }) => code !== 'fake-heading'), ...key] : [...found, ...lettersProblem(worksheet.blocks, i)] };
