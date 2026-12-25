@@ -61,6 +61,7 @@ export function FixForm(props: FormProps) {
   if (problem.code === "equation-picture") return <Equation {...props} typed={[]} other={<Button onClick={() => setDescribing(true)}>It is not an equation</Button>} />;
   if (problem.code === "typed-math") return <Equation {...props} typed={(block as TextBlock).parts} />;
   if (problem.code === "equation-unsure") return <Equation {...props} typed={[]} />;
+  if (problem.code === "minus") return <Form {...props} action="Make it a minus sign" onSubmit={() => props.onFix({ kind: "minus", part: problem.part!, from: problem.from! })}>{() => null}</Form>;
   return (
     <Form {...props} asks={advice}>
       {() => (
@@ -257,7 +258,7 @@ function Reword({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   const found = problem.found!;
   useEffect(() => {
-    const at = text.indexOf(found);
+    const at = first ? -1 : text.indexOf(found); // in a ready line the sign is in words, and another one like it may be fine
     if (at >= 0) field.current!.setSelectionRange(at, at + found.length);
   }, []);
   const write = (text: string) => {
@@ -282,7 +283,7 @@ function Reword({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
       }
       onSubmit={() => {
         if (!text.trim()) return "Type the new words first.";
-        if (text.includes(found)) return `The line still says "${found}". Change those words, or leave the line as it is.`;
+        if (text.split(found).length >= words.split(found).length) return `The line still says "${found}". Change those words, or leave the line as it is.`;
         onFix({ kind: "reword", part: problem.part!, text: before + text.trim() + after });
       }}
       onLeave={onLeave}

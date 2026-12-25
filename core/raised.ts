@@ -1,11 +1,12 @@
 // Turns typed math into an equation without asking, where there is no doubt: its raised and lowered letters are really in the file,
-// as in "x² - 5x + 6 = 0". A typed ^ or / and a root leave open what belongs to them, so those stay with the teacher. Only the / of a unit does not: "m/s²".
+// as in "x² - 5x + 6 = 0", or it is nothing but numbers, signs and brackets, as in "2 × (4 + 3) =". A typed ^ or / and a root leave open what belongs to them,
+// so those stay with the teacher. Only the / of a unit does not: "m/s²".
 import { esc } from './omml.ts';
 import { LABEL } from './signs.ts';
 import { ENGLISH, flatText, NAMES, type TypedMath } from './text.ts';
 import type { Part } from './types.ts';
 
-const TOKEN = /(\s*)(?:(\d+(?:\.\d+)?)|(\p{L}+)|([-−–+=<>≤≥≠±×·⋅÷/])|(\()|(\)))/guy;
+const TOKEN = /(\s*)(?:(\d+(?:,\d{3})*(?:\.\d+)?)|(\p{L}+)|([-−–—+=<>≤≥≠±×·⋅÷/]|\*(?=\s?[\d(]))|(\()|(\)))/guy;
 const UNIT = /^(?:[cdkmn]m|ft|yd|mi|mol|[km]g|lb|m[LJs]|k[NJW]|k?Pa|units?)$/;
 const SHORT = /^(?:[mgshNJWVALKC]|in)$/; // a unit only beside a slash
 const isUnit = (text = '') => UNIT.test(text) || SHORT.test(text);
@@ -13,7 +14,7 @@ const NAME = new RegExp(`^(?:${NAMES})$`);
 const RAISED = /^[-−–]?(?:\d{1,3}\p{L}?|\p{L})(?:[-−–+](?:\d{1,3}|\p{L}))?$/u; // 2, -3, 2x, n + 1
 const LOWERED = /^(?:\d{1,3}|\p{L})$/u;
 
-const write = (sign: string) => (/\d/.test(sign) ? `<mn>${sign}</mn>` : /\p{L}/u.test(sign) ? `<mi>${sign}</mi>` : `<mo>${esc(sign.replace(/[-–]/, '−').replace('·', '⋅'))}</mo>`);
+const write = (sign: string) => (/\d/.test(sign) ? `<mn>${sign}</mn>` : /\p{L}/u.test(sign) ? `<mi>${sign}</mi>` : `<mo>${esc(sign.replace(/[-–—]/, '−').replace('·', '⋅'))}</mo>`);
 const small = (text: string) => `<mrow>${(text.match(/\d+|\S/g) ?? []).map(write).join('')}</mrow>`;
 
 /** A number, a letter, a sign or a bracket with all that is in it, and what is raised and lowered beside it. */
@@ -24,7 +25,7 @@ const element = ({ base, sup, sub }: Item) => (sup && sub ? `<msubsup>${base}${s
 export function raisedMath(parts: Part[], typed: TypedMath): string | undefined {
   const { from: [first, start], to: [last, end] } = typed;
   const rows: Item[][] = [[]]; // the last one is for the bracket that is still open
-  let [plain, signs, raised, notes] = ['', false, false, false];
+  let [plain, signs, scripts, raised, notes] = ['', false, false, false, false];
   for (let k = first; k <= last; k++) {
     const p = parts[k];
     if (p.type !== 'text' || p.struck || p.href || p.colour || p.mark || p.line) return; // its look says something that an equation would lose
@@ -34,6 +35,7 @@ export function raisedMath(parts: Part[], typed: TypedMath): string | undefined 
       const up = p.script === 'sup';
       if (!base || base.sort === 'sign' || base[p.script] || (up && /^[0oO]$/.test(text)) || /\s$/.test(plain) || !(up ? RAISED : LOWERED).test(text.replaceAll(' ', ''))) return; // a raised 0 may be degrees
       base[p.script] = small(text);
+      scripts = true;
       raised ||= up;
       notes ||= up && text === '1';
       continue;
@@ -57,7 +59,7 @@ export function raisedMath(parts: Part[], typed: TypedMath): string | undefined 
         if (!before?.unit || !isUnit(/^\s?(\p{L}+)/u.exec(text.slice(at))?.[1])) return;
         row.push({ base: write(sign), sort: 'sign' });
       } else if (sign) {
-        if (before?.sort === 'sign' && (!/[-−–±]/.test(sign) || /[-−–]{2}/.test(text) || row.at(-2)?.sort === 'sign')) return; // "= -3", but not "<=" or "--"
+        if (before?.sort === 'sign' && (!/[-−–—±]/.test(sign) || /[-−–—]{2}/.test(text) || row.at(-2)?.sort === 'sign')) return; // "= -3", but not "<=" or "--"
         row.push({ base: write(sign), sort: 'sign' });
         signs = true;
       } else if (open) rows.push([]);
@@ -71,8 +73,10 @@ export function raisedMath(parts: Part[], typed: TypedMath): string | undefined 
   }
   const [items] = rows;
   if (rows.length > 1) return;
+  if (!scripts && /\p{L}|\d\s+\(/u.test(plain)) return; // a letter leaves other meanings open, and the 12 of "12 (3 + 4) =" may be the number of the question
   // With no sign in it, the raised number may be a note: to "vitamin C", to a year, to "page 12", and beside one lone number or letter to anything, unless the line has other math.
   const line = flatText(parts);
+  if (/^<mo>[−+±]/.test(items[0].base) && /\uFFFC\s*$/.test(line.slice(0, typed.start))) return; // after a blank, "+ x² = 5" would be heard as "positive x squared"
   const math = /[=+×÷√<>≤≥≠±·⋅*^]/.test(line) || parts.some((p) => p.type === 'math') || (items[0].sort === 'letter' && parts.filter((p) => p.type === 'text' && p.script === 'sup').length > 1);
   if (raised && !signs && (notes || !/^\d{1,2}$|\p{Ll}/u.test(plain.trim()) || LABEL.test(line.slice(0, typed.start)) || (items.length === 1 && !items[0].unit && !math))) return;
   return items.map(element).join('');

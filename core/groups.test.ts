@@ -85,6 +85,33 @@ test('an equation ends at a gap, so two of them on one line stay two, and the ga
   }
 });
 
+test('a minus nobody hears goes with the one press, in a group of its own, unless the dash is the number of the question', () => {
+  const lines = (...all: string[]) => all.map((line) => p(run(line))).join('');
+  const sheet = read(lines('1. 8 - 3 = ____', '2. 10 - 3 - 2 = ____', '3. 3x - 2x = 1') + small('4. 9 - x{2} = 5') + lines('Read pages 5 – 7.'));
+  const { sure, yours } = groupsOf(sheet, boxesOf(sheet.blocks));
+  assert.deepEqual(sure.map(({ kind, spots, was, now }) => [kind, spots.length, was, now]).slice(1), [['minus', 4, '1. 8 3 equals', '1. 8 minus 3 equals'], ['math', 1, '4. 9 - x2 equals 5', '4. 9 minus x squared equals 5']]);
+  assert.deepEqual(yours.map(({ path, problem }) => [path[0], problem.code]), [[4, 'sign']]);
+  const after = sure.flatMap(({ spots }) => spots).reduce((now, { path, fix }) => (fix ? applyFix(now, path, fix) : now), sheet);
+  assert.deepEqual(groupsOf(after, boxesOf(after.blocks)).sure.map(({ kind }) => kind), ['boxes']);
+  assert.throws(() => applyFix(after, [0], { kind: 'minus', part: 0, from: 5 }), /no dash/);
+  // "1 - 8 + 3 =" is question 1, and "5 - 1 =" is a sum.
+  const codes = (...all: string[]) => { const { sure, yours } = groups(lines(...all)); return [sure.flatMap(({ kind, spots }) => (kind === 'minus' ? [spots.length] : [])), yours.map(({ path }) => path[0])]; };
+  assert.deepEqual(codes('1 - 8 + 3 = ____', '2 - 4 + 9 = ____'), [[], [0, 1]]);
+  assert.deepEqual(codes('5 - 1 = ____', '6 - 1 = ____', '7 - 1 = ____'), [[3], []]);
+});
+
+test('brackets in a sum of numbers go with the one press, and the ones in algebra are for the teacher', () => {
+  for (const [line, heard] of [
+    ['2 × (4 + 3) = ____', '2 times open paren 4 plus 3 close paren equals'], ['14 - (3 + 2) = ____', '14 minus open paren 3 plus 2 close paren equals'], ['1,200 ÷ (4 × 2) = ____', '1,200 divided by open paren 4 times 2 close paren equals'],
+    ['(-2)(-3) = ____', 'negative 2 times negative 3 equals'], ['5(3) = ____', '5 times 3 equals'], ['What is 2 * (4 — 3)?', 'What is 2 times open paren 4 minus 3 close paren?'],
+  ]) {
+    const { sure, yours } = groupsOf(read(p(run(line))), new Map());
+    assert.deepEqual([sure.map(({ kind, now }) => [kind, now]), yours], [[['math', heard]], []], line);
+  }
+  // A letter or a slash leaves other meanings open. 12 may be the number of the question, and after a blank "+ (3 + 2)" would be heard as "positive".
+  for (const line of ['Expand 3(x + 2).', 'f(-3) = ____', '(4 + 3)/7 = ____', '2 x (4 + 3) = ____', '12 (3 + 4) = ____', '____ + (3 + 2) = 10']) assert.deepEqual([groups(p(run(line))).sure.filter(({ kind }) => kind !== 'boxes'), groups(p(run(line))).yours.map(({ problem }) => problem.code)], [[], ['typed-math']], line);
+});
+
 test('a bold line becomes a heading without asking only where it can be nothing else', () => {
   const bold = (text: string) => p(run(text, '<w:b/>'));
   const real = (line: string, level: number) => p(run(line), `<w:pStyle w:val="Heading${level}"/>`);

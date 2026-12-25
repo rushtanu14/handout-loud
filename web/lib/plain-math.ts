@@ -76,7 +76,7 @@ function readPlain(text: string): string {
     .replace(ROOT, (_, power, inside) => keep(`\\sqrt[${fromPlain(power)}]{${fromPlain(inside)}}`))
     .replace(INTERVAL, (_, closed, open) => keep(closed === undefined ? `(${fromPlain(open)}\\rbrack ` : `\\lbrack ${fromPlain(closed)})`))
     .replace(UNIT, (unit) => keep(`\\mathrm{${unit}}`))
-    .replace(/(?<=\d)\s*x\s*(?=\d)/g, " xx "); // "3 x 10^8" is 3 times
+    .replace(/(?<=\d)\s*x\s*(?=\d)|(?<=[\d)])\s+x\s+(?=[\d(])/g, " xx "); // "3 x 10^8" and "2 x (4 + 3)" are times, but not "2x(x + 3)"
   return convertAsciiMathToLatex(rest.replace(FRACTION, "($1)/($2)"))
     .replace(/[_^]\{#\?[^}]*\}|#\?/g, "") // the empty boxes MathLive adds after lim
     .replace(/(\\left\\l(?:brace|brack))(?=[a-z])/gi, "$1 ")

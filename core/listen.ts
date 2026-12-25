@@ -5,8 +5,8 @@ import SRE from 'speech-rule-engine';
 import type { Box, Boxes } from './boxes.ts';
 import { CHOOSE } from './omml.ts';
 import { ADVICE, ANSWER, columnOf, FORM_WORDS, isFrame, isGrid, label, listsOf, namedBy, namesColumns, numberBlanks, unclearLetters } from './questions.ts';
-import { inWords } from './signs.ts';
-import { canShow, clip, clipAround, flatText, lostIn, placeOf, startOf, textBlocks, type TypedMath, typedMath, wordsAround } from './text.ts';
+import { inWords, SAID } from './signs.ts';
+import { canShow, clip, clipAround, flatText, lostIn, placeOf, startOf, textBlocks, typedMath, wordsAround } from './text.ts';
 import type { Block, Part, Path, Picture, Problem, ProblemCode, Sound, TableBlock, TextBlock, Worksheet } from './types.ts';
 
 const DEFAULT = 1; // NVDA punctuation level "some" (its default)
@@ -23,7 +23,9 @@ export const SYMBOL: Record<string, [name: string, level: number]> = {
 const SMALL = /[⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉₊₋]/u; // raised and lowered digits that are signs of their own
 // Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
 const PASSED_ON = new Set(['-', '(', ')']);
-const SIGNS = /((?<![\p{L}\p{N}_])[-−](?=[$£€]?\.?\d))|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|./gsu; // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
+/** Signs that the voice passes over, as eSpeak does, which comes with NVDA. */
+const QUIET = /^[-–—()!'’"”∆˚]+$/;
+const SIGNS = new RegExp(String.raw`(${SAID.source})|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|.`, 'gsu'); // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
 
 /** What is said for one letter or sign, or for a row of the same one. Nothing when the voice leaves it out. */
 function saySign(match: string, repeated: string | undefined, level: number): string | undefined {
@@ -34,16 +36,17 @@ function saySign(match: string, repeated: string | undefined, level: number): st
   return ` ${repeated ? `${match.length} ` : ''}${name} `;
 }
 
-/** The words of a text, cut wherever a sign stands that is lost on the listener. A sign that is left out and means nothing there, as in "[3 points]", is no loss. */
+/** The words of a text, cut wherever a sign stands that is lost on the listener. A sign that is left out and means nothing there, as in "[3 points]" or "self-made", is no loss. */
 function hearText(text: string, level: number, isLost = (_at: number) => false): { text: string; from: number; to: number; silent?: true }[] {
   const out: ReturnType<typeof hearText> = [];
   for (const { 0: match, 1: minus, 2: repeated, 3: dot, index: from } of text.matchAll(SIGNS)) {
     const said = minus ? 'minus ' : dot ? ' dot ' : saySign(match, repeated, level);
-    const silent = said === undefined && isLost(from);
+    const silent = isLost(from) && (said === undefined || QUIET.test(said));
+    const words = silent ? ' ' : (said ?? ' ');
     const last = out.at(-1);
     const to = from + match.length;
-    if (last && !last.silent === !silent) (last.text += said ?? ' '), (last.to = to);
-    else out.push({ text: said ?? ' ', from, to, ...(silent && { silent }) });
+    if (last && !last.silent === !silent) (last.text += words), (last.to = to);
+    else out.push({ text: words, from, to, ...(silent && { silent }) });
   }
   return out;
 }
@@ -83,6 +86,8 @@ function tidy(sounds: Sound[]): Sound[] {
   });
 }
 const join = (sounds: Sound[]) => sounds.map(({ text }) => text).join('');
+/** What the voice says for a few words on their own. */
+export const sayWords = (text: string) => join(tidy([{ text: sayText(text, DEFAULT) }]));
 /** What stands on the student page for a picture nobody described. */
 export const NO_DESCRIPTION = 'Picture with no description';
 
@@ -102,7 +107,7 @@ export const sayBox = ({ name, rows }: Box, level = DEFAULT) => join(tidy([{ tex
 export function hear(block: Block, { level = DEFAULT, boxes }: Hearing = {}): Sound[] {
   if (block.kind === 'table') return hearTable(block, { level, boxes });
   const boxesAt = (key: object, at?: { part: number }): Sound[] => (boxes?.get(key) ?? []).map((box) => ({ text: ` ${sayBox(box, level)} `, ...at, box }));
-  const lost = lostIn(block.parts);
+  const lost = new Set(lostIn(block.parts).flatMap(({ from, to }) => Array.from({ length: to - from }, (_, k) => from + k)));
   const partOf = (i: Part, part: number): Sound[] => {
     const whole = (text: string): Sound => ({ text, part, ...(!text.trim() && { silent: true }) });
     if (i.type === 'math') return [whole(` ${sayMath(boxes ? numberBlanks(i.mathml) : i.mathml).replace(/ (?=(?:Case|Line) \d+: )/g, LINE_BREAK)} `), ...boxesAt(i, { part })];
@@ -113,8 +118,7 @@ export function hear(block: Block, { level = DEFAULT, boxes }: Hearing = {}): So
     }
     if (i.type === 'text') {
       const start = startOf(block.parts, part);
-      const isLost = (at: number) => lost.some(({ from, to }) => start + at >= from && start + at < to);
-      return [{ text: i.href ? ' link ' : '' }, ...hearText(i.text, level, isLost).map((sound) => ({ ...sound, part }))];
+      return [{ text: i.href ? ' link ' : '' }, ...hearText(i.text, level, (at) => lost.has(start + at)).map((sound) => ({ ...sound, part }))];
     }
     if (i.decorative) return [];
     if (boxes && !canShow(i)) return [whole(i.alt ? ` Picture: ${i.alt} ` : ' Picture not included ')];
@@ -300,39 +304,55 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks 
     const found = flatText([parts[struck]]).trim();
     flag('needs-look', `"${clip(found)}" is crossed out, but the student hears it like any other words.`, { part: struck, found });
   }
-  const typed = typedMath(parts);
-  for (const { text: found, from } of typed)
-    flag('typed-math', `The student hears "${clip(sayWords(found))}", because this math is typed as plain text and ${/\|/.test(found) ? 'its bars are silent' : /√/.test(found) ? 'nobody hears where the root ends' : 'its powers or roots are lost'}.`, { part: from[0], found });
-  for (const { why, ...more } of lostWords(block, typed)) flag('sign', why, more);
+  for (const { code, why, ...more } of lostWords(block)) flag(code, why, more);
   return out;
 }
 
-const sayWords = (text: string) => say({ kind: 'paragraph', level: 0, list: null, title: false, parts: [{ type: 'text', text }] });
-
-/** One spot for the signs nobody hears in words that are replaced together, with the same words said in full. Typed math has a spot of its own. */
-function lostWords(block: TextBlock, typed: TypedMath[]): Pick<Problem, 'why' | 'part' | 'found' | 'ready'>[] {
+/** The spots for the math and the signs that are lost in a line: one for each piece of typed math, one for each minus, and one for all other signs in words that are replaced together. */
+function lostWords(block: TextBlock): Problem[] {
   const { parts } = block;
-  const text = flatText(parts);
+  const typed = typedMath(parts);
   const lost = lostIn(parts).filter(({ from, to }) => !typed.some(({ start, end }) => from >= start && to <= end));
-  if (!lost.length) return [];
-  const unheard = hear(block).flatMap(({ silent, part = 0, from, to }) => (silent && from !== undefined ? [{ at: startOf(parts, part) + from, signs: flatText([parts[part]]).slice(from, to) }] : []));
-  return Array.from(Map.groupBy(lost, ({ from }) => wordsAround(parts, placeOf(parts, from)[0])[0]).values(), (here) => {
-    const [{ from, to }] = here;
-    const part = placeOf(parts, from)[0];
-    const [start, end] = wordsAround(parts, part).map((k) => startOf(parts, k));
-    const signs = [...new Set(unheard.filter(({ at }) => here.some((sign) => at >= sign.from && at < sign.to)).flatMap(({ signs }) => [...signs]))];
-    const heard = clip(sayWords(clipAround(text, from).replaceAll('\uFFFC', ' ')));
-    const meanings = here.map(({ words }) => words).reduce((most, words) => (words.length > most.length ? words : most));
-    return {
-      why: `The student hears "${heard}"${/[.?!]$/.test(heard) ? '' : '.'} The sign${signs.length > 1 ? `s ${signs.slice(0, -1).join(', ')} and ${signs.at(-1)} are` : ` ${signs[0]} is`} not said.`,
-      part,
-      found: text.slice(from, to),
-      ready: meanings.map((means, k) => {
-        const all = inWords(text, here, k);
-        return { means, line: all.slice(start, all.length - (text.length - end)) };
-      }),
-    };
-  });
+  if (!typed.length && !lost.length) return [];
+  const text = flatText(parts);
+  const letters = text.replaceAll('\uFFFC', ' ').split('');
+  for (const { silent, part = 0, from, to } of hear(block)) if (silent && from !== undefined) letters.fill(' ', startOf(parts, part) + from, startOf(parts, part) + to!);
+  const heard = letters.join(''); // the line without the signs nobody hears
+  // Between words a minus may look like something else, so the ready lines have the real sign. But "4 - 3 · 2 =" may be question 4.
+  const signed = text.split('');
+  for (const { from, minus } of lost) if (minus && !/^\s*\d{1,2}\s?$/.test(text.slice(0, from))) signed[from] = '−';
+  const line = signed.join('');
+  const why = (at: number, signs: string[]) => {
+    const near = Math.max(0, at - 400); // enough for the words that are shown, also of a line as long as a page
+    const words = clip(sayWords(clipAround(heard.slice(near, at + 400), at - near)));
+    return `The student hears "${words}"${/[.?!]$/.test(words) ? '' : '.'} The sign${signs.length > 1 ? `s ${signs.slice(0, -1).join(', ')} and ${signs.at(-1)} are` : ` ${signs[0]} is`} not said.`;
+  };
+  const place = (at: number) => { const [part, from] = placeOf(parts, at); return { part, from }; };
+  const dashes = Array.from(text.matchAll(/[-−–—]/g), ({ index }) => index); // a mended one still counts, so the next one keeps its id
+  const words = Map.groupBy(lost.filter(({ minus }) => !minus), ({ from }) => wordsAround(parts, placeOf(parts, from)[0])[0]);
+  return [
+    ...typed.map(({ text: found, start, end, from: [part, from], to: [last] }): Problem => {
+      const small = parts.slice(part, last + 1).flatMap((p) => (p.type === 'text' && p.script) || []);
+      const reason = /\|/.test(found) ? 'its bars are silent' : /√/.test(found) ? 'nobody hears where the root ends' : /\^|sqrt/.test(found) || small.includes('sup') ? 'its powers or roots are lost' : small.length ? 'nobody hears what is lowered' : 'its brackets are silent';
+      return { code: 'typed-math', why: `The student hears "${clip(sayWords(heard.slice(start, end)))}", because this math is typed as plain text and ${reason}.`, part, from, found };
+    }),
+    ...lost.filter(({ minus }) => minus).map(({ from }): Problem => ({ code: 'minus', why: why(from, ['-']), ...place(from), found: text[from], id: dashes.indexOf(from) })),
+    ...Array.from(words.values(), (here, id): Problem => {
+      const [{ from, to }] = here;
+      const [start, end] = wordsAround(parts, place(from).part).map((k) => startOf(parts, k));
+      const signs = here.flatMap((one) => [...text.slice(one.from, one.to)].filter((sign, k) => sign.trim() && !heard[one.from + k].trim())).map((sign) => sign.replace(/[–—]/, '-'));
+      const meanings = here.map(({ words }) => words).reduce((most, words) => (words.length > most.length ? words : most));
+      const found = text.slice(from, to);
+      return {
+        code: 'sign', why: why(from, [...new Set(signs)]), ...place(from), found,
+        ...(id && lost.some((other) => other.from < from && !other.minus && text.slice(other.from, other.to) === found) && { id }), // two spots of one line need two names
+        ready: meanings.map((means, k) => {
+          const all = inWords(line, here, k);
+          return { means, line: all.slice(start, all.length - (text.length - end)) };
+        }),
+      };
+    }),
+  ];
 }
 
 /** Lines a), b), c) under a question that may be choices or parts. It takes the blocks around the question to see that. */

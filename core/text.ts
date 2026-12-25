@@ -1,5 +1,5 @@
 // Finds answer blanks and typed math in the words of a block. Used when a file is read and again when a teacher rewords it.
-import { LABEL, type Lost, lostSigns } from './signs.ts';
+import { LABEL, type Lost, lostDashes, lostSigns, SAID } from './signs.ts';
 import type { Block, Part, Picture } from './types.ts';
 
 /** A problem with the file or the typed equation, not a bug. Its message is written for the teacher. */
@@ -88,7 +88,7 @@ const LETTER_RUNS = /\p{L}+/gu;
 export const NAMES = 'sin|cos|tan|cot|sec|csc|log|ln';
 const LONG = new RegExp(`^(?:sqrt|${NAMES})$`);
 const mathy = (word: string) =>
-  word !== '|' && /^[\p{L}\d.,+\-−–*×·⋅÷/=<>≤≥≠±^()[\]{}√°π²³|]+$/u.test(word) && (word.match(LETTER_RUNS) ?? []).every((run) => run.length <= 2 || LONG.test(run));
+  word !== '|' && /^[\p{L}\d.,+\-−–—*×·⋅÷/=<>≤≥≠±^()[\]{}√°π²³|]+$/u.test(word) && (word.match(LETTER_RUNS) ?? []).every((run) => run.length <= 2 || LONG.test(run));
 
 /** A piece of math typed as plain text: its words, and where they start and end, in the whole line and as a part and a place in it. */
 export interface TypedMath {
@@ -99,12 +99,13 @@ export interface TypedMath {
   to: [part: number, offset: number];
 }
 
-/** Whether every bracket in it has its other half. */
-function closes(text: string): boolean {
-  let open = 0;
-  for (const sign of text) if (sign === '(') open++; else if (sign === ')' && --open < 0) return false;
-  return !open;
+/** Where the first bracket without its other half stands, or -1. */
+function lone(text: string): number {
+  const open: number[] = [];
+  for (let at = 0; at < text.length; at++) if (text[at] === '(') open.push(at); else if (text[at] === ')' && open.pop() === undefined) return at;
+  return open[0] ?? -1;
 }
+const closes = (text: string) => lone(text) < 0;
 
 const SMALL_BESIDE = new RegExp(`(?:(?<!\\p{L})(?:\\p{L}{1,2}|${NAMES}|units?)|[\\d)])$`, 'u'); // "Smith⁴" is a note
 const ELEMENT = String.raw`[A-Z][a-z]?\d*`;
@@ -126,34 +127,35 @@ function smallMath(parts: Part[]): number[] {
   });
 }
 
-/** All math typed as plain text in a line, from left to right. "a) x^2 b) x^3" are two pieces. */
-export function typedMath(parts: Part[]): TypedMath[] {
-  const text = flatText(parts);
-  const math = parts.map((p) => (p.type !== 'text' ? '\uFFFC' : p.script ? p.text.replace(/\p{L}/gu, (letter) => '0'.repeat(letter.length)) : p.text)).join(''); // a raised letter makes no word with the letter before it
-  const hits = [...Array.from(text.matchAll(/(?:sqrt|√)\s?\(/g), (m) => m.index), ...lostSigns(text).flatMap(({ from, words }) => (words.length ? [] : [from])), ...smallMath(parts)];
-  if (!hits.length) return [];
-
-  const words = Array.from(math.matchAll(/[^\s\uFFFC]+/g), (m) => ({ word: m[0], start: m.index, end: m.index + m[0].length }));
+/**
+ * The pieces of math around some places in a line, from left to right, each with the numbers, signs and single letters beside it. "a) x^2 b) x^3" are two pieces.
+ * `math` is the line itself, letter for letter, but with a number where something else counts as one.
+ */
+function pieces(text: string, math: string, places: number[]): [start: number, end: number][] {
+  let [open, read] = [0, 0]; // the brackets open in front of a word
+  const words = Array.from(math.matchAll(/[^\s\uFFFC]+/g), ({ 0: word, index: start }) => {
+    for (; read < start; read++) open += text[read] === '(' ? 1 : text[read] === ')' && open ? -1 : 0;
+    return { word, start, end: start + word.length, open };
+  });
+  const before = (k: number) => text.slice(Math.max(0, words[k].start - 30), words[k].start);
   /** The "b)" or "b." in front of a part of the question, but not the end of "(a + b)" or "x^2 + b." And the 2 of "Step 2 - x^2". */
   const isLabel = (k: number) => {
-    const before = text.slice(0, words[k].start);
-    const open = Array.from(before).reduce((depth, sign) => (sign === '(' ? depth + 1 : sign === ')' && depth ? depth - 1 : depth), 0);
-    const { word } = words[k];
-    return (!open && /^\(?(?:\p{L}|\d{1,2})\)$/u.test(word)) || (/^(?:\p{L}|\d{1,2})\.$/u.test(word) && /[\p{L}\d)]\s*$/u.test(before)) || (/^\d+$/.test(word) && LABEL.test(before));
+    const { word, open } = words[k];
+    return (!open && /^\(?(?:\p{L}|\d{1,2})\)$/u.test(word)) || (/^(?:\p{L}|\d{1,2})\.$/u.test(word) && /[\p{L}\d)]\s*$/u.test(before(k))) || (/^\d+$/.test(word) && LABEL.test(before(k)));
   };
-  const belongs = (k: number, near: number): boolean => {
+  const belongs = (k: number, near: number, signs = 0): boolean => {
     const word = words[k]?.word;
     const between = word && text.slice(Math.min(words[k].end, words[near].end), Math.max(words[k].start, words[near].start));
     if (!word || /[\uFFFC\t\n]|\s{2}/.test(between!) || isLabel(k)) return false; // "x² = 9     x² = 16" are two equations
     // A sign alone stands between two things: "= 6s^2" after "Surface area" starts with 6, and in "x^2 = 4 - see page 5" the dash is no minus.
-    if (/^[-−–+=<>≤≥≠±×·⋅*÷/]$/.test(word)) return belongs(2 * k - near, k) || (k > near ? /^\s*(?:\uFFFC|$)/.test(text.slice(words[k].end)) : /\uFFFC\s*$/.test(text.slice(0, words[k].start)));
-    return mathy(word.replace(/[;:?!]+$/, '')) && (!ENGLISH.test(word.replace(/^\(|\)$/g, '')) || /[=+\-−–*×·⋅÷/<>]$/.test(words[near].word));
+    if (/^[-−–—+=<>≤≥≠±×·⋅*÷/]$/.test(word)) return (signs < 2 && belongs(2 * k - near, k, signs + 1)) || (k > near ? /^\s*(?:\uFFFC|$)/.test(text.slice(words[k].end)) : /\uFFFC\s*$/.test(before(k)));
+    return mathy(word.replace(/[;:?!]+$/, '')) && (!ENGLISH.test(word.replace(/^\(|\)$/g, '')) || /[=+\-−–—*×·⋅÷/<>]$/.test(words[near].word));
   };
-  const out: TypedMath[] = [];
-  let done = -1; // the last word of the piece before
-  for (const hit of hits.sort((a, b) => a - b)) {
-    const at = words.findIndex((w) => w.end > hit);
-    if (at <= done) continue;
+  const out: [number, number][] = [];
+  let [at, done] = [0, -1]; // the word of this place, and the last word of the piece before
+  for (const place of places.sort((a, b) => a - b)) {
+    while (words[at]?.end <= place) at++;
+    if (at <= done || !words[at]) continue;
     let first = at;
     let last = at;
     while (first - 1 > done && belongs(first - 1, first) && !/[.,;:?!]$/.test(words[first - 1].word)) first--;
@@ -162,16 +164,46 @@ export function typedMath(parts: Part[]): TypedMath[] {
     let { start } = words[first];
     let end = words[last].end - (/(?<![.,;:?!])[.,;:?!]+$/.exec(words[last].word)?.[0].length ?? 0);
     // Quotes and brackets around the math are no part of it, as in "Volume (in cm³)".
-    for (let before = ''; before !== text.slice(start, end); ) {
-      before = text.slice(start, end);
-      const [inside, left, right] = [before.slice(1, -1), before.slice(1), before.slice(0, -1)];
-      if (/^["“”]/.test(before) || (before[0] === '(' && (closes(left) || (before.endsWith(')') && closes(inside))))) start++;
-      if (/["“”]$/.test(before) || (before.endsWith(')') && (closes(right) || (before[0] === '(' && closes(inside))))) end--;
+    for (let was = ''; was !== text.slice(start, end); ) {
+      was = text.slice(start, end);
+      const [inside, left, right] = [was.slice(1, -1), was.slice(1), was.slice(0, -1)];
+      if (/^["“”]/.test(was) || (was[0] === '(' && (closes(left) || (was.endsWith(')') && closes(inside))))) start++;
+      if (/["“”]$/.test(was) || (was.endsWith(')') && (closes(right) || (was[0] === '(' && closes(inside))))) end--;
     }
-    const [endPart, endOffset] = placeOf(parts, end - 1);
-    out.push({ text: text.slice(start, end), start, end, from: placeOf(parts, start), to: [endPart, endOffset + 1] });
+    // Nor is the half of a pair that a blank cuts in two: "5 × (10 + 3) = (5 × ____)" ends at the "=".
+    const half = start + lone(text.slice(start, end));
+    if (half > place && text[half] === '(' && /^\s?\uFFFC/.test(text.slice(end))) end = start + text.slice(start, half).trimEnd().length;
+    out.push([start, end]);
   }
   return out;
+}
+
+/** All math typed as plain text in a line, from left to right. */
+export function typedMath(parts: Part[]): TypedMath[] {
+  const text = flatText(parts);
+  const places = [...Array.from(text.matchAll(/(?:sqrt|√)\s?\(/g), (m) => m.index), ...lostSigns(text).flatMap(({ from, words }) => (words.length ? [] : [from])), ...smallMath(parts)];
+  if (!places.length) return [];
+  const math = parts.map((p) => (p.type !== 'text' ? '\uFFFC' : p.script ? p.text.replace(/\p{L}/gu, (letter) => '0'.repeat(letter.length)) : p.text)).join(''); // a raised letter makes no word with the letter before it
+  return pieces(text, math, places).map(([start, end]) => {
+    const [endPart, endOffset] = placeOf(parts, end - 1);
+    return { text: text.slice(start, end), start, end, from: placeOf(parts, start), to: [endPart, endOffset + 1] };
+  });
+}
+
+/** What counts as a number beside a dash, as a blank does: a lone "?", a shape, the signs in "½", "x⁴", "90%", "25¢", "f'(2)" and "5! -", and words such as "tens" in "8 tens - 5 tens" and "squared" in "x squared - 9 = 0". */
+const NUMBERS = /[■-◿¼-¾⅐-⅞⁰-ₜ%∞'’′″∠∆˚$£€¢_]|(?<!\S)\?(?!\S)|!(?=\s?[-−–—+=×÷*/])|(?<=\d\s?)\p{Ll}{3,}|\b(?:squared|cubed|times|plus|factorial|prime)\b/gu;
+/** The dashes of a line that a voice passes over. */
+function dashesIn(parts: Part[]): Lost[] {
+  const text = flatText(parts);
+  const math = text.replaceAll('\uFFFC', '0').replace(NUMBERS, (all) => '0'.repeat(all.length)).replaceAll('≈', '=').replace(/["“”]/g, ' ');
+  // The real minus signs count too, so the pieces stay the same when one dash after the other becomes one.
+  const places = Array.from(math.matchAll(/\S+/g)).flatMap(({ 0: word, index }) => (/[-−–—]/.test(word) && mathy(word.replace(/[;:?!]+$/, '')) ? [index + word.search(/[-−–—]/)] : []));
+  if (!places.length) return [];
+  const said = new Set(parts.flatMap((p, k) => {
+    const start = startOf(parts, k);
+    return p.type === 'text' ? Array.from(p.text.matchAll(SAID), (m) => start + m.index) : [];
+  }));
+  return pieces(text, math, places).flatMap(([start, end]) => lostDashes(text, start, end)).filter(({ from }) => !said.has(from));
 }
 
 /** The words around a part that are reworded together, as [first, one past the last]. A bold or coloured word belongs to its sentence. */
@@ -186,8 +218,16 @@ export function wordsAround(parts: Part[], at: number): [from: number, to: numbe
 }
 
 /** The signs of a line that are lost on somebody who listens. Brackets with raised letters or a link between them are left out, because no words can take their place. */
-export const lostIn = (parts: Part[]): Lost[] =>
-  lostSigns(flatText(parts)).filter(({ from, to, words }) => !words.length || placeOf(parts, to - 1)[0] < wordsAround(parts, placeOf(parts, from)[0])[1]);
+export function lostIn(parts: Part[]): Lost[] {
+  const text = flatText(parts);
+  const signs = lostSigns(text).filter(({ from, to, words }) => !words.length || placeOf(parts, to - 1)[0] < wordsAround(parts, placeOf(parts, from)[0])[1]);
+  if (!/[-–—]/.test(text)) return signs;
+  // In math with raised letters the dash still goes to the voice, which may pause there. The equation brings the minus.
+  const covered = new Uint8Array(text.length);
+  for (const { from, to } of signs) covered.fill(1, from, to);
+  for (const { start, end } of typedMath(parts)) if (!signs.some(({ from }) => text[from] === '(' && from >= start && from < end)) covered.fill(1, start, end);
+  return [...signs, ...dashesIn(parts).filter(({ from }) => !covered[from])].sort((a, b) => a.from - b.from);
+}
 
 /** Every text block inside a block, with the path to it. */
 export function* textBlocks(blocks: Block[], path: number[] = []): Generator<{ block: Exclude<Block, { kind: 'table' }>; path: number[] }> {

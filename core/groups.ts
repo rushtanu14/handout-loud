@@ -10,7 +10,7 @@ import type { Block, Fix, Path, Problem, TableBlock, TextBlock, Worksheet } from
 
 /** Spots of one kind that are put right together. */
 export interface Group {
-  kind: 'boxes' | 'math' | 'heading';
+  kind: 'boxes' | 'minus' | 'math' | 'heading';
   /** One for every answer box, which the student page has by itself, so it needs no fix. The other fixes work in the order they are in. */
   spots: { path: Path; problem?: Problem; fix?: Fix }[];
   /** What is heard on the line of the first one, before and after. For the boxes that is the first question, not the line for the name. */
@@ -63,11 +63,17 @@ function isHeading(blocks: ReturnType<typeof review>['blocks'], i: number, level
 }
 
 /** The equation for typed math, where nobody could have meant another one. */
-function equation(block: Block, { code, part, found }: Problem): Fix | undefined {
+function equation(block: Block, { code, part, from, found }: Problem): Fix | undefined {
   if (block.kind === 'table') return;
-  const typed = code === 'typed-math' && typedMath(block.parts).find(({ text, from }) => text === found && from[0] === part);
+  const typed = code === 'typed-math' && typedMath(block.parts).find(({ from: [k, offset] }) => k === part && offset === from);
   const mathml = typed && raisedMath(block.parts, typed);
   if (mathml) return { kind: 'equation', part: part!, mathml, found };
+}
+
+/** Whether the dash stands behind the number of a question, as in "1 - 8 + 3 = ____" with "2 - 4 + 9 = ____" under it. "5 - 1 = ____" and "6 - 1 = ____" have no numbers. */
+function isNumber(blocks: Block[], i: number, { id }: Problem): boolean {
+  const at = (k: number) => (blocks[k]?.kind === 'table' ? NaN : Number(/^\s*(\d{1,2})\s?[-–—]\s(?!\s*[\d.\uFFFC]+\s*=)/.exec(flatText((blocks[k] as TextBlock | undefined)?.parts ?? []))?.[1]));
+  return !id && (at(i - 1) === at(i) - 1 || at(i + 1) === at(i) + 1);
 }
 
 /** Everything a blind student would miss, in two piles. `left` are the problems that the teacher left as they are, by the number of their line. */
@@ -77,7 +83,8 @@ export function groupsOf(worksheet: Worksheet, boxes: Boxes, left: (line: number
     problems.filter((problem) => problem.code !== 'blank' && !left(i, problem)).map((problem) => { // every blank has its box
       const { at: path = line, code, suggest: level = 1 } = problem;
       const heading: Fix | false = code === 'fake-heading' && isHeading(blocks, i, level) && { kind: 'heading', level };
-      return { path, problem, fix: heading || equation(blockAt(worksheet, path), problem) };
+      const minus: Fix | false = code === 'minus' && !(path === line && isNumber(worksheet.blocks, i, problem)) && { kind: 'minus', part: problem.part!, from: problem.from! };
+      return { path, problem, fix: heading || minus || equation(blockAt(worksheet, path), problem) };
     }));
   function group(kind: Group['kind'], spots: Group['spots'], examples = spots): Group[] {
     if (!spots.length) return [];
@@ -91,7 +98,8 @@ export function groupsOf(worksheet: Worksheet, boxes: Boxes, left: (line: number
   // An equation moves what comes after it on its line, so there the last one goes first.
   const math = [...Map.groupBy(ofKind('equation'), ({ path }) => path.join()).values()].flatMap((line) => line.reverse());
   return {
-    sure: [...group('boxes', all.map(({ path }) => ({ path })), all.filter(({ path }) => path.join() !== name)), ...group('math', math), ...group('heading', ofKind('heading'))],
+    // A minus moves nothing on its line, so it goes before the equations.
+    sure: [...group('boxes', all.map(({ path }) => ({ path })), all.filter(({ path }) => path.join() !== name)), ...group('minus', ofKind('minus')), ...group('math', math), ...group('heading', ofKind('heading'))],
     yours: spots.filter(({ fix }) => !fix).map(({ path, problem }) => ({ path, problem })),
   };
 }

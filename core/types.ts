@@ -76,7 +76,7 @@ export type Block = TextBlock | TableBlock;
 export type ProblemCode =
   | 'blank' | 'fake-heading' | 'picture-no-description' | 'equation-picture' | 'equation-unsure' | 'typed-math'
   | 'needs-colour' | 'needs-position' | 'needs-look' | 'needs-pen' | 'table-no-header' | 'table-merged' | 'text-box'
-  | 'choices-or-parts' | 'sign'
+  | 'choices-or-parts' | 'sign' | 'minus'
   | 'not-read' | 'outside-page';
 
 export interface Problem {
@@ -85,11 +85,13 @@ export interface Problem {
   why: string;
   /** Which part of the block it is about, when it is about one part. */
   part?: number;
-  /** The `id` of that part. */
+  /** The `id` of that part. Two signs of one line are told apart by it. */
   id?: number;
+  /** How far into that part the words or the sign stand. */
+  from?: number;
   /** Where it is, for problems inside a table cell. Defaults to the block itself. */
   at?: Path;
-  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign': the sign, or the words between two of them. */
+  /** 'typed-math': the exact words the 'equation' fix replaces. 'needs-colour', 'needs-position' and 'needs-look': the words that need sight. 'needs-pen': the words that need a pen. 'sign' and 'minus': the sign, or the words between two of them. */
   found?: string;
   /** 'sign': the words with their signs said in full, for a 'reword' of `part`. The likeliest meaning comes first. */
   ready?: { means: string; line: string }[];
@@ -127,5 +129,7 @@ export type Fix =
   /** `found` says which words, when more than one piece of math is typed in the same part. */
   | { kind: 'equation'; part: number; mathml: string; found?: string }
   | { kind: 'reword'; part: number; text: string }
+  /** The dash that stands so far into the part becomes the real minus sign. */
+  | { kind: 'minus'; part: number; from: number }
   | { kind: 'letters'; are: Letters }
   | { kind: 'answer-space'; lines: 0 | 1 | 3 };

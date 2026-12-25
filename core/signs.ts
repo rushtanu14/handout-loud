@@ -7,54 +7,191 @@ export interface Lost {
   to: number;
   /** What to write there instead, the likeliest meaning first. Empty when only a real equation can say it, as with "x^2". */
   words: string[];
+  /** A dash that can only be a minus. One press makes it the real sign, which is said. */
+  minus?: true;
 }
 
 const FIGURE = String.raw`(?:(?:[△∆Δ]|[Tt]riangle|[Rr]ectangle|[Qq]uadrilateral|[Pp]olygon)\s*)?`;
 const CORNERS = String.raw`(?:\p{Lu}['’′]?){3,8}(?!\p{L})`; // "ABC", "A'B'C'"
 const LETTER = String.raw`(?<!\p{L})\p{L}(?!\p{L})`;
 /** The words in front of a number that is no part of the math after it, as in "Step 2 - x^2" and "Quiz 3 · 20 points". */
-export const LABEL = /\b(?:chapter|day|example|exercise|grade|lesson|level|page|part|period|problem|question|quiz|room|section|set|step|test|unit|week)\s+$/i;
+export const LABEL = /\b(?:activity|assignment|chapter|day|exam|example|exercise|figure|grade|homework|lab|lesson|level|page|part|period|problem|project|question|quiz|room|section|set|step|table|test|unit|week)\s+$/i;
+/** Signs that only math has. A dot, a dash or a comma stands between words too. */
+const MATH = /[=+×÷<>≤≥≠√^∈∪∩∞]/;
+
+/** A dash that a voice says itself, as "minus": "-5" and "8 -3", but not "8-3", " - 5" or "–5". */
+export const SAID = /(?<![\p{L}\p{N}_])[-−](?=[$£€]?\.?\d)/gu;
 
 /** Numbers, lone letters and signs, with no word between them: "1, 2, 3", "x + 3", "0, 2π". */
 const isMath = (text: string) => /[\p{L}\d∞]/u.test(text) && !/\p{L}{3}/u.test(text.replace(/infinity/i, ''));
 
 const NAME: Record<string, string> = { '[': 'left bracket', ']': 'right bracket', '(': 'left parenthesis', ')': 'right parenthesis' };
-/** "[2, 5)" and "2[x + 3]", but not "[3]", "[+2]", "[A-D]" or "[p. 5-7]", which are notes beside the question. */
-function brackets(found: string): string[] | undefined {
+/** "[2, 5)" and "2[x + 3]", but not "[3]", "[+2]", "[A-D]" or "[p. 5-7]", which are notes beside the question. "[1, 2]" in a line without math points at a source. */
+function brackets(found: string, before: string, after: string): string[] | undefined {
   const inside = found.slice(1, -1).trim();
-  if (isMath(inside) && /[\p{L}\d)∞]\s*[-,+−–*×÷/=<>^·]/u.test(inside) && !/^pp?\.|^(?:\d+|\p{Lu})\s*[-–]\s*(?:\d+|\p{Lu})$/u.test(inside)) return [`${NAME[found[0]]} ${inside} ${NAME[found.at(-1)!]}`];
+  if (/^\[[^+*×÷/=<>^·]*,.*\]$/.test(found) && !MATH.test(before + after) && !/\bon\s*$/i.test(before) && !/\b(?:interval|inequality|domain|range|solution)\b/i.test(before + after)) return;
+  if (isMath(inside) && /[\p{L}\d)∞]\s*[-,+−–*×÷/=<>^·]/u.test(inside) && !/^pp?\.|^(?:\d+|\p{Lu})\s*[-–]\s*(?:\d+|\p{Lu})$/u.test(inside)) return [`${NAME[found[0]]} ${withMinus(inside)} ${NAME[found.at(-1)!]}`];
 }
 /** "{1, 2, 3}" and "{x | x > 3}", but not "{your name}". */
 function braces(found: string): string[] | undefined {
-  const [members, rule] = found.slice(1, -1).split(/[|:]/).map((text) => text.trim());
+  const [members, rule] = withMinus(found.slice(1, -1)).split(/[|:]/).map((text) => text.trim());
   if (isMath(found)) return [rule ? `the set of ${members} such that ${rule}` : `the set ${members}`];
 }
+const withMinus = (math: string) => math.replace(/[-–—]/g, '−');
+
+const QUOTES = [/(?<!\p{L})['‘’]|['’](?!\p{L})/gu, /["“”]/g]; // the one in "don't" is no quote mark
+/** The marks that only close a quote, as after "Room 5". A mark right behind a letter or a number opens none. */
+const closing = (text: string) => QUOTES.flatMap((marks) => {
+  let open = false;
+  return Array.from(text.matchAll(marks)).flatMap(({ 0: mark, index }) => {
+    const closes = open;
+    open = !open && !/[’”]/.test(mark) && !/[\p{L}\p{N}]/u.test(text[index - 1] ?? '');
+    return closes ? [index] : [];
+  });
+});
+const ENDS = [/(?<!\d)5['’]/, /(?<!\d)3['’]/];
+/** What the marks after a number stand for. After degrees they are parts of a degree: 35°20'15". */
+const measure = (before: string, [one, many, small]: string[]) => (/°\s?[\d.]+(?:['’]\s?[\d.]+)?$/.test(before) ? [small, many] : [/(?<![\d.])1$/.test(before) ? one : many, small]);
 
 // \uFFFC stands for a blank or an equation. Where two rules fit, the first one counts.
-const RULES: [sign: RegExp, words: (found: string, before: string) => string[] | undefined][] = [
-  [/(?<=[\p{L}\d)\]])\^/gu, () => []], // x^2
+const RULES: [sign: RegExp, words: (found: string, before: string, after: string, closes: boolean) => string[] | undefined][] = [
+  [/(?<=[\p{L}\d)\]])\^(?=\s?[^\s.,;:!?])/gu, () => []], // x^2, but not "Room 5^"
   [/(?<![|\p{L}])\|(?=[-−(\d]|\p{L}{1,2}\b)[^|]{0,30}[\p{L}\d)]\|(?![|\p{L}\d])/gu, () => []], // |x - 3|, but not "Name | Date | Period"
   [/(?<![^\s(=,:;∪∩])\{[^{}\uFFFC]+\}/gu, braces],
   [/\[[^[\]\uFFFC]+\]|\[[^[\](),\uFFFC]+,[^[\](),\uFFFC]+\)|\([^[\](),\uFFFC]+,[^[\](),\uFFFC]+\]/gu, brackets],
   [/(?<=\bP\([^()|]{1,20})\|(?=[^()|]{1,20}\))/gu, () => ['given']], // P(A|B)
   [new RegExp(`(?<=${CORNERS}\\s*)~(?=\\s*${FIGURE}(?:${CORNERS}|\\uFFFC))`, 'gu'), () => ['is similar to', 'not']], // ABC ~ DEF
-  [/(?<![\p{L}\d)])~(?=\(|\p{L}(?!\p{L}))/gu, () => ['not', 'is similar to']], // ~p
+  [/(?<![\p{L}\d)])~(?=\(|\p{L}(?!\p{L}))/gu, (_, before, after) => (/\p{L}[,.!]\s*$/u.test(before) && /^\p{Lu}\W*$/u.test(after) ? undefined : ['not', 'is similar to'])], // ~p, but not "Love, ~K"
   [new RegExp(`(?<=${LETTER}\\s*)~(?=\\s*${LETTER})`, 'gu'), () => ['is similar to', 'not']], // a ~ b
   [/(?<!\d\s*)~(?=\s*[$£€]?\.?\d)(?![^~]{0,9}~)/gu, () => ['about']], // ~5 km, but not "~ 3 ~"
-  [new RegExp(`(?<=(?:[\\d)\\]\\uFFFC]|${LETTER})\\s*)(?<!:\\d\\d\\s*)·(?=\\s*[-−]?[\\d(√\\uFFFC])`, 'gu'), (_, before) => (LABEL.test(before.replace(/[\d.]+\s*$/, '')) ? undefined : ['times'])], // 4 · 3. "3 · x" is heard as 3x, which it is.
+  // 4 · 3, but not "Quiz 3 · 20 points", "Mr. K · 2026" or "0 °C · 32 °F". "3 · x" is heard as 3x, which it is.
+  [new RegExp(`(?<=(?:[\\d)\\]\\uFFFC]|${LETTER})\\s*)(?<!:\\d\\d\\s*)·(?=\\s*[-−]?[\\d(√\\uFFFC])`, 'gu'), (_, before, after) => (LABEL.test(before.replace(/[\d.]+\s*$/, '')) || (/\p{Lu}\s*$/u.test(before) && !MATH.test(before + after)) ? undefined : ['times'])],
+  // "5! =", "6!/4!" and "Find 5!", but not "I am 5!" or "2 + 3 = 5!"
+  [/(?<=\d|\)|(?<!\p{L})[a-z])!/gu, (_, before, after) => (/^\s*(?:[=+×÷*/⋅·\uFFFC]|[-−–]\s*\d)/.test(after) || /[\da-z)]!\s*[-−–=+×÷*/⋅·]/.test(before) || /\b(?:find|evaluate|simplify|calculate|compute|what is|value of)\s+(?:[\d(][^\p{L}]*|[a-z])$/iu.test(before) ? ['factorial'] : undefined)],
+  // "f'(2)", "y'' = 2", "the point A'" and "A'B'C'", but not "Straight A's", "'A'" or "rock 'n' roll"
+  [/(?<=(?<![\p{L}'‘’])\p{L})['’]{1,2}(?!['’]|\p{L}(?!['’]))|(?<=\p{Lu}['’]\p{Lu})['’]/gu, (found, _, __, closes) => (closes ? undefined : [found[1] ? 'double prime' : 'prime'])],
+  // "6' tall", but not "the 1990's" or "'Room 5'". The two ends of DNA are 5' and 3'.
+  [/(?<=\p{N})['’](?![\p{L}'’])/gu, (_, before, after, closes) => (closes ? undefined : ENDS.every((end) => end.test(`${before}'${after}`)) ? ['prime', 'feet'] : measure(before, ['foot', 'feet', 'minutes']))],
+  [/(?<=\p{N})(?:["”]|''|’’)/gu, (_, before, __, closes) => (closes ? undefined : measure(before, ['inch', 'inches', 'seconds']))], // 2", but not "Room 5"
+  [/∆(?=\s?\p{L})/gu, (_, __, after) => (/^\s?\p{Lu}{3}/u.test(after) ? ['triangle', 'change in'] : ['change in', 'triangle'])], // ∆ABC, ∆x. The Greek letter Δ is said.
+  [/(?<=\d\s?)˚/g, () => ['degrees']], // 90˚ with a small ring. The real degree sign is said.
+  [/(?<=(?<![\p{L}:\\])\p{Lu}\s?)\\(?=\s?\p{Lu}(?!\p{L}))/gu, () => ['without']], // A \ B
 ];
 
-/** Every sign in a line that is lost on somebody who listens, from left to right. */
+/**
+ * Round brackets without which the words say another sum: "2 × (4 + 3)" is heard as "2 times 4 plus 3". The same goes for "3(x + 2)", "24 ÷ (4 × 2)", "5(3) =" and
+ * "f(-3)", but not for "(4 + 3) = 7", "(5 × 2) + 1", "f(x)", "v(m/s)", "A+ (97-100)" or "(page 4)".
+ */
+function groupings(text: string): Lost[] {
+  return Array.from(text.matchAll(/(\(|\bleft parenthesis\b)([^()]{1,60}?)(\)|\bright parenthesis\b)/g)).flatMap(({ 0: found, 1: left, 2: inside, 3: right, index: from }) => {
+    const to = from + found.length;
+    const [before, after] = [text.slice(Math.max(0, from - 30), from), text.slice(to, to + 30)];
+    const factor = /(?:[\d)\]}²³]|(?<!\p{L})(?:\p{L}|sin|cos|tan|log|ln))$/u.test(before) && !LABEL.test(before.replace(/\d+$/, '')); // it touches what it is times
+    const [low, high] = /^\s*(\d+)\s*[-–]\s*(\d+)\s*$/.exec(inside)?.slice(1).map(Number) ?? [];
+    let matters = false;
+    if (/^\s*[-−–]?\s?\d+(?:\.\d+)?\s*$/.test(inside)) matters = (factor || after[0] === '(') && (/[-−–]/.test(inside) || (/[\d)]$|^$/.test(before.slice(-1)) || after[0] === '(') && /[=+×÷]/.test(text));
+    else if (/[\p{L}\p{N})\uFFFC]\s*[-−–—+]\s*[\p{L}\p{N}(.√\uFFFC]/u.test(inside)) matters = /[×÷*·⋅/]\s*$|[\d)]\s+x\s+$/.test(before) || (!(low < high) && (factor || /(?<!\p{Lu})[-−–—+]\s*$/u.test(before) || /^(?:\s*[×÷*·⋅/]|\s+x\s+[\d(]|[\p{L}\d(])/u.test(after) || (/\d\s$/.test(before) && /=/.test(after))));
+    else if (/\d\s*[×÷*·⋅/]|[×÷*·⋅/]\s*\d/.test(inside)) matters = factor || /[÷/]\s*$/.test(before) || (/[×*·⋅]\s*$/.test(before) && !/[÷/]/.test(inside));
+    if (!matters || !isMath(inside)) return [];
+    if (left === '(' && right === ')' && !inside.includes('\uFFFC')) return [{ from, to, words: [] }];
+    // No equation reaches over a blank, so there each bracket is put in words.
+    return [...(left === '(' ? [{ from, to: from + 1, words: [NAME['(']] }] : []), ...(right === ')' ? [{ from: to - 1, to, words: [NAME[')']] }] : [])];
+  });
+}
+
+/** Every sign in a line that is lost on somebody who listens, from left to right. The dashes come on top, from `lostDashes`. */
 export function lostSigns(text: string): Lost[] {
   const out: Lost[] = [];
-  if (!/[\^|{}[\]~·]/.test(text)) return out; // most lines have none of them
+  if (!/[\^|{}[\]~·(!'’"”∆˚\\]/.test(text)) return out; // most lines have none of them
+  const quotes = new Set(closing(text));
+  const taken = new Uint8Array(text.length);
+  const add = (one: Lost) => {
+    if (!taken.subarray(one.from, one.to).includes(1)) taken.fill(1, one.from, one.to), out.push(one);
+  };
   for (const [sign, meaning] of RULES) {
     for (const { 0: found, index: from } of text.matchAll(sign)) {
-      const [to, words] = [from + found.length, meaning(found, text.slice(0, from))];
-      if (words && out.every((other) => to <= other.from || from >= other.to)) out.push({ from, to, words });
+      const to = from + found.length;
+      const words = meaning(found, text.slice(Math.max(0, from - 200), from), text.slice(to, to + 200), quotes.has(from));
+      if (words) add({ from, to, words });
     }
   }
+  groupings(text).forEach(add);
   return out.sort((a, b) => a.from - b.from);
+}
+
+/** What a number is worth: "1,200", "3/4", "1½". */
+const number = (text = '') => text.replaceAll(',', '').replace(/[¼-¾⅐-⅞]/, (part) => ` ${part.normalize('NFKD')}`).trim().split(' ').reduce((sum, part) => sum + part.split(/[/⁄]/).map(Number).reduce((top, under) => top / under), 0);
+const AMOUNT = String.raw`[$£€]?(\d[\d.,]*(?:/\d+|[¼-¾⅐-⅞])?|[¼-¾⅐-⅞])`;
+/** Two numbers with a dash between them, maybe with one more thing and a "=": "12 – 5", "A = 90 - 100", "8 tens - 5 tens = ____" */
+const PAIR = new RegExp(String.raw`^(?:([^=]+?)\s?=\s?)?${AMOUNT}\s?(?:%|\p{L}{2,})?\s?[-–—]\s?${AMOUNT}\s?(?:%|\p{L}{2,})?(?:\s?=\s?(.*))?$`, 'u');
+const VERB = /\b(?:find|solve|subtract|calculate|compute|evaluate|simplify|factor|expand):?\s*$/i;
+/** What stands in front of something to work out: nothing, "3.", "What is" */
+const TASK = /(?:^|[.)?!]|\b(?:is|example):?)\s*$/i;
+
+/** Whether the dashes in a piece of math can only be a minus, because it has a "=" or another sign of a sum, or because it is asked for. */
+function isSum(math: string, before: string, after: string, asked: boolean): boolean {
+  const [, name = '', low, high, result = ''] = PAIR.exec(math) ?? [];
+  // "A = 90 - 100" and "90 - 100 = A" are grades. "3 - 5 = 2 points" and "Ages 3 - 5 = ____" are ranges, but "3 - 5 = ____" is none.
+  if (/^\p{Lu}[-–+]?$|\d(?:\s\p{L}+|\p{L}{2,})$/u.test(name) || /^\p{Lu}/u.test(result)) return false;
+  if (number(low) < number(high) && ((!asked && !name) || /^[^-−–\uFFFC]/.test(result) || /^\s*\p{L}{3}/u.test(after))) return false;
+  if (/[×÷⋅<>≤≥≠≈±√]|[+*=]\s?[-−–—$£€]*\s?[\p{L}\p{N}(|.√∞?■-◿\uFFFC]/u.test(math)) return true;
+  if (/=$/.test(math)) return !/^\s*\p{L}/u.test(after); // not "0 - 2 = low"
+  // "9 - 4 ____", "What is 9 - 4?", "Subtract: 9 - 4" and "b) 7y - y", but not "pages 5 - 7 ____", "5a - 5c" or a lone "21 - 14", which may be a score
+  const [, sum = '', end] = /^([^\uFFFC]*[\p{L}\p{N})])\s*(\?|(?::|is|equals)?\s*\uFFFC|[.,;]?\s*$)/u.exec(math + after) ?? [];
+  const [, , a, b] = PAIR.exec(sum) ?? [];
+  if (!asked || !/[-–—]/.test(sum)) return false;
+  return a ? number(a) > number(b) && (/[?\uFFFC]/.test(end) || VERB.test(before)) : VERB.test(before) || (/\d\p{Ll}(?!\p{L})|\)\s?[-–—]|[-–—]\s?\(/u.test(sum) && !/\p{L}{3}|^(\d+)[a-h]\s?[-–—]\s?\1[a-h]$/u.test(sum));
+}
+
+/** What a listener understands without the dash: years, times, a telephone number, and "3-d". */
+const HARMLESS: [left: RegExp, right: RegExp][] = [
+  [/(?<!\d)(?:1\d|20)\d\ds?\s?$/, /^\s?(?:(?:1\d|20)\d\d|\d\d)(?!\d)/],
+  [/:\d\d\s?$|\d\s?[ap]\.?m\.?\s?$/i, /^/],
+  [/(?<!\d)\d{3}$/, /^\d{4}(?!\d)/],
+  [/\(\d{3}\)\s?\d{3}\s?$/, /^/],
+  [/(?<!\d)\d$/, /^[a-e](?!\p{L})/u],
+];
+const UNIT = String.raw`(?:\s?%|\s?°\s?[CF]?|\s\p{L}{1,2}|\p{L}{2})?`;
+const [LOW, HIGH] = [new RegExp(String.raw`(?<![\p{L}\d:/.,-])${AMOUNT}${UNIT}\s?$`, 'u'), new RegExp(String.raw`^\s?${AMOUNT}(?!\d*(?:st|nd|rd|th)\b)${UNIT}(?![\p{L}\d:/])`, 'u')];
+
+/** What a dash may mean between two things where no other sign tells, the likeliest first: "12 – 5 apples", "pages 5 - 7", "Factor x - 3." Nothing where nobody misses it. */
+function between(left: string, sign: string, right: string, before: string): string[] | undefined {
+  if (sign === '-' && /\d$/.test(left) && /^\s?\d/.test(right)) return; // a voice says "5 dash 7"
+  if (HARMLESS.some(([before, after]) => before.test(left) && after.test(right))) return;
+  const [low, high] = [LOW.exec(left)?.[1], HIGH.exec(right)?.[1]];
+  if (low && high) return number(low) < number(high) && !VERB.test(before) ? ['to', 'minus'] : ['minus', 'to'];
+  const [one, other] = [/(?<![\p{L}\d])\p{L}(?=\s?$)/u.exec(left)?.[0], /^\s?\p{L}(?!\p{L})/u.exec(right)?.[0]];
+  // "parts a-d", "Questions A-D", "A - D" and "x - y", but not "the A-B honor roll" or "the x–y plane"
+  if (one && other) return /a\s?$|A\s$/.test(left) || (one === 'A' && /s\s$/.test(before)) ? ['to', 'minus'] : /\p{Ll}\s$/u.test(left) ? ['minus', 'to'] : undefined;
+  const isTerm = [low || /(?<![\p{L}\d])[\d.]*\p{Ll}[²³]?\s?$|[\])]\s?$/u.test(left), high || /^\s?(?:[\d.]*\p{Ll}[²³]?(?!\p{L})|[([])/u.test(right)];
+  if (!isTerm.every(Boolean)) return;
+  return /(?<![\p{L}\d])\d+\p{Ll}\s?$/u.test(left) && /^\s?\d/.test(right) ? ['minus', 'to'] : ['minus']; // "Do 5a - 5c.", "2x - 3x a week"
+}
+
+/**
+ * The dashes in a piece of math that a voice passes over. They can only be a minus in "8 - 3 = 5", "7 - ____ = 3" and "–5 + 3 =". Where they may be something else,
+ * the teacher is asked. "Lesson 4–1", "1 – 2 – 3 – 4", "Part A – 5 points" and "- 2 -" lose nothing.
+ */
+export function lostDashes(line: string, start: number, end: number): Lost[] {
+  const math = line.slice(start, end);
+  const before = line.slice(Math.max(0, start - 40), start);
+  const asked = TASK.test(before) || VERB.test(before);
+  const sure = isSum(math, before, line.slice(end, end + 12), asked);
+  const numbers = math.split(/\s?[-–—]\s?/).map(number);
+  if (/^[-–—]\s.*[-–—]$/.test(math) || (!sure && (LABEL.test(before) || (numbers.length > 2 && numbers[0] && numbers.some((n) => n > numbers[0]))))) return [];
+  const isRow = start < 40 && /^\s*(?:\(?(?:\p{L}|\d{1,3})[.):]\)?\s*)?$/u.test(before); // there is nothing before it but the number of the question
+  return Array.from(math.matchAll(/[-–—]/g)).flatMap(({ 0: sign, index }): Lost[] => {
+    const at = start + index;
+    const [left, right] = [line.slice(Math.max(start, at - 20), at), line.slice(at + 1, Math.min(end, at + 21))];
+    if (!/^\s?[-−–—$£€√∠(|[]*\s?[\p{L}\p{N}.∞?■-◿\uFFFC]/u.test(right)) return [];
+    const lost = (words: string[] | undefined, minus = false): Lost[] => (words ? [{ from: at, to: at + 1, words, ...(minus && { minus }) }] : []);
+    if (/(?:^|[-−–—+=×÷*·⋅/<>≤≥≠±([{|√,])\s?$/.test(left)) {
+      if (!index && /^\s/.test(right)) return isRow && (MATH.test(math) || /^\s[$£€]?[\d.,]+\s*$/.test(line.slice(at + 1))) ? lost(['minus']) : []; // "- 5 + 3 =" and "- 19" may be lines with a bullet, and "- 5 apples" is one
+      return sure || /[-–—]/.test(math.slice(index + 1)) || /^[$£€]?[.\d]/.test(right) || (asked && /^(?!a\s|[sd])\p{Ll}(?!\p{L})/u.test(line.slice(at + 1, at + 3))) ? lost(['minus'], sure) : []; // "–5 degrees" and "What is -x?", but not "add -s" or "-a pencil"
+    }
+    if (!sure) return lost(between(left, sign, right, before));
+    return lost(['minus'], !/(?<!\p{L})\p{Lu}\p{Ll}?-\d|\p{L}{2}-\p{L}/u.test(`${left.slice(-3)}${sign}${right[0]}`)); // "C-14 = ____" may be carbon, and "co-op" is a word
+  });
 }
 
 /** The same line with those signs in words. `meaning` picks one where a sign has several. */
@@ -64,7 +201,7 @@ export function inWords(text: string, lost: Lost[], meaning = 0): string {
   for (const { from, to, words } of lost) {
     const said = words[meaning] ?? words[0];
     out += text.slice(at, from);
-    out += `${gap(out, said)}${said}${gap(said, text.slice(to))}`;
+    out += `${gap(at < from ? text[from - 1] : out.slice(-1), said)}${said}${gap(said, text.slice(to))}`;
     at = to;
   }
   return out + text.slice(at);
