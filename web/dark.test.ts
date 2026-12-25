@@ -172,6 +172,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
         assert.equal(await speed.inputValue(), "2");
         await page.keyboard.press("Backspace");
         await page.keyboard.press("Escape");
+        await page.locator("dialog").waitFor({ state: "detached" }); // it is closed a moment before it is gone, and a key that comes in between is lost
         await hasFocus(off);
       }
     }));
