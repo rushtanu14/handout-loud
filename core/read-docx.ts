@@ -2,7 +2,7 @@
 import { strFromU8, unzipSync, type Unzipped, zipSync } from 'fflate';
 import { alike, coloursOf, hueOf, isDark, marker } from './ink.ts';
 import { attr, flat, HIDDEN, kid, kids, ommlToMathml, on, tag } from './omml.ts';
-import { asks, asksFor, cutSums, FORM_WORDS, label, lacksLast, markQuestions } from './questions.ts';
+import { asks, asksFor, cutSums, FORM_WORDS, label, lacksLast, markAsked, markQuestions } from './questions.ts';
 import { cutBlanks, flatText, LONE_LABEL, type Look, NotReadable, PRICE_OR_PAGE, sameLook, textBlocks, type TextPart } from './text.ts';
 import type { Block, ListInfo, Part, Picture, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -713,6 +713,7 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   if ([root, ...places.map(({ n }) => n)].some((n) => ['ins', 'del', 'moveFrom', 'moveTo'].some((name) => all(n, name).length))) keeps.push('tracked changes');
 
   markQuestions(blocks);
+  markAsked(blocks);
   const parts = Array.from(textBlocks(blocks), ({ block }) => block.parts).flat();
   let count = 0;
   for (const part of parts) if (part.type === 'blank') part.n = ++count; // numbered as they are read, now that lines are joined

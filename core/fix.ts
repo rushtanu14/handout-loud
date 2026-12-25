@@ -1,6 +1,6 @@
 // One fix by the teacher -> a new worksheet. The old one is never changed, so undo means keeping it.
 import { safeMathml } from './mathml.ts';
-import { listsOf, withBlanks, withLetters, withoutSpace } from './questions.ts';
+import { listsOf, withBlanks, withLetters } from './questions.ts';
 import { cutBlanks, sameLook, textBlocks, type TextPart, typedMath, wordsAround } from './text.ts';
 import type { Block, Fix, Part, Path, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -31,8 +31,6 @@ export function applyFix(worksheet: Worksheet, path: Path, fix: Fix): Worksheet 
   return { ...worksheet, blocks: swap(worksheet.blocks, path, (siblings, i) => {
     if (fix.kind === 'letters') return withLetters(siblings, i, fix.are);
     const now = siblings.with(i, fixed(worksheet, block, fix));
-    // In other words a line still asks for what it asked for.
-    if (fix.kind === 'reword' && withoutSpace(siblings).includes(i)) return now.with(i, { ...now[i], asks: true } as TextBlock);
     return fix.kind === 'blanks' ? withBlanks(siblings, now, i) : now;
   }) };
 }

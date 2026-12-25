@@ -56,7 +56,7 @@ export interface TextBlock {
   sub?: true;
   /** The title of a part of the sheet, with a number: "II. Short answer" */
   part?: true;
-  /** It was listed as a line without a box before the teacher wrote it anew: "Draw an array.", now "Type how an array looks." */
+  /** It asked for something and had no place to answer when the file was read: "Draw an array." It still does as "Type how an array looks." */
   asks?: true;
 }
 

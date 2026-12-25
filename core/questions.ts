@@ -1075,6 +1075,15 @@ export function markQuestions(blocks: Block[]): void {
   mark(blocks);
 }
 
+/** Marks what asks for something and has nowhere to answer it, once, when the file is read. So nothing the teacher does to another line, and no other words, can settle it: only a box does, or "No boxes here". */
+export function markAsked(blocks: Block[], inTable = false): void {
+  for (const i of withoutSpace(blocks, inTable)) {
+    const b = blocks[i];
+    if (b.kind === 'table') listsOf(b).forEach((lines) => markAsked(lines, true));
+    else (joinedFrom.get(b) ?? b).asks = true;
+  }
+}
+
 /** Whether the student can answer anything here: there is a blank, an empty cell or a box after a line. "Name: ____  Date: ____" is no answer. Asked of a sheet once its lines are marked. */
 export const hasPlaceToAnswer = (blocks: Block[]): boolean => blocks.some((b) => (b.kind === 'table'
   ? b.rows.some((row, r) => row.some((cell, c) => hasPlaceToAnswer(cell) || (isEmptyCell(b, r, c) && !row.some(([first]) => !!first && first.kind !== 'table' && isForm(first)))))
