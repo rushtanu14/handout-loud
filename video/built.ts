@@ -18,7 +18,7 @@ const code = (text: string) => text.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0
 
 export const built: Scene = {
   name: "built",
-  length: 21,
+  length: 24,
   async build(stage) {
     stage.className = "";
     await ready; // the words for equations
@@ -45,10 +45,11 @@ export const built: Scene = {
     const words = captions(stage, [
       [0.5, 3.7, "A Word file is a zip full of text."],
       [4.3, 7.7, "Your browser reads it. Nothing is uploaded."],
-      [8.3, 11.8, "Where the file has something and the voice has nothing, it lays domes."],
-      [12.2, 15.8, "Every fix goes into a copy, and the copy is read again to check it."],
-      [16.2, 18, "Built with Claude Code, in TypeScript."],
-      [18.3, 20.8, "Nobody blind has tried it yet. If you use a screen reader, tell us what is wrong."],
+      [8, 11.8, "Where the file has something and the voice has nothing, it lays domes."],
+      [12.1, 14, "Every fix goes into a copy."],
+      [14.2, 16.4, "Then the copy is read again to check it."],
+      [16.7, 18.7, "Built with Claude Code, in TypeScript."],
+      [19, 23.7, "Nobody blind has tried it yet. If you use a screen reader, tell us what is wrong."],
     ]);
     return (t) => {
       const open = ramp(t, 4, 0.8) - ramp(t, BACK, 0.8);

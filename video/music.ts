@@ -31,7 +31,7 @@ const SONG: Record<string, { chords: string[]; loud: number; bright: number; mov
   press: { chords: ["Bb", "F/A", "Gm", "Dm7", "Bbmaj", "C"], loud: 0.55, bright: 900, moves: "a little" },
   sentence: { chords: ["Dm7", "Bbmaj", "F/A", "C", "Gm", "C"], loud: 0.6, bright: 1000, moves: "a little" },
   hand: { chords: ["Bb", "F/A", "Gm", "C"], loud: 0.6, bright: 1100, moves: "a little" },
-  built: { chords: ["Bbmaj", "F/A", "Gm", "Bb", "C", "Gm", "C"], loud: 0.6, bright: 900, moves: "a little" },
+  built: { chords: ["Bbmaj", "F/A", "Gm", "Bb", "C", "Gm", "Bb", "C"], loud: 0.6, bright: 900, moves: "a little" },
   again: { chords: Array(11).fill(""), loud: 0, bright: 420 },
   light: { chords: ["", "F", "C/E"], loud: 0.9, bright: 1200 },
   end: { chords: ["Bb", "F", ""], loud: 1.1, bright: 1500 },
