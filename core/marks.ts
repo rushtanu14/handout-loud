@@ -1,7 +1,7 @@
 // Which question every answer box belongs to, as a short mark made of that question's words. The student page keeps an
 // answer under the mark of its box, so in a corrected worksheet it comes back to the same question, or to none.
 import { type Box, type Boxes, written } from './boxes.ts';
-import { asks, FORM_LINE, headsOf, HOUSEKEEPING, isFrame, isOption, isRoom, label, sectionTitle, typedLabel } from './questions.ts';
+import { asks, FORM_LINE, headsOf, HOUSEKEEPING, isFrame, isOption, isRoom, label, POINTS_BACK, sectionTitle, typedLabel } from './questions.ts';
 import { clip, flatText } from './text.ts';
 import type { Block, Part } from './types.ts';
 
@@ -42,8 +42,6 @@ export function numberOf(blocks: Block[], i: number): string {
   const text = flatText(b.parts).trim();
   return label(b) || (NUMBERED.exec(text)?.[1] ?? '') || (BONUS.test(text) ? '0' : '');
 }
-/** "How do you know?" and "Is it larger?" ask about the question before them. */
-const POINTS_BACK = /\b(?:your|it|its|this|these|those|they|them|their|he|she|his|her|another|same)\b|\b(?:why|know|example)\W*$/i;
 /** "Due Monday." may change, and every question stays what it is. */
 const isChore = (text: string) => text.split(/(?<=[.!])\s+/).every((sentence) => HOUSEKEEPING.test(sentence) || /^due\b/i.test(sentence));
 

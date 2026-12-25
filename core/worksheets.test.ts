@@ -275,6 +275,8 @@ test('parts of a task get a box each, and choices share one', () => {
 });
 
 const typedLines = (...lines: string[]) => read(lines.map((l) => (/^<w:(?:p|tbl)>/.test(l) ? l : p(run(l)))).join('')); // or whole paragraphs and tables
+/** The names of the boxes, and the lines that have no place for an answer. */
+const outcome = (...lines: string[]): [names: string[], without: number[]] => { const w = typedLines(...lines); return [labels(w), withoutSpace(w.blocks)]; };
 const PICTURE = p(image(1, 'Picture 1', 4, 3));
 const questions = (w: Worksheet) => review(w).blocks.flatMap(({ problems }) => problems.filter(({ code }) => code === 'choices-or-parts').map(({ letters }) => `${letters!.range}: ${letters!.guess}?`));
 
@@ -1177,4 +1179,66 @@ test('numbered headings and nested parts: only the parts get boxes', () => {
   const w = read(SHEETS.mixed);
   assert.deepEqual((w.blocks as TextBlock[]).map((b) => b.answer ?? 0), [0, 0, 1, 0, 1, 1]);
   assert.match(toPage(w, 'Test.docx'), /<li value="1" class="own">Question 1: Forces<\/li>/);
+});
+
+test('the last question before something new keeps its box, and the blanks that follow do not go by its number', () => {
+  const [iron, water] = ['1. What is iron?', '2. What is condensation?'];
+  const sentence = 'When the sun heats water, it ____.';
+  const own = ['Answer to 1. What is iron?', 'Answer to 2. What is condensation?'];
+  const after = 'Blank, after When the sun heats water, it';
+  for (const between of ['Directions: Fill in the blanks with words from the word bank.', 'Fill in the blanks.', 'Use the word bank to complete the paragraph.', 'Read the paragraph and write the missing words.', 'Part B', 'Activity 2: The water cycle', 'Vocabulary', 'Bonus', 'The sun is a star. It is very hot.']) {
+    assert.deepEqual(outcome(iron, water, between, sentence), [[...own, after], []], between);
+  }
+  for (const [line, name] of [['Exit ticket: Today I learned ____.', 'Blank, after Exit ticket: Today I learned'], ['Student signature: ____', 'Student signature'], ['Extra credit: The largest ocean is the ____.', 'Blank, after credit: The largest ocean is the']]) assert.deepEqual(outcome(iron, water, line), [[...own, name], []], line);
+  for (const title of ['Spelling words', 'Use the graph to complete the table.', 'Reading log']) assert.deepEqual(outcome(iron, water, title, words([['Day', 'Pages'], ['Monday', '']])), [[...own, 'Pages where Day is Monday, table 1, row 2'], []], title);
+  // Right under the question it may be its place or something new, so the teacher is told.
+  assert.deepEqual(outcome(iron, water, sentence), [[own[0], after], [1]]);
+  assert.deepEqual(outcome(iron, water, words([['Word', 'Meaning'], ['brave', '']])), [[own[0], 'Meaning where Word is brave, table 1, row 2'], [1]]);
+  // There is no doubt when more questions follow, when the question before has such a place too, or when the words say so.
+  assert.deepEqual(outcome('1. What did he do?', 'The boy ____.', '2. Who saw him?', 'A girl with a dog ____.'), [['Question 1, after The boy', 'Question 2, after A girl with a dog'], []]);
+  for (const line of ['Speed: ____ m/s', 'v = ____', 'It is ____.']) assert.deepEqual(outcome(iron, '2. How fast is the cart?', line), [[own[0], `Question 2, after ${line.split(/:? ____/)[0]}`], []], line);
+  assert.deepEqual(outcome('7. How fast was it?', PICTURE, 'Figure 2. The cart', 'Use d = v x t.', 'Speed: ____ m/s'), [['Question 7, after Speed'], []]);
+  assert.deepEqual(outcome('I. Conjugate the verb.', words([['Pronoun', 'hablar'], ['yo', '']])), [['hablar where Pronoun is yo, table 1, row 2'], []]);
+});
+
+test('several questions or items in one line each lend their number and words to their own place', () => {
+  for (const [lines, names] of [
+    [['1)  5 + 3 = ____     2)  9 - 4 = ____'], ['Question 1, after 5 + 3 =', 'Question 2, after 9 - 4 =']],
+    [['1.\t3 x 4 = ____\t2.\t6 x 7 = ____\t3.\t8 x 2 = ____'], ['Question 1, after 3 x 4 =', 'Question 2, after 6 x 7 =', 'Question 3, after 8 x 2 =']],
+    [['Write the plural under each word.', '1. dog     2. child     3. mouse', '____     ____     ____'], ['Answer to 1. dog', 'Answer to 2. child', 'Answer to 3. mouse']],
+    [['Rivers     Lakes', '____     ____'], ['Rivers', 'Lakes']],
+    // One box for all the letters in a line goes by the question above them, or by the whole line when there are more such lines.
+    [['4. Solve.', 'a) 2x = 10     b) 3x = 12'], ['Answer to 4. Solve.']],
+    [['5. Simplify.', 'a) 3(x + 2)     b) 5x - 2x', 'c) 4(x - 1)     d) 7x + x'], ['Answer to 5a) 3(x + 2) b) 5x - 2x', 'Answer to 5c) 4(x - 1) d) 7x + x']],
+  ] as const) assert.deepEqual(outcome(...lines), [names, []], lines[0]);
+});
+
+test('a number may stand in many ways, also alone over its question', () => {
+  const asks = ['What is iron?', 'Name a river.'];
+  for (const sign of ['# ', '#', 'Q', 'Question ', 'Problem ', 'No. ', '[', '*']) {
+    const lines = asks.map((ask, i) => `${sign}${i + 1}${sign === '[' ? ']' : sign === '*' ? '.' : ''} ${ask}`);
+    assert.deepEqual(outcome(...lines, 'Iron is a metal.'), [lines.map((l) => `Answer to ${l}`), []], sign);
+  }
+  for (const sign of ['-', ' -', ' –']) assert.deepEqual(outcome(...asks.map((ask, i) => `${i + 1}${sign} ${ask}`))[1], [], sign);
+  assert.deepEqual(outcome('1.1 What is iron?', '1.2 Name a river.')[0], ['Answer to 1.1 What is iron?', 'Answer to 1.2 Name a river.']);
+  for (const line of ['Question 1 of 5', 'Problem 2 is hard.', '10 - 4 is a sum.', '2.5 miles is far.', 'No 7 is a prime number.']) assert.deepEqual(outcome(line), [[], []], line);
+  // The words of the question may stand on the next lines.
+  for (const [one, two] of [['Question 1', 'Question 2'], ['Question 1:', 'Question 2:'], ['1.', '2.'], ['Question 1 (5 points)', 'Question 2 (5 points)']]) {
+    assert.deepEqual(outcome(one, 'What is iron?', two, 'Read the text.', 'Name a river.'), [['Answer to 1. What is iron?', 'Answer to 2. Name a river.'], []], one);
+  }
+  assert.deepEqual(outcome('4.', PICTURE, 'What is the area?', '5.', PICTURE, '6. Why?'), [['Answer to 4. What is the area?', 'Answer to 5. picture 2', 'Answer to 6. Why?'], []]);
+});
+
+test('"Explain how you know." under a question gets a box that goes by its number', () => {
+  for (const line of ['Explain how you know.', 'Explain your answer.', 'Explain.', 'Why or why not?', 'How do you know?', 'Justify your answer.', 'Give two reasons.', 'Describe what you see.', 'What would happen if it rained?']) {
+    for (const above of [['1. Is 17 a prime number?'], ['1. Which is bigger?', 'a) 1/2', 'b) 1/4'], ['1. The sun is a star.   T   F']]) {
+      assert.deepEqual(outcome(...above, line, '2. What is iron?')[0].slice(1), [`Answer to 1. ${line}`, 'Answer to 2. What is iron?'], line);
+    }
+  }
+  assert.deepEqual(outcome('3. Is iron a metal?', 'Explain your answer.'), [['Answer to 3. Is iron a metal?', 'Answer to 3. Explain your answer.'], []]);
+  assert.deepEqual(outcome('1. Is iron a metal? ____', 'Explain how you know.', '____________________', '2. What is tin?')[1], []);
+  // Lines for the questions below get none. One that may belong to the question above is listed.
+  for (const line of ['Circle the best answer.', 'Solve the word problem. Draw a picture to help you.', 'Answer in complete sentences.', 'Show your work.']) assert.deepEqual(outcome('1. What is iron?', line, '2. What is tin?'), [['Answer to 1. What is iron?', 'Answer to 2. What is tin?'], []], line);
+  assert.deepEqual(outcome('1. What is iron?', 'Write the plural.', '2. dog', '3. box'), [['Answer to 1. What is iron?', 'Answer to 2. dog', 'Answer to 3. box'], []]);
+  assert.deepEqual(outcome('1. What is 5 x 3?', 'Draw an array.', '2. What is 4 x 2?')[1], [1]);
 });

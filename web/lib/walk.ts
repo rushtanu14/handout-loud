@@ -3,7 +3,7 @@ import type { Box, Boxes } from "../../core/boxes.ts";
 import { ends } from "../../core/fix.ts";
 import { MOST, say } from "../../core/listen.ts";
 import { numberOf } from "../../core/marks.ts";
-import { FORM_LINE, sectionTitle } from "../../core/questions.ts";
+import { FORM_LINE, startsNew } from "../../core/questions.ts";
 import { flatText, textBlocks } from "../../core/text.ts";
 import type { Block } from "../../core/types.ts";
 import { listen } from "./heard.ts";
@@ -68,7 +68,7 @@ export function questionsOf(blocks: Block[], boxes: Boxes): Question[] {
     const start = (name: string): Question => ({ name, from: blocks[i - 1]?.kind === "picture" && last !== i - 1 ? i - 1 : i, to: i, boxes: [] });
     const number = numberOf(blocks, i);
     if (/^\d/.test(number)) open = start(number === "0" ? "the bonus question" : `question ${number}`);
-    else if (sectionTitle(block)) open = undefined;
+    else if (startsNew(block)) open = undefined;
     // "Name: ____ Date: ____" is no question.
     if (!its.length || (!open && block.kind !== "table" && FORM_LINE.test(flatText(block.parts).trim()))) continue;
     const question = open ?? start(`line ${i + 1}`);
