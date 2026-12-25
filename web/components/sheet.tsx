@@ -2,7 +2,7 @@
 import { cn } from "cn";
 import { type CSSProperties, memo, type MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Box } from "../../core/boxes.ts";
-import { type Bench, bringUp, inPlace } from "@/lib/bench";
+import { type Bench, bringUp, inPlace, placeOf } from "@/lib/bench";
 import { nameOf, type Spot, spotsIn, type Stop } from "@/lib/line";
 import { byKeyboard } from "@/lib/motion";
 import { measure, type Rect, type Strip, WIDE } from "@/lib/places";
@@ -57,7 +57,7 @@ export function Sheet({ bench, typed, onFail }: { bench: Bench; typed?: Readonly
           motion: byKeyboard() ? undefined : last ? "sink" : "rise",
         }));
       });
-      if (!shown && current !== stops[0]) bringUp(current.id); // back from the end, or from a narrow window
+      if (!shown && current !== stops[0]) bringUp(placeOf(current.id)); // back from the end, or from a narrow window
     }
     redraw().catch(() => newest && onFail());
     return () => void (newest = false);
