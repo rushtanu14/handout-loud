@@ -67,8 +67,9 @@ function sheet(seed: number) {
       () => `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:txbx><w:txbxContent>${p(run(words()))}</w:txbxContent></wps:txbx></w:drawing></mc:Choice><mc:Fallback><w:t>copy</w:t></mc:Fallback></mc:AlternateContent></w:r>`,
       () => `<w:sdt><w:sdtContent>${run(words())}</w:sdtContent></w:sdt>`,
       () => run(words(), pick(['<w:color w:val="FFFFFF"/>', '<w:color w:val="000000" w:themeColor="background1"/>', '<w:highlight w:val="black"/>'])),
-      () => field('HYPERLINK "https://example.org/?a=1&amp;b=2"', run(words())),
-      () => `<w:fldSimple w:instr="HYPERLINK &quot;https://example.org/?a=1&amp;b=2&quot;">${run(words())}</w:fldSimple>`,
+      // The writer changes no words in a field, so there is nothing to put right in these two.
+      () => field('HYPERLINK "https://example.org/?a=1&amp;b=2"', run(`the video ${mark()} `)),
+      () => `<w:fldSimple w:instr="HYPERLINK &quot;https://example.org/?a=1&amp;b=2&quot;">${run(`the video ${mark()} `)}</w:fldSimple>`,
       () => (random() < 0.5 ? field('EQ \\f(3,4)') : '<w:fldSimple w:instr="EQ \\f(x,2)"/>'),
       () => field(`MACROBUTTON NoMacro [${mark()}]`),
       () => drawing(`${shape('')}${textBox(p(run(words())))}`, random() < 0.5 ? ' descr="A cell"' : ''),
