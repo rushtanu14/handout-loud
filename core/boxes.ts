@@ -1,6 +1,6 @@
 // Every answer box on the student page, and the name it is heard by. The page writes the boxes and the preview says them, so the two cannot differ.
 import { ownWords, sayMath } from './listen.ts';
-import { ANSWER, asks, columnOf, even, FORM_LINE, goesOnWith, hasBlank, hasNumberAbove, headsOf, HOUSEKEEPING, isEmptyCell, isFrame, isLine, isLines, isOption, isPair, isNumberOnly, isRoom, isSign, isSum, label, lettered, MATH_BLANK, namedBy, numberBlanks, OPEN, picturesLast, placesFirst, POINTS, questionFor, questionsIn, startsNew, typedLabel, withoutMatches, withoutPair } from './questions.ts';
+import { ANSWER, asks, BULLET, columnOf, even, FORM_LINE, goesOnWith, hasBlank, headsOf, HOUSEKEEPING, isApart, isEmptyCell, isFrame, isLine, isLines, isOption, isPair, isNumberOnly, isRoom, isSign, isSum, label, lettered, MATH_BLANK, namedBy, numberBlanks, OPEN, picturesLast, placesFirst, POINTS, questionFor, questionsIn, startsNew, typedLabel, withoutMatches, withoutPair } from './questions.ts';
 import { MOST_ROWS } from './student.ts';
 import { clip, flatText, ONLY_TICKS, textBlocks, withoutTicks } from './text.ts';
 import type { Block, Part, TableBlock, TextBlock } from './types.ts';
@@ -24,7 +24,7 @@ const WHOLE = /[.?!]["”’)\]]*$/; // a sentence or a question that is over
 const UNIT = /^[^\s(]+(?<![.?!])$/; // "cm" after a blank
 
 /** The words as written, for names: the screen reader turns signs into speech itself. Only math needs putting into words. A wide gap is one tab, but not the one after a number: "1)    5 + 3". */
-export const written = (parts: Part[]) => parts.map((p) => (p.type === 'text' ? even(p.text) : p.type === 'math' ? ` ${sayMath(p.mathml)} ` : p.type === 'image' ? ` ${ownWords(p.alt)} ` : ' blank ')).join('').replace(/\s+/g, (gap) => (gap.includes('\t') ? '\t' : ' ')).trim()
+export const written = (parts: Part[]) => parts.map((p) => (p.type === 'text' ? even(p.text) : p.type === 'math' ? ` ${sayMath(p.mathml)} ` : p.type === 'image' ? ` ${ownWords(p.alt)} ` : ' blank ')).join('').replace(/\s+/g, (gap) => (gap.includes('\t') ? '\t' : ' ')).trim().replace(BULLET, '')
   .replace(/(?<=^|\t)([^\t]+)\t(?=([^\t]+))/g, (gap, one, next) => (typedLabel(one)?.[0] === one && !typedLabel(next) ? `${one} ` : gap));
 const wordsOf = (blocks: Block[]) => blocks.map((b) => (b.kind === 'table' ? '' : written(b.parts))).join(' ').trim();
 const withList = (b: TextBlock): Part[] => (b.list && b.list.format !== 'bullet' ? [{ type: 'text', text: `${b.list.text} ` }, ...b.parts] : b.parts);
@@ -33,8 +33,8 @@ const withNumber = (b: TextBlock) => written(withList(b));
 function asked(text: string): string {
   const all = withoutTicks(withoutPair(text));
   const sign = typedLabel(all)?.[0] ?? '';
-  const across = /[a-z]\W*$/i.test(sign) ? /$^/ : /(?<![.?!:])\t\(?[a-z][.)]\s.*$/i; // not in "a) 3x     b) 5x", which has one box
-  const question = withoutPair(all.slice(sign.length)).replace(/(?<=\S)\s+\(?(?:a[.)]\s.{1,80}?\s\(?b|1\)\s.{1,80}?\s\(?2)[.)]\s.*$/i, '').replace(across, '').replace(POINTS, '').replace(/,$/, '');
+  const across = /[a-z]\W*$/i.test(sign) ? /$^/ : /(?<![.?!:])\t\(?[a-z][.)]\)?\s.*$/i; // not in "a) 3x     b) 5x", which has one box
+  const question = withoutPair(all.slice(sign.length)).replace(/(?<=\S)\s+\(?(?:a[.)]\)?\s.{1,80}?\s\(?b|1\)\s.{1,80}?\s\(?2)[.)]\)?\s.*$/i, '').replace(across, '').replace(POINTS, '').replace(/,$/, '');
   return clip(SAYS.test(question) ? `${sign.trim()} ${question}`.trim() : text, 12);
 }
 const short = (text: string) => clip(text, 6).replace(/(?<![.:,;])[.:,;]$/, '');
@@ -252,9 +252,9 @@ export function boxesOf(blocks: Block[]): Boxes {
       if (isTitle) title = short(withNumber(b));
       if (number && !b.part && !isOption(siblings, i) && !(room && hasBlank(b))) {
         start(number, b.sub);
-        for (const [, letter] of lettered(b) ? even(text).matchAll(/\t\(?([b-z])[.)]\s/gi) : []) if (follows(letter)) at.to = letter; // "a) 3x     b) 5x" goes on with "c)"
+        for (const [, letter] of lettered(b) ? even(text).matchAll(/\t\(?([b-z])[.)]\)?\s/gi) : []) if (follows(letter)) at.to = letter; // "a) 3x     b) 5x" goes on with "c)"
       }
-      else if (isTitle || FORM_LINE.test(text) || (says && hasBlank(b) && !cell && !hasNumberAbove(siblings, i))) at = nowhere();
+      else if (isTitle || FORM_LINE.test(text) || (!cell && isApart(siblings, i))) at = nowhere();
       if (room && picturesLast(siblings, i)) above = { line: siblings[i + 1] as TextBlock, number: '', below: true };
       for (const [k, part] of b.parts.entries()) {
         if (part.type === 'blank') blank(b, k, room);

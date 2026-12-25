@@ -740,6 +740,11 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       await hasFocus(end("Ready, except for 1 thing"));
       await reload(page);
       await finish(page);
+      await page.getByText("1 line gets no box.").waitFor(); // what was said can be taken back, also after a reload
+      await button(page, "Undo").click();
+      await hasFocus(end("Ready, except for 2 things"));
+      await button(page, "This line needs no box").click();
+      await hasFocus(end("Ready, except for 1 thing"));
       await button(page, "Line 12").click();
       await button(page, "Undo the last change to line 12").click();
       await button(page, "It is only decoration").click();

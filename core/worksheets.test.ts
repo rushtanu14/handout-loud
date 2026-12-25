@@ -1365,3 +1365,15 @@ test('a question that looks like a heading is listed, unless its place or its te
   const worksheet = applyFix(typedLines(heading(iron), heading(water)), [1], { kind: 'answer-space', lines: 3 });
   assert.deepEqual([labels(worksheet), withoutSpace(worksheet.blocks)], [['Answer to Explain the water cycle.'], [0]]);
 });
+
+test('a bullet typed by hand counts as little as one of Word, "1.)" as much as "1.", and an order after any other sign is listed', () => {
+  for (const sign of ['•', '-', '–', '*', '▪', '\uF0B7']) for (const gap of [' ', '\t']) {
+    const lines = ['What is iron?', 'Name a gas.', 'Shade 3/4 of the circle.', 'The sun is a ____.'].map((line) => sign + gap + line);
+    assert.deepEqual(outcome(...lines), [['Answer to What is iron?', 'Answer to Name a gas.', 'Blank, after The sun is a'], [2]], sign);
+  }
+  assert.deepEqual(outcome('- x + 3 ='), [['Answer to - x + 3 ='], []]); // a minus
+  assert.deepEqual(outcome('1.) What is iron?', '2.) Name a gas.', '3.) The sun is a ____.', '4.) Which is a metal?', 'a.) iron', 'b.) oxygen', '5.) Solve.', 'a.) 2x = 4', 'b.) 3x = 9'),
+    [['Answer to 1.) What is iron?', 'Answer to 2.) Name a gas.', 'Question 3, after The sun is a', 'Answer to 4.) Which is a metal?', 'Answer to 5a.) 2x = 4', 'Answer to 5b.) 3x = 9'], []]);
+  assert.deepEqual(outcome('1.) Which is a metal?', 'a.) iron   b.) oxygen   c.) salt', '2.) What is rain?'), [['Answer to 1.) Which is a metal?', 'Answer to 2.) What is rain?'], []]);
+  for (const sign of ['1', '1(a)', '1.a', '1/', '①', '☞']) assert.deepEqual(outcome(`${sign} Name a gas.`, 'Iron is a metal.'), [[], [0]], sign);
+});

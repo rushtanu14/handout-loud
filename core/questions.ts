@@ -50,13 +50,15 @@ const hasPair = (text: string) => {
 const isStated = (b: TextBlock) => hasPair(words(b)) || hasPair(bare(b));
 export const isPair = (b: Block) => b.kind !== 'table' && ONLY_PAIR.test(words(b));
 
-const TYPED_LABEL = new RegExp(`^\\s*(?:${PAIR}|[\\s\\uFFFC*★☆]*(?=\\d))?(?:(?:question|exercise|problem|ex|q)\\.?\\s*)?\\(?(\\d{1,3}[a-z]?|[a-z]|[ivx]{1,4})[.):]\\s*(?=\\s|$|\\uFFFC)`, 'iu');
+const TYPED_LABEL = new RegExp(`^\\s*(?:${PAIR}|[\\s\\uFFFC*★☆]*(?=\\d))?(?:(?:question|exercise|problem|ex|q)\\.?\\s*)?\\(?(\\d{1,3}[a-z]?|[a-z]|[ivx]{1,4})(?:[.:]?\\)|[.:]-?)\\s*(?=\\s|$|\\uFFFC)`, 'iu'); // also "1.)" and "1.-"
 const TAB_LABEL = /^(\d{1,3})\t\s*(?=\p{L}[^\t]*\s[^\t]*\s)/u; // "1", a tab and a sentence, but not a row of short words with tabs between them
 const DASH_LABEL = /^\s*(\d{1,3}(?=\s?[–-]\s)|\d{1,2}(?:\.\d{1,2}){1,2})(?:\s?[–-]|\.)?\s+(?=\p{Lu}\p{L})/u; // "1 - What" and "1.1 What", but not "10 - 4" or "2.5 miles"
 /** "#1 What", "Q1 What", "No. 1 What", "Question 1 What" and "[1] What", but not "Question 1 of 5" or "Problem 2 is hard". */
-const SIGN_LABEL = /^\s*(?:(?:question|exercise|problem|q|no)(?!\p{L})\.?\s*#?\s*|#\s?|\[(?=\d+\]\s))(\d{1,3}[a-z]?)(?![\p{L}\d]|[.,]\d|\s+(?:of|is|are|was|has|asks?|and|or|to|through)\b|\s?[–-]\s?\d)[\].):–-]*\s*(?:[–-]\s+)?/iu;
+const SIGN_LABEL = /^\s*(?:(?:question|exercise|problem|ex|q|no)(?!\p{L})\.?\s*#?\s*|#\s?|\[(?=\d+\]\s))(\d{1,3}[a-z]?)(?![\p{L}\d]|[.,]\d|\s+(?:of|is|are|was|has|asks?|and|or|to|through)\b|\s?[–-]\s?\d)[\].):–-]*\s*(?:[–-]\s+)?/iu;
 
-const words = (b: TextBlock) => flatText(b.parts).trim();
+/** "• Name a gas." typed by hand. Word's own bullets are not in the text. Not the minus of "- x + 3". */
+export const BULLET = /^[•●▪■◦‣∙·❖➢➤►✓✔\uF000-\uF0FF*–—-]\s+(?=\p{L}{2}|[AI]\s)/u;
+const words = (b: TextBlock) => flatText(b.parts).trim().replace(BULLET, '');
 export const typedLabel = (text: string) => TYPED_LABEL.exec(text) ?? TAB_LABEL.exec(text) ?? DASH_LABEL.exec(text) ?? SIGN_LABEL.exec(text);
 const bare = (b: TextBlock) => words(b).slice(typedLabel(words(b))?.[0].length ?? 0).trim();
 export const label = (b: TextBlock) => (b.list ? (b.list.format === 'bullet' ? '' : b.list.text.replace(/^\(|(?<![^\p{L}\d])[^\p{L}\d]+$/gu, '')) : b.kind === 'paragraph' ? (typedLabel(words(b))?.[1] ?? '') : '');
@@ -288,8 +290,8 @@ const ITEM = /^\W*-?[\d.]+(?:\s*,\s*-?[\d.]+){2,}\W*$|^(?:shape|figure|picture|g
 
 /** "Select one:" or "2 points" on a line between a question and its choices */
 const NOTE = /^\W*(?:(?:choose|select|pick|tick|check|circle|mark|underline)(?:\W+(?:only|one|two|three|\d|all|any|that|apply|of|the|following|best|correct|right|answers?|options?|choices?|letters?|box(?:es)?|ovals?))+|\d+\s*(?:marks?|points?|pts?))\W*$/i;
-const ALL_IN_ONE_LINE = /^\s*\(?(?:a[.)].*?\s\(?b|1[.)].*?\s\(?2)[.)]\s/i;
-const NEXT_IN_LINE = /(?<!\s)\s+\(?(?:[b-z2-9]|1\d)[.)]\s+/i;
+const ALL_IN_ONE_LINE = /^\s*\(?(?:a[.)].*?\s\(?b|1[.)].*?\s\(?2)[.)]\)?\s/i;
+const NEXT_IN_LINE = /(?<!\s)\s+\(?(?:[b-z2-9]|1\d)[.)]\)?\s+/i;
 const MOST = 12;
 const FAR = 60; // lines that a question may have under it. Without an end, a long text would be read again for each of its lines
 
@@ -552,8 +554,8 @@ function isUnfinished(blocks: Block[], i: number): boolean {
 const isBank = (b: Block | undefined) => isFigure(b) || (b?.kind === 'paragraph' && !numbered(b) && !hasBlank(b) && (/^word (?:bank|box)\b/i.test(words(b)) || even(words(b)).split('\t').length > 2));
 /** A line without a number that asks for something. The rules know too little to give it a box, or there is a doubt about its place. */
 function mayAsk(blocks: Block[], i: number, b: TextBlock, inTable: boolean): boolean {
-  const text = words(b);
-  if (b.kind !== 'paragraph' || numbered(b) || isRoom(b) || HOUSEKEEPING.test(text) || isDirections(text) || /^answer (?:in|as)\b[^:?]*$/i.test(text)) return false;
+  const text = words(b).replace(/^[^\p{L}\uFFFC]+(?:[a-z]\W{0,2}\s+(?=\p{Lu}))?/u, ''); // "1 Name a gas.", "1(a) Name a gas." and "① Name a gas." are no numbers to the rules above
+  if ((b.kind !== 'paragraph' && b.kind !== 'list item') || numbered(b) || isRoom(b) || HOUSEKEEPING.test(text) || isDirections(text) || /^answer (?:in|as)\b[^:?]*$/i.test(text)) return false;
   if ((listBelow(blocks, i) && !isBetween(blocks, i)) || asksInside(blocks[i + 1]) || pairBelow(blocks, i)) return false;
   if (speaksOfList(text) && !QUESTION_MARK.test(text) && isBank(blocks[i + 1]) && blocks[i + 2] && (isQuestionItem(blocks, i + 2) || hasBlank(blocks[i + 2]))) return false;
   if (lineAsks(blocks, i, b, text) || isUnfinished(blocks, i) || EXTRA.test(text)) return true;
@@ -730,11 +732,13 @@ function spaceBelow(blocks: Block[], i: number): 'sure' | 'maybe' | undefined {
     apart ||= later.kind === 'paragraph' && !!said && !isNote(later) && !DO.test(said) && !/:\W*$/.test(said) && !isShown(blocks[k - 1]); // a picture may have a line of words under it
   }
 }
-/** Whether the blank in line `i` goes by the number of the question above it. It may also start something new. */
-export function hasNumberAbove(blocks: Block[], i: number): boolean {
+/** "Rain is ____." under a question with a place of its own starts something new, and does not go by the number of that question. */
+export function isApart(blocks: Block[], i: number): boolean {
+  const b = blocks[i];
+  if (b.kind === 'table' || !hasBlank(b) || isRoom(b) || isOption(blocks, i)) return false;
   const at = itemAbove(blocks, i);
   const over = blocks[at] as TextBlock;
-  return !numbered(over) || isAlone(over) || hasBlank(over) || QUESTION_MARK.test(words(blocks[i] as TextBlock)) || spaceBelow(blocks, at) === 'sure' || isInRow(blocks, at, i);
+  return numbered(over) && !isAlone(over) && !hasBlank(over) && !QUESTION_MARK.test(words(b)) && spaceBelow(blocks, at) !== 'sure' && !isInRow(blocks, at, i);
 }
 
 /** A row without what its words are matched with: "a. how water moves" next to "1. osmosis" asks nothing itself, also when each cell has a list of them. A blank shows which side it is. */
