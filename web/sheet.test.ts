@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import { image, makeDocx, p, run } from "../core/sample.ts";
-import { button, close, finish, hasFocus, inSight, left, openFile, openNext, openSample, passesAxe, sheet as lines, skip, start, strip, visit } from "./testing.ts";
+import { button, close, finish, hasFocus, inSight, left, openFile, openNext, openSample, passesAxe, sheet, skip, start, strip, visit } from "./testing.ts";
 
 const SAMPLE = readFileSync(new URL("../public/sample.docx", import.meta.url));
 
@@ -137,7 +137,7 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
 
   test("the same math twice on one line is two strips, and each is decided on its own", () =>
     visit({}, async (page) => {
-      await openFile(page, "Twice.docx", lines("1. Solve x^2 = 16. How many answers does x^2 = 16 have? ____"));
+      await openFile(page, "Twice.docx", sheet("1. Solve x^2 = 16. How many answers does x^2 = 16 have? ____"));
       await left(page, 3).waitFor();
       const math = strip(page, "Math typed as plain text");
       await math.nth(1).click();
@@ -201,7 +201,7 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
 
   test("where the column covers the end of a line, going to that line brings it out, and a short line lets the sheet go back", () =>
     visit({ viewport: { width: 960, height: 700 }, reducedMotion: "reduce" }, async (page) => {
-      await openFile(page, "Cells.docx", lines(`Name: ${"_".repeat(26)} Date: ${"_".repeat(18)} Period: ____`, "Read this."));
+      await openFile(page, "Cells.docx", sheet(`Name: ${"_".repeat(26)} Date: ${"_".repeat(18)} Period: ____`, "Read this."));
       const period = strip(page, "Blank, not heard").nth(2);
       await period.waitFor();
       const left = () => page.locator(".sheet").evaluate((sheet) => sheet.getBoundingClientRect().left);
