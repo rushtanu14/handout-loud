@@ -62,7 +62,8 @@ export function Lamp({ children }: { children?: ReactNode }) {
       onSample={openSample}
       onSheet={({ clientX, clientY }) => {
         if (reading || unkept) return; // a press beside a button must not cost the worksheet that this browser does not keep
-        document.documentElement.style.setProperty("--pressed", `${clientX}px ${clientY}px`);
+        const far = Math.hypot(Math.max(clientX, innerWidth - clientX), Math.max(clientY, innerHeight - clientY));
+        document.documentElement.style.setProperty("--pressed", `${far}px at ${clientX}px ${clientY}px`);
         tried ? goOn(SAMPLE) : void openSample();
       }}
       onPlay={() => {

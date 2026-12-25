@@ -196,7 +196,6 @@
   height: 100cqh;
   transform: translateX(calc(var(--loud) * -140cqw));
   transition: transform var(--clock);
-  -webkit-mask-image: linear-gradient(100deg, transparent 45%, #000 52%);
   mask-image: linear-gradient(100deg, transparent 45%, #000 52%);
   will-change: transform;
 }
@@ -209,7 +208,6 @@
 .lamp-fixed {
   right: 0;
   transform: translateX(calc(var(--fixed) * 140cqw));
-  -webkit-mask-image: linear-gradient(-100deg, transparent 45%, #000 52%);
   mask-image: linear-gradient(-100deg, transparent 45%, #000 52%);
 }
 .lamp-fixed img {
@@ -494,7 +492,6 @@
   .lamp-words {
     flex: 1;
     min-width: min-content;
-    container-type: normal;
   }
   .lamp-play > span {
     width: 3.75rem;
@@ -518,17 +515,23 @@
   }
 }
 
-/* Opening a worksheet: the circle of light grows from the blank, or from where the sheet was pressed, until the whole room is bright.
+/* Opening a worksheet: the light grows from the blank, or from where the sheet was pressed, until the whole room is bright. Its edge is as soft as a lamp's.
    It starts when the worksheet is drawn, and after a second in any case. Only another name makes an animation start anew. */
+@property --light {
+  syntax: "<percentage>"; /* of the way to the farthest corner of the window */
+  inherits: false;
+  initial-value: 0%;
+}
 ::view-transition-group(.light-on),
 ::view-transition-old(.light-on) {
   animation: none;
 }
 ::view-transition-new(.light-on) {
-  --lamp: 31vw 55vh;
+  --lamp: hypot(69vw, 55vh) at 31vw 55vh; /* how far it is to that corner, and from where */
+  --light: 120%;
   background: var(--background);
-  clip-path: circle(120vmax at var(--pressed, var(--lamp)));
-  animation: light-late 500ms cubic-bezier(0.5, 0, 0.3, 1) 1s backwards;
+  mask-image: radial-gradient(circle var(--pressed, var(--lamp)), #000 calc(var(--light) - 20%), transparent var(--light));
+  animation: light-late 500ms cubic-bezier(0.3, 0.2, 0.5, 1) 1s backwards;
 }
 :root:has([data-stop])::view-transition-new(.light-on) {
   animation-name: light-on;
@@ -536,7 +539,7 @@
 }
 @media (min-width: 56.25em) and (min-height: 30em) and (min-aspect-ratio: 5/4) {
   ::view-transition-new(.light-on) {
-    --lamp: 47vw 63vh;
+    --lamp: hypot(53vw, 63vh) at 47vw 63vh;
   }
 }
 /* The worksheet can still be low when the light starts, and in Safari the light would end where it does. */
@@ -545,11 +548,11 @@
 }
 @keyframes light-on {
   from {
-    clip-path: circle(0 at var(--pressed, var(--lamp)));
+    --light: 0%;
   }
 }
 @keyframes light-late {
   from {
-    clip-path: circle(0 at var(--pressed, var(--lamp)));
+    --light: 0%;
   }
 }
