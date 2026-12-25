@@ -47,13 +47,16 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
     return () => watch.disconnect();
   }, []);
 
-  // Turns to the word that is said, like a page, when it is out of sight.
+  // Turns to the word that is said, like a page, when it is out of sight. The edge goes soft where the line goes on.
   useEffect(() => {
     const line = words.current!;
     const word = line.querySelector<HTMLElement>(".reading");
     const { scrollLeft, scrollTop, clientWidth, clientHeight } = line;
     const seen = word && word.offsetLeft >= scrollLeft && word.offsetLeft + word.offsetWidth <= scrollLeft + clientWidth && word.offsetTop >= scrollTop && word.offsetTop + word.offsetHeight <= scrollTop + clientHeight + 4;
-    if (!seen) line.scrollTo({ left: word?.offsetLeft ?? 0, top: word?.offsetTop ?? 0, behavior: byKeyboard() ? "instant" : "smooth" });
+    const [left, top] = seen ? [scrollLeft, scrollTop] : [word?.offsetLeft ?? 0, word?.offsetTop ?? 0];
+    if (!seen) line.scrollTo({ left, top, behavior: byKeyboard() ? "instant" : "smooth" });
+    const end = line.lastElementChild as HTMLElement | null;
+    line.toggleAttribute("data-on", !!end && (end.offsetLeft + end.offsetWidth > left + clientWidth + 1 || end.offsetTop + end.offsetHeight > top + clientHeight + 4));
   }, [at, current]);
 
   return (
@@ -63,7 +66,7 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
         <button type="button" aria-label={playing ? "Pause" : `Play from line ${current.line + 1}`} onClick={toggle} className="grid size-12 shrink-0 place-items-center rounded-full bg-band-foreground text-ink transition-[scale] duration-150 ease-out active:scale-[0.95] sheet:size-16">
           {playing ? <PauseIcon weight="fill" className="size-6" /> : <PlayIcon weight="fill" className="size-6" />}
         </button>
-        <p ref={words} aria-hidden className="relative h-[2lh] min-w-0 flex-1 content-center-safe overflow-hidden text-[1.625rem] leading-[1.4] font-medium sheet:h-[1lh] sheet:text-[2.625rem] sheet:leading-[4rem] sheet:whitespace-nowrap sheet:after:inline-block sheet:after:w-full">
+        <p ref={words} aria-hidden className="relative h-[2lh] min-w-0 flex-1 content-center-safe overflow-hidden text-[1.625rem] leading-[1.4] font-medium sheet:h-[1lh] sheet:text-[2.625rem] sheet:leading-[4rem] data-on:[mask-image:linear-gradient(#000_60%,transparent_115%)] sheet:whitespace-nowrap sheet:after:inline-block sheet:after:w-full sheet:data-on:[mask-image:linear-gradient(to_left,transparent,#000_7rem)]">
           <Heard pieces={current.pieces} at={at} />
         </p>
       </div>

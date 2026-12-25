@@ -119,6 +119,19 @@ describe("the column in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () 
       }));
   }
 
+  test("going to another line closes the form, and what was typed into it is still there", () =>
+    visit({ reducedMotion: "reduce" }, async (page) => {
+      await openSample(page);
+      await openNext(page);
+      const field = page.getByLabel("What does the picture show?");
+      await field.fill("Two lines ");
+      await page.locator('[data-stop="3"]').click();
+      await page.locator("form").waitFor({ state: "detached" });
+      await title(page).waitFor();
+      await strip(page, "Picture with no description, line 9").click();
+      assert.equal(await field.inputValue(), "Two lines ");
+    }));
+
   test("the form of a picture shows the question that needs it, and says not to give the answer away", () =>
     visit({}, async (page) => {
       await openSample(page);

@@ -136,7 +136,9 @@ function withEquation(block: TextBlock, at: number, equation: Part, found?: stri
   const part = block.parts[at];
   if (!part || part.type === 'blank') throw new TypeError('There is nothing here to turn into an equation.');
   const here = typedMath(block.parts).filter(({ from, to }) => at >= from[0] && at <= to[0]);
-  const typed = here.find(({ text, from }) => text === found && from[0] === at && from[1] >= offset) ?? here[0];
+  // An equation put in beside it may have taken the "+" that made it math. Then its own words still say where it is.
+  const own = part.type === 'text' && found && part.text.startsWith(found, offset) ? { from: [at, offset] as const, to: [at, offset + found.length] as const } : undefined;
+  const typed = here.find(({ text, from }) => text === found && from[0] === at && from[1] >= offset) ?? own ?? here[0];
   let parts = block.parts.with(at, equation);
   if (part.type === 'text' && typed) {
     const [first, start] = typed.from;
@@ -159,7 +161,7 @@ function withEquation(block: TextBlock, at: number, equation: Part, found?: stri
  */
 export function sameBlocks(was: Block[], now: Block[]): Map<number, number> {
   // Numbers and room to write depend on the lines around a block, and `id` and `checked` on how it was fixed, so they do not count as a change.
-  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'space', 'number', 'sub', 'part', 'id', 'checked'].includes(key) ? undefined : key === 'list' ? value?.level : value));
+  const text = (block: Block) => JSON.stringify(block, (key, value) => (['n', 'answer', 'space', 'number', 'sub', 'part', 'asks', 'id', 'checked'].includes(key) ? undefined : key === 'list' ? value?.level : value));
   const [before, after] = [was.map(text), now.map(text)];
   const places = new Map<number, number>();
   const between = (lines: string[], from: number, to: number) => Map.groupBy(Array.from(lines.slice(from + 1, to).keys(), (k) => from + 1 + k), (i) => lines[i]);

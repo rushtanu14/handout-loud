@@ -20,8 +20,8 @@ function inName(text: string, { start, end }: Gap, names: Set<string>): boolean 
 /** "c_t", "b__k" and "c_ _t". "Tom is ( ) than me.", but not "f( )". */
 function typedGaps(text: string, names: Set<string>): Gap[] {
   const isChoice = TICKS.test(text); // "( ) apples ( ) pears"
-  return Array.from(text.matchAll(/_+(?:[ \u00a0]_+)*|(?<!\p{L})\([ \u00a0]\)/gu), ({ 0: gap, index }) => ({ start: index, end: index + gap.length, blank: gap[0] === '(' ? '(   )' : gap.replace(/[ \u00a0]/g, '').repeat(3) }))
-    .filter((gap) => (text[gap.start] === '(' ? !isChoice : !inName(text, gap, names)));
+  return Array.from(text.matchAll(/_+(?:[ \u00a0]_+)*|(?<!\p{L})\([ \u00a0]\)|(?<=(?:[=+−–×÷·*-]|^(?:\(?\d{1,3}[.)])?)\s*)\?(?=\s*[=+−–×÷·*<>-])/gu), ({ 0: gap, index }) => ({ start: index, end: index + gap.length, blank: gap[0] === '(' ? '(   )' : gap === '?' ? '____' : gap.replace(/[ \u00a0]/g, '').repeat(3) }))
+    .filter((gap) => (text[gap.start] === '?' || (text[gap.start] === '(' ? !isChoice : !inName(text, gap, names))));
 }
 
 /** The words of a sheet in which a "_" is part of a name, in every line: "F_net" when one line says "F_net = ma", and "first_name". A sheet about words has none, not even in "c_t = cat". */
@@ -36,8 +36,8 @@ export function namesIn(lines: string[]): Set<string> {
   return lines.some((line) => /\p{L}\uFFFC\p{L}/u.test(line) || typedGaps(line, all).some((gap) => inWord(line, gap))) ? new Set(inMath) : all;
 }
 
-// Tabs, five spaces or more, or a single "…" or "...". The end of the line is one too when the sentence has another: "length =          width ="
-const WIDE = /[ \u00a0]*\t[ \u00a0\t]*|[ \u00a0]{5,}|[ \u00a0]*(?<![.…])(?:…(?!…|\.\.)|\.{3,5}(?![.…]))[ \u00a0]*|(?<![ \u00a0]{5}|\t|[.…][ \u00a0]*)$/g;
+// Tabs, five spaces or more, or fewer between two signs or commas, or a single "…" or "...". The end of the line is one too when the sentence has another: "length =          width ="
+const WIDE = /[ \u00a0]*\t[ \u00a0\t]*|[ \u00a0]{5,}|(?<=[=+−–×÷·*-])[ \u00a0]{2,4}(?=[=+−–×÷·*<>-])|(?<=\d\s?x)[ \u00a0]{2,4}(?==)|(?<=,)[ \u00a0]{1,4}(?=,)|[ \u00a0]*(?<![.…])(?:…(?!…|\.\.)|\.{3,5}(?![.…]))[ \u00a0]*|(?<![ \u00a0]{5}|\t|[.…][ \u00a0]*)$/g;
 const WHO = /\b(?:I|you|he|she|it|we|they|there|this|these|who)$/i;
 // What comes after a gap in a sentence: a small letter that is no "a." and no "x =", or the sign that ends it. Or a hint, "(go)".
 const GOES_ON = /^(?!(?:\p{L}|[ivx]{2,4})[.)]\s|\p{L}{1,2}\s*=)[\p{Ll}.,;?!°%]/u;
@@ -69,7 +69,9 @@ function wideGaps(text: string): Gap[] {
       : goesOn && ends && twoWords && !isDots && !isTab)); // "My sister went          the store.", but not "Wait … what"
     const atStart = !said && ends && !isTab && /^(?:is|are|was|were|has|have|had|can|will) \S/.test(after); // "          is the largest planet."
     const inSum = /(?:[\p{L}\d)\uFFFC]\s*[=+−–×÷·*-]|[\d)\uFFFC]\s*x)$/u.test(said) && (/^[=+−–×÷·*<>-]/.test(after) || (said.endsWith('=') && goesOn)) && !(isDots && /\+.*\+/.test(said)); // not "1 + 2 + … = 10"
-    const isGap = inSentence || atStart || inSum;
+    const inRow = !isDots && said.endsWith(',') && after[0] === ','; // "3, 6,     , 12", but not "1, 2, …, 10"
+    const isFirst = /^(?:\(?\d{1,3}[.)])?$/.test(said) && !isTab && /^(?:[+−–×÷·*-]|x(?=\s))\s?\d[^=]*=/.test(after); // "4) ..... + 5 = 12"
+    const isGap = inSentence || atStart || inSum || inRow || isFirst;
     if (isTab && !isGap) from = at; // the next column
     // About as wide on paper as before.
     const blank = ` ${'_'.repeat(Math.max(4, isDots ? 0 : (gap.length * (isTab ? 8 : 1)) >> 1))}${/^[.,;?!°%]|^$/.test(after) ? '' : ' '}`;

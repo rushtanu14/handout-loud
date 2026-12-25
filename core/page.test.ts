@@ -340,6 +340,22 @@ test('the same worksheet in two tabs keeps what is typed in both', async (t: Tes
   await context.close();
 });
 
+test('answers that are cleared in one tab do not come back from another', async (t: TestContext) => {
+  if (skip) return t.skip(skip);
+  const context = await browser.newContext();
+  const [one, two] = [await context.newPage(), await context.newPage()];
+  const url = save('cleared.html', pageOf(FIVE, 'a'));
+  const box = (tab: Page, i: number) => tab.locator('main [data-q]').nth(i);
+  for (const tab of [one, two]) await tab.goto(url);
+  await box(one, 1).fill('4');
+  await has(two, ['', '4', '', '', '', '']);
+  await clear(one);
+  await has(two, ['', '', '', '', '', '']);
+  await box(two, 2).fill('5');
+  await has(one, ['', '', '5', '', '', '']);
+  await context.close();
+});
+
 test('a page from disk that finds nothing kept looks a second time, and never a third', async (t: TestContext) => {
   if (skip) return t.skip(skip);
   const context = await browser.newContext();

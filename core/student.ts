@@ -202,6 +202,7 @@ export const SCRIPT = `(() => {
     show();
   };
   refresh();
+  addEventListener('storage', (e) => { if (e.key === key && !e.newValue) { boxes().forEach((b) => { b.value = b.defaultValue; }); line = button = ''; } }); // cleared in another tab
   ['storage', 'focus', 'pageshow'].forEach((event) => addEventListener(event, refresh)); // the same page may be open in another tab
   document.addEventListener('input', (e) => { copied.textContent = status.textContent = ''; keep(e.target); show(); });
   addEventListener('beforeunload', (e) => { if (!kept && boxes().some((b) => b.value !== b.defaultValue)) e.preventDefault(); });
@@ -296,5 +297,5 @@ mark { color: inherit; background: light-dark(oklch(.91 var(--c, .1) var(--h)), 
 `;
 
 // sha256 of the two texts above, checked by a test, so a changed script cannot run by accident.
-export const SCRIPT_HASH = 'DAtWgJ9KBWH8gRDYYsjPkM2eE2UpqnBWlOXGHmqbf9c=';
+export const SCRIPT_HASH = 'LTAko4JhftYRut4KTJ5TtQGYZoSUR/KX7Z1bvJ3vccE=';
 export const STYLE_HASH = 'NCncKYptcsuJi6k2mlFDTfG26uMBFIJ4rpT2zGMqoyE=';

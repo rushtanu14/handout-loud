@@ -118,6 +118,9 @@ test('a line on a list of answers belongs to a question somewhere above', () => 
   const list = (second: string) => ['1. What is iron?', `2. ${second}`, 'Answers', '1. ____', '2. ____'];
   assert.deepEqual(marked(...list('What is tin?')).map(({ name }) => name), ['Answer to 1. What is iron?', 'Question 1', 'Question 2']);
   assert.equal(back(list('What is tin?'), list('What is salt?')), '1');
+  const rivers = (first: string) => ['Rivers', `1. ${first}`, '2. What is a delta?', '3. Why do rivers flood?', 'Answers', '1. ____', '2. ____', '3. ____'];
+  const [was, now] = ['Where does the Nile end?', 'Where does the Amazon end?'].map((first) => new Map(marked(...rivers(first)).map(({ name, mark }) => [name, mark])));
+  assert.notEqual(was.get('Question 1'), now.get('Question 1'));
 });
 
 test('another picture is another question, a better description is not', () => {

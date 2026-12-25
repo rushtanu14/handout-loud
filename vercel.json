@@ -18,7 +18,7 @@
       "headers": [
         {
           "key": "content-security-policy",
-          "value": "default-src 'none'; script-src 'self' 'sha256-DAtWgJ9KBWH8gRDYYsjPkM2eE2UpqnBWlOXGHmqbf9c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+          "value": "default-src 'none'; script-src 'self' 'sha256-LTAko4JhftYRut4KTJ5TtQGYZoSUR/KX7Z1bvJ3vccE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         },
         {
           "key": "cross-origin-opener-policy",

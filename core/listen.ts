@@ -26,7 +26,7 @@ const SMALL = /[⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉₊₋]/u; // raised and lowered
 // Below their level NVDA does not name these, but still hands them to the voice, which may pause or say them.
 const PASSED_ON = new Set(['-', '(', ')']);
 /** Signs that the voice passes over, as eSpeak does, which comes with NVDA. */
-const QUIET = new RegExp(`^[-–—()!'’"”∆${MEANT}${SHAPES}]+$`);
+const QUIET = new RegExp(`^[-–—()!'’"”∆✕${MEANT}${SHAPES}]+$`);
 const SIGNS = new RegExp(String.raw`(${SAID.source})|(.)\2{3,}|((?<=[\p{L}\p{N}])\.(?=\p{L})|(?<=\p{L})\.(?=\p{N})|(?<=\s)\.(?=\s|$))|.`, 'gsu'); // "-5" is "minus 5", but " - 5" is only a pause. Four or more of one sign are counted. "school.edu" is "school dot edu", and a point on its own is "dot".
 
 /** What is said for one letter or sign, or for a row of the same one. Nothing when the voice leaves it out. */
@@ -68,7 +68,8 @@ function wordsFor(mathml: string): string {
     .replace(/(?<=<mfrac>)<mi>(\p{L}{3,})<\/mi>/gu, '<mtext>$1</mtext>')
     .replace(/<mi>(\p{L}{3,})<\/mi>(?=<\/mfrac>)/gu, '<mtext>$1</mtext>')
     .replace(/<mtext>(blank(?: \d+)?)<\/mtext>(?=<mo>[-+−±]<\/mo>)/g, '<mi>$1</mi>')
-    .replace(/<mi>([fgh])<\/mi>(?=<mo>\/<\/mo>)/g, '<mtext>$1</mtext>'); // else g/cm³ is "g of slash cm cubed"
+    .replace(/(?<!<m(?:sup|sub|subsup|frac)>)<mi>([fgh])<\/mi>(?=<mo>[\/÷]<\/mo>|<m[in]>|<ms)/gi, '<mtext>$1</mtext>') // else g/cm³ is "g of slash cm cubed", and mgh "m g of h"
+    .replace(/<\/mn>(?=<mrow><mo>\(<\/mo>(?:<mo>−<\/mo>)?<mn>[^<]*<\/mn><mo>\)<\/mo><\/mrow><mo>[+−×÷⋅]<\/mo>(?:<\/\w+>)*$)/, '</mn><mo>×</mo>'); // else "2(4) + ____" is "2 4 plus"
   return SRE.toSpeech(speakable);
 }
 
@@ -213,11 +214,12 @@ const PEN = new RegExp(`(?:^\\P{L}*|[.,:;!?)–—-]\\s+|\\b(?:and|[Tt]hen|[Nn]o
   '(?<=\\bby )(?:circling|underlining|highlighting|crossing out|shading|colou?ring|drawing)\\b',
 ].join('|')})`, 'u');
 
+const WORDS = '(?:words?|text|letters?|print|type|terms?|phrases?|sentences?|numbers?|digits?|parts?|portions?|sections?|lines?|ones?|expressions?|names?|(?:pro)?nouns?|(?:ad)?verbs?|adjectives?)';
 /** Words that point at how other words look, and the look they need. They only matter when the worksheet has words like that. */
 const LOOKS: [look: Look, direction: RegExp][] = [
   ['line', /\bunderlined\b/i],
-  ['bold', /\bin bold\b|\bbold(?:ed)? (?:words?|text|letters?|print|type|terms?|phrases?|sentences?|numbers?)\b/i],
-  ['italic', /\bin italics?\b|\bitalic(?:i[sz]ed)? (?:words?|text|letters?|terms?|phrases?|sentences?)\b/i],
+  ['bold', new RegExp(`\\bin bold(?:face)?\\b|\\bbold(?:ed|-?faced?)? ${WORDS}\\b`, 'i')],
+  ['italic', new RegExp(`\\bin italics?\\b|\\bitalic(?:i[sz]ed)? ${WORDS}\\b`, 'i')],
   ['struck', /\bcrossed[- ]out\b|\bstruck[- ](?:out|through)\b/i],
 ];
 type Look = 'line' | 'bold' | 'italic' | 'struck';
@@ -259,10 +261,12 @@ interface Around {
   usedNames?: Set<string>;
   /** The words of the table or next to the line ask to count something. */
   counts?: boolean;
+  /** The words above say to subtract or to work out, so a dash is a minus. */
+  sums?: boolean;
 }
 
 /** What goes wrong in one block. */
-export function problems(block: Block, { level = 2, path = [], hues = [], looks, usedNames, counts }: Around = {}): Problem[] {
+export function problems(block: Block, { level = 2, path = [], hues = [], looks, usedNames, counts, sums }: Around = {}): Problem[] {
   const out: Problem[] = [];
   const flag = (code: ProblemCode, why: string, more?: Partial<Problem>) => out.push({ code, why, ...(path.length > 1 && { at: path }), ...more });
   if (block.box) flag('text-box', 'A floating box starts here, so the student may hear it at the wrong moment, after the paragraph it is attached to.');
@@ -274,7 +278,7 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
     if (spans.slice(names).some((row) => row.some(([wide, high]) => wide > 1 || high !== 1))) flag('table-merged', 'Some cells are joined, so the student may lose track of which row or column they are hearing.');
     if (shaded) flag('needs-colour', `The student hears an empty table, and not that ${shaded} of its ${block.rows.flat().length} cells are shaded.`);
     const lists = listsOf(block);
-    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks, usedNames, counts }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
+    for (const [r, row] of block.rows.entries()) for (const [c, cell] of row.entries()) for (const [k, inner] of cell.entries()) out.push(...problems(inner, { path: [...path, r, c, k], hues, looks, usedNames, counts, sums }), ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]));
     return out;
   }
   const { parts } = block;
@@ -305,7 +309,7 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
       if (doubts.length) flag('equation-unsure', `This equation has ${doubts.slice(0, 2).join(' and ')}, so the student may hear it wrong or not at all.`, { part, id: i.id });
     }
   }
-  const used = hues.length ? new RegExp(`\\b(?:${hues.join('|').replace('grey', 'gr[ae]y')})\\b`, 'i').exec(text) : null; // words in that colour are in the file, so its name may point at them
+  const used = hues.length ? new RegExp(`\\b(?:${hues.join('|').replace('grey', 'gr[ae]y')}|highlighted)\\b`, 'i').exec(text) : null; // words in that colour are in the file, so its name may point at them
   for (const [code, m, reason] of [['needs-colour', COLOUR.exec(text) ?? used, 'does not help a student who cannot see the colors'], ['needs-position', PLACE.exec(text), 'does not help a student who cannot see the page']] as const) {
     if (m) flag(code, `The student hears "${m[0]}", which ${reason}.`, { part: partAt(m.index), found: m[0] });
   }
@@ -331,17 +335,18 @@ export function problems(block: Block, { level = 2, path = [], hues = [], looks,
     const found = flatText([parts[struck]]).trim();
     flag('needs-look', `"${clip(found)}" is crossed out, but the student hears it like any other words.`, { part: struck, found });
   }
-  for (const { code, why, ...more } of lostWords(block, counts)) flag(code, why, more);
+  for (const { code, why, ...more } of lostWords(block, counts, sums)) flag(code, why, more);
   const gap = gapsIn(block, usedNames, typedMath(parts));
   if (gap) flag('gap', `The student hears "${clip(sayWords(clipAround(text, gap.at).replaceAll('\uFFFC', ' ')))}", and not that there may be a gap.`, { part: gap.part, found: gap.found, blanks: gap.blanks });
   return out;
 }
 
 /** The spots for the math and the signs that are lost in a line: one for each piece of typed math, one for each minus, and one for all other signs in words that are replaced together. */
-function lostWords(block: TextBlock, counts?: boolean): Problem[] {
+function lostWords(block: TextBlock, counts?: boolean, sums?: boolean): Problem[] {
   const { parts } = block;
   const typed = typedMath(parts);
-  const lost = lostIn(parts).filter(({ from, to, alone }) => (counts || !alone) && !typed.some(({ start, end }) => from >= start && to <= end));
+  const lost = lostIn(parts).filter(({ from, to, alone }) => (counts || !alone) && !typed.some(({ start, end }) => from >= start && to <= end))
+    .map((one) => (sums && one.words.includes('minus') ? { ...one, words: ['minus'], minus: true as const } : one));
   if (!typed.length && !lost.length) return [];
   const text = flatText(parts);
   const letters = text.replaceAll('\uFFFC', ' ').split('');
@@ -375,7 +380,7 @@ function lostWords(block: TextBlock, counts?: boolean): Problem[] {
       return {
         code: 'sign', why: why(from, [...new Set(signs)]), ...place(from), found: text.slice(from, to),
         ready: meanings.map((means, k) => {
-          const all = inWords(line, here, k);
+          const all = inWords(line, here.map((one) => ({ ...one, words: [one.words.includes(means) ? means : one.words[k] ?? one.words[0]] })));
           return { means, line: all.slice(start, all.length - (text.length - end)) };
         }),
       };
@@ -396,8 +401,8 @@ function lettersProblem(blocks: Block[], i: number, at?: Path): Problem[] {
   return [{ code: 'choices-or-parts', why, letters, ...(at && { at }) }];
 }
 
-const FOR_TEACHER = /\banswer keys?\b|\bteacher(?:['’]?s|s['’])? notes?\b|\b(answers|solutions|key(?=\W*$))\b/gi;
-const SHEET = /^(?:worksheets?|quiz|test|exam|homework|practice|review|unit|lesson|chapter|part|section|page|version|for|to|the|and|\d+|\p{L})$/iu;
+const FOR_TEACHER = /\banswer keys?\b|\bteacher(?:['’]?s|s['’])? (?:notes?|copy|edition|version|guide|use)\b|\bfor (?:the )?teachers?\b|\bmark(?:ing)? scheme\b|\b(answers|solutions|key(?=\W*(?:$|\()))\b/gi;
+const SHEET = /^(?:worksheets?|quiz|test|exam|homework|practice|review|unit|lesson|chapter|part|section|page|version|for|to|the|and|teachers?|copy|use|only|do|not|hand|out|print|distribute|share|notes?|possible|sample|suggested|correct|\d+|\p{L})$/iu;
 /** A line that only names the part for the teacher: "Answer Key", "Fractions Quiz: Answers", but not "Key terms", "Check the answer key" or "Answers" over lines to write on. */
 function keyProblem(blocks: Block[], i: number): Problem[] {
   const block = blocks[i];
@@ -423,6 +428,14 @@ function keyProblem(blocks: Block[], i: number): Problem[] {
 /** "Part" for "Part B" and "Part B: Graphs". */
 const partOf = (block: Block) => (block.kind === 'table' ? undefined : /^\s*(\p{L}+) (?:\d+|[A-Z])\s*(?:[:.–-]|$)/u.exec(flatText(block.parts))?.[1]);
 
+/** "Find someone who…" as a heading, right over a table or as the name of a column goes on in the lines below it, so its dots are no gap. */
+function goesOn(blocks: Block[], i: number, { code, at, found = '' }: Problem): boolean {
+  if (code !== 'gap' || !/(?:…|\.{3,5})$/.test(found)) return false;
+  const [block, next] = [blocks[i], blocks[i + 1]];
+  if (block.kind === 'table') return at?.[1] === (block.names ?? 0) && block.rows.length > at[1] + 1;
+  return flatText(block.parts).trimEnd().endsWith(found) && !!next && (block.kind === 'heading' || next.kind === 'table');
+}
+
 /** Every block with its problems, plus anything in the file that the student page leaves out. */
 export function review(worksheet: Worksheet): { blocks: { block: Block; path: Path; problems: Problem[] }[]; file: Problem[] } {
   const parts = Array.from(textBlocks(worksheet.blocks), ({ block }) => block.parts).flat();
@@ -439,13 +452,17 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
     while (k in texts && (ROW.test(texts[k]) || !/\p{L}{2}/u.test(texts[k]))) k += step;
     return COUNTS.test(texts[k] ?? '');
   }));
+  /** "1) 45 - 17" under "Subtract.": without any words in its line the dash can only be a minus there, as before a "=". */
+  const sums = (i: number) => !/\p{L}{2}/u.test(texts[i]) && /[-–—]/.test(texts[i])
+    && /^(?!.*\b(?:pages?|chapters?|problems|exercises|questions)\b).*\b(?:subtract|differences?|evaluate|simplify|calculate|compute)\b/is.test(texts.findLast((text, k) => k < i && /\p{L}{2}/u.test(text)) ?? '');
   const blocks = worksheet.blocks.map((block, i) => {
     if (block.kind === 'heading') above = block.level;
     const level = Math.min(levels.get(partOf(block)) ?? (above ? Math.max(2, above) : 1), 6);
     // Floating boxes in a row are one question to the teacher, not one for each line in them.
-    const found = problems(block, { level, path: [i], hues, looks, usedNames, counts: counts(i) }).filter(({ code }) => code !== 'text-box' || !worksheet.blocks[i - 1]?.box);
+    const found = problems(block, { level, path: [i], hues, looks, usedNames, counts: counts(i), sums: sums(i) }).filter((one) => (one.code !== 'text-box' || !worksheet.blocks[i - 1]?.box) && !goesOn(worksheet.blocks, i, one));
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
-    return { block, path: [i], problems: [...found, ...lettersProblem(worksheet.blocks, i), ...keyProblem(worksheet.blocks, i)] };
+    const key = keyProblem(worksheet.blocks, i); // then nobody needs to know whether it is a heading or what its letters are
+    return { block, path: [i], problems: key.length ? [...found.filter(({ code }) => code !== 'fake-heading'), ...key] : [...found, ...lettersProblem(worksheet.blocks, i)] };
   });
   const file: Problem[] = [
     ...worksheet.lost.map((t) => ({ code: 'not-read' as const, why: `The student hears nothing for this, because it could not be read: "${clip(t)}".`, found: t })),

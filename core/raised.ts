@@ -6,7 +6,8 @@ import { LABEL } from './signs.ts';
 import { ENGLISH, flatText, NAMES, type TypedMath } from './text.ts';
 import type { Part } from './types.ts';
 
-const TOKEN = /(\s*)(?:(\d+(?:,\d{3})*(?:\.\d+)?)|(\p{L}+)|([-−–—+=<>≤≥≠±×·⋅÷/]|\*(?=\s?[\d(]))|(\()|(\)))/guy;
+const TOKEN = /(\s*)(?:(\d+(?:,\d{3})*(?:\.\d+)?)|(\p{L}+)|([-−–—+=<>≤≥≠±×·⋅÷/]|\*(?=\s?[\d([{]))|([([{])|([)\]}]))/guy;
+const CLOSES: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
 const UNIT = /^(?:[cdkmn]m|ft|yd|mi|mol|[km]g|lb|m[LJs]|k[NJW]|k?Pa|units?)$/;
 const SHORT = /^(?:[mgshNJWVALKC]|in)$/; // a unit only beside a slash
 const isUnit = (text = '') => UNIT.test(text) || SHORT.test(text);
@@ -25,6 +26,7 @@ const element = ({ base, sup, sub }: Item) => (sup && sub ? `<msubsup>${base}${s
 export function raisedMath(parts: Part[], typed: TypedMath): string | undefined {
   const { from: [first, start], to: [last, end] } = typed;
   const rows: Item[][] = [[]]; // the last one is for the bracket that is still open
+  const opened: string[] = [];
   let [plain, signs, scripts, raised, notes] = ['', false, false, false, false];
   for (let k = first; k <= last; k++) {
     const p = parts[k];
@@ -42,7 +44,7 @@ export function raisedMath(parts: Part[], typed: TypedMath): string | undefined 
     }
     plain += text;
     let at = 0;
-    for (const { 0: all, 2: number, 3: letters, 4: sign, 5: open } of text.matchAll(TOKEN)) {
+    for (const { 0: all, 2: number, 3: letters, 4: sign, 5: open, 6: close } of text.matchAll(TOKEN)) {
       at += all.length;
       const row = rows.at(-1)!;
       const before = row.at(-1);
@@ -62,18 +64,19 @@ export function raisedMath(parts: Part[], typed: TypedMath): string | undefined 
         if (before?.sort === 'sign' && (!/[-−–—±]/.test(sign) || /[-−–—]{2}/.test(text) || row.at(-2)?.sort === 'sign')) return; // "= -3", but not "<=" or "--"
         row.push({ base: write(sign), sort: 'sign' });
         signs = true;
-      } else if (open) rows.push([]);
+      } else if (open) rows.push([]), opened.push(open);
       else {
-        if (rows.length < 2 || !before || before.sort === 'sign') return;
+        const left = opened.pop() ?? '';
+        if (CLOSES[left] !== close || !before || before.sort === 'sign') return;
         rows.pop();
-        rows.at(-1)!.push({ base: `<mrow><mo>(</mo>${row.map(element).join('')}<mo>)</mo></mrow>`, sort: 'bracket' });
+        rows.at(-1)!.push({ base: `<mrow><mo>${left}</mo>${row.map(element).join('')}<mo>${close}</mo></mrow>`, sort: 'bracket' });
       }
     }
     if (text.slice(at).trim()) return;
   }
   const [items] = rows;
   if (rows.length > 1) return;
-  if (!scripts && /\p{L}|\d\s+\(/u.test(plain)) return; // a letter leaves other meanings open, and the 12 of "12 (3 + 4) =" may be the number of the question
+  if (!scripts && /\p{L}|\d\s+[([{]/u.test(plain)) return; // a letter leaves other meanings open, and the 12 of "12 (3 + 4) =" may be the number of the question
   // With no sign in it, the raised number may be a note: to "vitamin C", to a year, to "page 12", and beside one lone number or letter to anything, unless the line has other math.
   const line = flatText(parts);
   if (/^<mo>[−+±]/.test(items[0].base) && /\uFFFC\s*$/.test(line.slice(0, typed.start))) return; // after a blank, "+ x² = 5" would be heard as "positive x squared"

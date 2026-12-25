@@ -56,6 +56,8 @@ export interface TextBlock {
   sub?: true;
   /** The title of a part of the sheet, with a number: "II. Short answer" */
   part?: true;
+  /** It asked for something and had no place to answer when the file was read: "Draw an array." It still does as "Type how an array looks." */
+  asks?: true;
 }
 
 /** Lines a), b), c) under a question: choices share one answer box, parts get one each. */

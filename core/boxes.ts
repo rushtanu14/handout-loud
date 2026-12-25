@@ -18,7 +18,7 @@ export type Boxes = Map<object, Box[]>;
 /** The name of a box, given which one of its question it is: "2 of 3", or nothing when there is only one. `mark`: the number the teacher gave its line. */
 interface Name { of: object; mark?: number; say: (which: string) => string }
 
-const IS_NAME = /^(?:(?:your|student|student's|pupil|full|first|print|my)\s+)*name$/i;
+const IS_NAME = /^(?:(?:your|student|student['’]s|pupil|full|first|print|my)\s+)*name$/i;
 const SAYS = /[\p{L}\p{N}]/u;
 const WHOLE = /[.?!]["”’)\]]*$/; // a sentence or a question that is over
 /** "Put these in ABC order", "from least to greatest", but not "in order to" or "the order of operations". */

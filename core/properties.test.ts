@@ -7,6 +7,7 @@ import { type Box, type Boxes, boxesOf } from './boxes.ts';
 import { applyFix, blockAt } from './fix.ts';
 import { groupsOf } from './groups.ts';
 import { hear, problems, review, say, sayBox, sayMath, startSpeech } from './listen.ts';
+import { hasPlaceToAnswer, withoutSpace } from './questions.ts';
 import { marksOf } from './marks.ts';
 import { safeMathml } from './mathml.ts';
 import { toPage } from './page.ts';
@@ -20,7 +21,7 @@ const RUNS = 300;
 before(() => startSpeech());
 
 const HOSTILE = ['<script>alert(1)</script>', '"><img src=x onerror=alert(1)>', '</textarea></main><h1>', "' onfocus='alert(1)", '<!--', ']]>', '&lt;b&gt;', 'javascript:alert(1)', '${alert(1)}', '</style><style>*{}', '<math><mi>', '\\u003cb>', 'data-name'];
-const WORDS = ['What', 'Explain', 'why', 'the', 'river', 'x', '=', '12', 'cell?', 'Name:', '1.', 'a)', 'B.', 'Solve', 'speed.', 'red line', 'true or false', '(', '-', '~p', '4 · 3', '[2, 5)', '{1, 2}', 'x^2', '|y|', '|', '[3]', '8 - 3 =', '12 – 5', '2 × (4 + 3) =', 'width × (4 + 3)', '5!', '★ + 5 =', 'How many ●●●', 'AB || CD', '|||| |', '℃.'];
+const WORDS = ['What', 'Explain', 'why', 'the', 'river', 'x', '=', '12', 'cell?', 'Name:', '1.', 'a)', 'B.', 'Solve', 'speed.', 'red line', 'true or false', '(', '-', '~p', '4 · 3', '[2, 5)', '{1, 2}', 'x^2', '|y|', '|', '[3]', '8 - 3 =', '12 – 5', '2 × (4 + 3) =', 'width × (4 + 3)', '[5 - (2 + 1)] × 2 =', '5!', '★ + 5 =', 'How many ●●●', 'AB || CD', '|||| |', '℃.'];
 
 function sheet(seed: number) {
   let state = seed + 1;
@@ -350,7 +351,7 @@ test(`${RUNS} random equations: every one passes the page's gate unchanged and h
 
 test(`${RUNS} random worksheets: a copy of the Word file with the fixes in it reads as the fixed worksheet, and nothing else in it changes`, () => {
   /** What a worksheet says. Ids and what only the student page has are not in the file. */
-  const said = ({ lost: _, ...rest }: Worksheet) => JSON.parse(JSON.stringify(rest, (key, value) => (['id', 'n', 'checked', 'answer', 'part', 'sub'].includes(key) ? undefined : Array.isArray(value) ? value.filter((part) => !part?.added) : value || undefined)));
+  const said = ({ lost: _, ...rest }: Worksheet) => JSON.parse(JSON.stringify(rest, (key, value) => (['id', 'n', 'checked', 'answer', 'part', 'sub', 'asks'].includes(key) ? undefined : Array.isArray(value) ? value.filter((part) => !part?.added) : value || undefined)));
   each(({ bytes, trace, worksheet, below, pick }) => {
     const after = (steps: ReturnType<typeof anyFix>[]) => steps.reduce((now, { path, fix }) => applyFix(now, path, fix), worksheet);
     let steps: ReturnType<typeof anyFix>[] = [];
@@ -383,4 +384,37 @@ test(`${RUNS} random worksheets: a copy of the Word file with the fixes in it re
     for (const root of roots) for (const n of [...Array.from(root.getElementsByTagName('w:trPr')), ...Array.from(root.getElementsByTagName('w:p'))]) n.parentNode?.removeChild(n);
     assert.equal(String(roots[1]), String(roots[0]));
   });
+});
+
+/** What stands on real worksheets and asks something, or stands next to that and changes what it means. */
+const ASKING = ['Solve for x.', 'x + 5 = 12', '2x = 14', '5(3) + 2', '12 + 7', 'Subtract.', '45 - 17', 'Draw an array.', 'Compare the fractions.', 'Observations:', 'Write a story about a dragon.', 'Look at the map. List three rivers.', 'Unscramble the word.',
+  'Who is the main character?', 'Why did the Nile flood?', 'Directions: Answer in complete sentences.', 'Procedure', 'Fill the cup with water.', 'Read chapter 4.', 'True or false?', 'Iron is a metal.', 'Word bank: river, lake', 'Choose one:', 'red', 'blue', 'The sky is ____.', 'Name: ____', 'Part B', 'Which is larger, 5(3) or 3 × (4 + 1)?', 'Write the past tense.', 'go', 'Profit = income – cost', 'What is x^2 ÷ 4?'];
+/** What the app does when the teacher takes the first answer to a spot. It is undefined for the answers that give a place, and for the spots that need more than a press. */
+function firstAnswer(block: Block, { code, suggest, part = 0, from = 0, found, ready }: Problem): Fix | undefined {
+  if (code === 'table-no-header') return { kind: 'header-row' };
+  if (block.kind === 'table') return;
+  if (code === 'fake-heading') return { kind: 'heading', level: suggest ?? 2 };
+  if (code === 'minus') return { kind: 'minus', part, from };
+  if (code === 'typed-math') return { kind: 'equation', part, found, from, mathml: '<mfrac><mi>d</mi><mi>t</mi></mfrac>' };
+  if (code === 'sign') return { kind: 'reword', part, text: ready?.[0]?.line ?? 'other words' };
+}
+test(`${RUNS} random worksheets: what asks for something without a place to answer does so after every fix, until there is a place`, () => {
+  let kept = 0;
+  each(({ random, below, pick }) => {
+    const line = (k: number) => p(run(`${pick(['', '', '', `${k + 1}. `, `${'abcdefgh'[k]}) `])}${pick(ASKING)}`, pick(['', '', '', '<w:b/>'])));
+    const lines = Array.from({ length: 3 + below(6) }, (_, k) => (random() < 0.15 ? `<w:tbl><w:tr>${[0, 1, 2].map((c) => `<w:tc>${line(c)}</w:tc>`).join('')}</w:tr></w:tbl>` : line(k)));
+    const worksheet = readDocx(makeDocx(lines.join('')), DOMParser);
+    const listed = withoutSpace(worksheet.blocks);
+    let now = worksheet;
+    for (const { path, problem } of review(worksheet).blocks.flatMap(({ path, problems }) => problems.map((problem) => ({ path: problem.at ?? path, problem }))).reverse()) {
+      const fix = firstAnswer(blockAt(now, path), problem);
+      if (!fix) continue;
+      now = applyFix(now, path, fix);
+      const left = new Set(withoutSpace(now.blocks));
+      const settled = listed.filter((i) => !left.has(i) && !hasPlaceToAnswer(now.blocks.slice(i, i + 4)));
+      assert.deepEqual(settled.map((i) => say(worksheet.blocks[i])), [], `${JSON.stringify(fix)} at ${path}: ${worksheet.blocks.map((b) => say(b)).join(' / ')}`);
+      kept += listed.length;
+    }
+  });
+  assert.ok(kept > RUNS, `${kept}`);
 });

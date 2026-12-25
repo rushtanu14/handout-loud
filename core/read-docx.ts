@@ -2,7 +2,7 @@
 import { strFromU8, unzipSync, type Unzipped, zipSync } from 'fflate';
 import { alike, coloursOf, hueOf, isDark, marker } from './ink.ts';
 import { attr, flat, HIDDEN, kid, kids, ommlToMathml, on, tag } from './omml.ts';
-import { asks, asksFor, cutSums, FORM_WORDS, label, lacksLast, markQuestions } from './questions.ts';
+import { asks, asksFor, cutSums, FORM_WORDS, label, lacksLast, markAsked, markQuestions } from './questions.ts';
 import { cutBlanks, flatText, LONE_LABEL, type Look, NotReadable, PRICE_OR_PAGE, sameLook, textBlocks, type TextPart } from './text.ts';
 import type { Block, ListInfo, Part, Picture, TableBlock, TextBlock, Worksheet } from './types.ts';
 
@@ -243,10 +243,12 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   const covers = (n: Element) => within(n, 'blip').length + within(n, 'imagedata').length > 0 || within(n, '*').some((c) => drawn(c) && ink.filling(c) !== undefined);
   const placeAround = (n: Node) => inside(n, (up) => up.localName === 'tc' || up.localName === 'txbxContent');
   const grounds = new Map<Element, string>();
+  /** The colour that the page has in Word. */
+  const page = (on(kid(ofType('settings'), 'displayBackgroundShape')) && ink.colour(kid(root, 'background'), 'color')) || 'ffffff';
   /** What a line stands on, as six digits: the shade of its cell, the fill of its text box, or else white paper. '' when the file does not tell. */
   function ground(n: Node): string {
     const place = placeAround(n);
-    if (!place) return 'ffffff';
+    if (!place) return page;
     let is = trail.shades.get(place) ?? grounds.get(place);
     if (is !== undefined) return is;
     const shape = place.localName === 'tc' ? undefined : inside(place, drawn);
@@ -377,7 +379,10 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
     function unseen(r: Element): string[] | undefined {
       if (isGone(r)) return hidden;
       const back = behind(r);
-      const given = ink.colour(lookOf(r, 'color') ?? (cell?.localName === 'tc' ? byTable(cell, 'rPr', 'color') : undefined));
+      // The Text Fill of Word's text effects wins over the colour of the font. Its "alpha" says how much shines through.
+      const fill = lookOf(r, 'textFill');
+      const clear = !!fill && (ink.filling(fill) === undefined || all(fill, 'alpha').some((n) => val(n) === '100000'));
+      const given = clear ? back : (fill && ink.filling(fill)) || ink.colour(lookOf(r, 'color') ?? (cell?.localName === 'tc' ? byTable(cell, 'rPr', 'color') : undefined));
       // Word's automatic colour turns white on a dark shade, but not under the marker.
       const colour = given ?? (back && isDark(back) && !marker(val(lookOf(r, 'highlight')))[0] ? 'ffffff' : '000000');
       if (colour !== '000000') trail.inks.set(r, colour);
@@ -462,7 +467,9 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
       const look = (name: string) => lookOf(c, name);
       const font = attr(look('rFonts'), 'ascii'); // looked up once, because a run can hold thousands of tabs
       const placeholder = inside(c, (n) => n.localName === 'sdt' && on(kid(kid(n, 'sdtPr'), 'showingPlcHdr')));
-      const script = val(look('vertAlign'));
+      // "x²" is also made with the Position setting of the font, as "Raised by 3 pt". A whole word that sits higher is no exponent.
+      const raised = /^[-−–+]?[\p{L}\d]{1,3}[-−–+]?$/u.test(joined(all(c, 't')).trim()) ? +(val(look('position')) ?? 0) : 0;
+      const script = val(look('vertAlign')) ?? (raised > 0 ? 'superscript' : raised < 0 ? 'subscript' : undefined);
       const under = look('u');
       const link = (): Look['href'] => {
         const own = inside(c, (n) => n.localName === 'hyperlink');
@@ -695,8 +702,9 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   for (const { where, n } of places) {
     const drawings = ['drawing', 'pict', 'object'].flatMap((name) => all(n, name)).filter((d) => shown(d) && within(d, 'blip').length + within(d, 'imagedata').length && !within(d, 'decorative').some(on) && !/^(?:1|true)$/.test(attr(aboutOf(d), 'hidden') ?? ''));
     for (const d of drawings) lost.push(`picture in the ${where}: ${descriptionOf(aboutOf(d)) || attr(aboutOf(d), 'name') || 'no name'}`);
-    const text = kids(n).flatMap((n) => (tag(n) === 'p' ? [n] : all(n, 'p'))).map((p) => all(p, 't').filter(shown).map((t) => t.textContent).join('')).join(' ').replace(/\s+/g, ' ').trim();
-    if (text) elsewhere.set(`${where} ${text}`, [where, text]);
+    const text = kids(n).flatMap((n) => (tag(n) === 'p' ? [n] : all(n, 'p'))).map((p) => all(p, '*').filter((t) => /^(?:t|tab|br)$/.test(t.localName) && shown(t)).map((t) => (t.localName === 't' ? t.textContent : ' ')).join('')).join(' ').replace(/\s+/g, ' ').trim();
+    // The number of the page means nothing on a page that has no pages: "3", "Page 3 of 4" or "- 3 -".
+    if (text && !/^\W*(?:(?:page|pg?)\W*)?\d{1,3}(?:\W*(?:of|\/)\W*\d{1,3})?\W*$/i.test(text)) elsewhere.set(`${where} ${text}`, [where, text]);
   }
   for (const [where, texts] of [['hidden text', hidden], ['white text', white]] as const) if (texts.join('').trim()) elsewhere.set(where, [where, texts.join('').replace(/\s+/g, ' ').trim()]);
 
@@ -704,13 +712,14 @@ export function readDocx(bytes: Uint8Array, DOMParser: Parser = globalThis.DOMPa
   if (kids(ofType('comments')).length) keeps.push('comments');
   if ([root, ...places.map(({ n }) => n)].some((n) => ['ins', 'del', 'moveFrom', 'moveTo'].some((name) => all(n, name).length))) keeps.push('tracked changes');
 
+  markQuestions(blocks);
+  markAsked(blocks);
   const parts = Array.from(textBlocks(blocks), ({ block }) => block.parts).flat();
   let count = 0;
   for (const part of parts) if (part.type === 'blank') part.n = ++count; // numbered as they are read, now that lines are joined
   const readable = parts.some((p) => p.type !== 'image') || blocks.some((b) => b.kind === 'table');
   if (!readable && !lost.length) throw new NotReadable(blocks.length ? 'This Word file has pictures but no text to read. If it is a scan, type the worksheet in Word first.' : 'This Word file has no text to read. Check that it is the right file.');
 
-  markQuestions(blocks);
   const lang = val(all(styleSheet, 'lang')[0]) ?? '';
   return { lang: /^[a-z]{2,3}(?:-[a-z\d]{2,8})*$/i.test(lang) ? lang : 'en-US', blocks, lost, elsewhere: [...elsewhere.values()], ...(keeps.length && { keeps }) };
 }
