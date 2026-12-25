@@ -252,7 +252,7 @@ test('shapes to count or to work with: each row in words, and left alone where t
   for (const [line, first, second] of [
     ['How many dots are there? ● ● ● ● ●', 'How many dots are there? 5 dots', 'How many dots are there? dot dot dot dot dot'], ['Compare. ●●● and ○○', 'Compare. 3 dots and 2 circles', 'Compare. dot dot dot and circle circle'],
     ['●●● + ●● =', '3 dots + 2 dots =', 'dot dot dot + dot dot ='], ['★ + 5 = 12', 'star + 5 = 12'], ['Each ★ = 5 books', 'Each star = 5 books'], ['What comes next? ○ ● ○ ●', 'What comes next? circle dot circle dot'], ['What comes next? ▲ △ ▲ △', 'What comes next? black triangle △ black triangle △'],
-    ['Which comes next? ● ●● ●●●', 'Which comes next? 1 dot 2 dots 3 dots', 'Which comes next? dot dot dot dot dot dot'], ['How many dots? ●●', 'How many dots? 2 dots', 'How many dots? dot dot'], ['● How many dots? ● ● ●', '● How many dots? 3 dots', '● How many dots? dot dot dot'], ['Red: |||| |', 'Red: 4 tally marks 1 tally mark', 'Red: tally mark tally mark tally mark tally mark tally mark'],
+    ['Which comes next? ● ●● ●●●', 'Which comes next? 1 dot, 2 dots, 3 dots', 'Which comes next? dot, dot dot, dot dot dot'], ['How many dots? ●●', 'How many dots? 2 dots', 'How many dots? dot dot'], ['● How many dots? ● ● ●', '● How many dots? 3 dots', '● How many dots? dot dot dot'], ['Red: |||| |', 'Red: 4 tally marks, 1 tally mark', 'Red: tally mark tally mark tally mark tally mark, tally mark'],
   ]) {
     const [spot, ...more] = review(read(p(run(line)))).blocks[0].problems;
     assert.deepEqual([spot?.code, spot?.ready!.map((one) => one.line), more], ['sign', second ? [first, second] : [first], []], line);
@@ -263,7 +263,7 @@ test('shapes to count or to work with: each row in words, and left alone where t
   assert.deepEqual(ready(['Count the stars.', '1. ★★★★ ____', '2. ★★ ____ stars', 'Name a river.', '★ ★ ★', 'Write about it.', '○○○', 'How many circles?'].map((line) => p(run(line))).join('')), [[], ['1. 4 stars '], ['2. 2 stars '], [], [], [], ['3 circles'], []]);
   const table = (...texts: string[]) => tbl(texts.map((text) => cell(p(run(text)))));
   assert.deepEqual(ready(p(run('Count and write the number.')) + table('●●●', '____', '●', '● ____') + p(run('Rate your work.')) + table('Reading', '★★★')), [[], ['3 dots', 'dot'], [], []]);
-  assert.deepEqual(ready(table('Color', '|||| ||', '||', '|') + table('I can add fractions', '○', '○')), [['4 tally marks 2 tally marks', '2 tally marks', 'tally mark'], []]);
+  assert.deepEqual(ready(table('Color', '|||| ||', '||', '|') + table('I can add fractions', '○', '○')), [['4 tally marks, 2 tally marks', '2 tally marks', 'tally mark'], []]);
   for (const line of ['★★★ Bonus ★★★', 'Difficulty: ★★★☆☆', '★ ★ ★', '○ True ○ False', 'How many legs? ○ 6 ○ 8', 'How many? 3 | 4 | 5', '| Number | | |', 'Total: 5 |', '● How many cells are there?', 'Did you count them all? ○', '★ Challenge: 3 + 4 = 7', '5 ○ 7']) assert.deepEqual(ready(p(run(line))), [[]], line);
   assert.equal(review(read(p(run('Count.')) + p(run('●●●')))).blocks[1].problems[0].why, 'The student hears nothing here. The sign ● is not said.');
 });

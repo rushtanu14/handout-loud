@@ -123,8 +123,9 @@ const DRAWN = `[■-◿${SHAPES}]`; // also the shapes that are said, as in "▲
 export const ROW = new RegExp(`${DRAWN}(?:\\s?${DRAWN}){2}`);
 /** "● How many cells?" and "● ____", but not "● ●● ●●●" */
 const BULLET = new RegExp(`^\\s*[${SHAPES}]\\s*(?!${DRAWN})\\S`);
+const SIDE_BY_SIDE = `[${SHAPES}](?:\\s*[${SHAPES}])*`;
 /** Shapes at the end of a line with nothing but room to write beside them */
-const LAST = `[\\s\uFFFC]*[${SHAPES}](?:\\s*[${SHAPES}])*[\\s\uFFFC]*$`;
+const LAST = `[\\s\uFFFC]*${SIDE_BY_SIDE}[\\s\uFFFC]*$`;
 const [ONLY_SHAPES, AFTER_WORDS] = [new RegExp(`^${LAST}`), new RegExp(`[?:]${LAST}`)];
 /** "●●●" and "● ● ●", but "●●● ●●" are two, and "● ●● ●●●" three. */
 const SAME = new RegExp(`([${SHAPES}])(?:\\1+|(?: \\1(?![${SHAPES}]))+)?`, 'gu');
@@ -143,13 +144,16 @@ function shapes(text: string): Lost[] {
   const asked = COUNTS.test(text) && (isRow || AFTER_WORDS.test(text));
   if (!inSum && !alone && !asked) return [];
   const tally = alone || text.includes('||'); // "x = 2 | x = 5" has none
-  const rows = Array.from(text.matchAll(SAME), ({ 0: found, 1: shape, index: from }) => ({ name: SHAPE[shape], count: found.replaceAll(' ', '').length, from, to: from + found.length }));
-  if (!inSum && BULLET.test(text)) rows.shift();
-  const several = rows.some(({ count }) => count > 1);
-  return rows.flatMap(({ name, count, from, to }) => {
+  const all = Array.from(text.matchAll(new RegExp(SIDE_BY_SIDE, 'gu')), ({ 0: found, index: from }) => (
+    { from, to: from + found.length, rows: Array.from(found.matchAll(SAME), ({ 0: row, 1: shape }) => ({ name: SHAPE[shape], count: row.replaceAll(' ', '').length })) }
+  ));
+  if (!inSum && BULLET.test(text)) all.shift();
+  const several = all.some(({ rows }) => rows.some(({ count }) => count > 1));
+  return all.flatMap(({ from, to, rows }) => {
     if (text[from] === '|' && !tally) return [];
-    if (count === 1 && !inSum && !isRow && /[○◯☆♡◇◊▽]/.test(text[from])) return []; // a circle to tick
-    const words = several ? [`${count} ${name}${count > 1 ? 's' : ''}`, Array(count).fill(name).join(' ')] : [name];
+    if (to === from + 1 && !inSum && !isRow && /[○◯☆♡◇◊▽]/.test(text[from])) return []; // a circle to tick
+    const names = rows.map(({ name, count }) => Array(count).fill(name).join(' '));
+    const words = several ? [rows.map(({ name, count }) => `${count} ${name}${count > 1 ? 's' : ''}`).join(', '), names.join(', ')] : [names.join(' ')];
     return [{ from, to, words, ...(alone && !inSum && { alone }) }];
   });
 }

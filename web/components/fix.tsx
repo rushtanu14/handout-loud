@@ -274,12 +274,13 @@ function Reword({ block, problem, draft, onDraft, onFix, onLeave }: FormProps) {
       other={
         second && (
           <Button
+            className="max-w-full whitespace-normal"
             onClick={() => {
               write((text === second.line ? first : second).line);
               field.current!.focus();
             }}
           >
-            {`Here it means "${(text === second.line ? first : second).means}"`}
+            {`Here it means "${clip((text === second.line ? first : second).means)}"`}
           </Button>
         )
       }
