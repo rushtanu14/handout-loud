@@ -294,7 +294,7 @@ test(`${RUNS} random worksheets: when one line changes, an answer comes back to 
 });
 
 test(`${RUNS} random worksheets: "No boxes here" takes out the boxes of one line or table, and an answer in another box still finds it`, () => {
-  let taken = 0;
+  let [taken, others, back] = [0, 0, 0];
   each(({ worksheet, below }) => {
     const inIt = (b: Block): object[] => (b.kind === 'table' ? b.rows.flat().flatMap((cell) => [cell, ...cell.flatMap(inIt)]) : [b, ...b.parts]);
     const was = boxesOf(worksheet.blocks);
@@ -306,12 +306,15 @@ test(`${RUNS} random worksheets: "No boxes here" takes out the boxes of one line
     taken += was.size - boxes.size;
     const places = (blocks: Block[], boxes: Boxes) => new Map(Array.from(marksOf(blocks, boxes), ([box, { mark }]) => [mark, [...boxes].find(([, list]) => list.includes(box))![0]]));
     const before = places(worksheet.blocks, was);
-    for (const [mark, place] of places(blocks, boxes)) if (before.has(mark)) assert.equal(place, before.get(mark));
+    for (const [mark, place] of places(blocks, boxes)) {
+      others++;
+      if (before.has(mark)) back++, assert.equal(place, before.get(mark));
+    }
     const heard = blocks.map((block) => say(block, { boxes })).join('\n');
     const names = Array.from(toPage({ ...worksheet, blocks }, 'Test.docx').matchAll(/<(?:input|textarea)[^>]* aria-label=/g));
     assert.deepEqual([heard.match(/\bedit\b/g)?.length ?? 0, names.length], [Array.from(boxes.values()).flat().length, Array.from(boxes.values()).flat().length]);
   });
-  assert.ok(taken > RUNS / 2, `${taken} boxes were taken out`);
+  assert.ok(taken > RUNS / 2 && back > others * 0.9, `${taken} boxes were taken out, and ${back} of the ${others} others keep their answers`);
 });
 
 test(`${RUNS} random equations: every one passes the page's gate unchanged and has words`, () => {
