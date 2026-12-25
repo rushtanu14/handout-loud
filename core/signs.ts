@@ -27,17 +27,19 @@ export const SAID = /(?<![\p{L}\p{N}_])[-−](?=[$£€]?\.?\d)/gu;
 /** Numbers, lone letters and signs, with no word between them: "1, 2, 3", "x + 3", "0, 2π". */
 const isMath = (text: string) => /[\p{L}\d∞]/u.test(text) && !/\p{L}{3}/u.test(text.replace(/infinity/i, ''));
 
-const NAME: Record<string, string> = { '[': 'left bracket', ']': 'right bracket', '(': 'left parenthesis', ')': 'right parenthesis' };
-/** "[2, 5)" and "2[x + 3]", but not "[3]", "[+2]", "[A-D]" or "[p. 5-7]", which are notes beside the question. "[1, 2]" in a line without math points at a source. */
+const NAME: Record<string, string> = { '[': 'left bracket', ']': 'right bracket', '(': 'left parenthesis', ')': 'right parenthesis', '{': 'left brace', '}': 'right brace' };
+/** "2 + 3" and "5-7", but not "2, 5", "-2" or "H+" */
+const isSumOnly = (text: string) => /^[^,]*[^\s,]\s*[-−–—+×÷*/·]\s*[^\s,][^,]*$/.test(text);
+/** "[2, 5)" and "[H+]", but not "[3]", "[+2]", "[A-D]" or "[p. 5-7]", which are notes beside the question. "[1, 2]" in a line without math points at a source. */
 function brackets(found: string, before: string, after: string): string[] | undefined {
   const inside = found.slice(1, -1).trim();
   if (/^\[[^+*×÷/=<>^·]*,.*\]$/.test(found) && !MATH.test(before + after) && !/\bon\s*$/i.test(before) && !/\b(?:interval|inequality|domain|range|solution)\b/i.test(before + after)) return;
-  if (isMath(inside) && /[\p{L}\d)∞]\s*[-,+−–*×÷/=<>^·]/u.test(inside) && !/^pp?\.|^(?:\d+|\p{Lu})\s*[-–]\s*(?:\d+|\p{Lu})$/u.test(inside)) return [`${NAME[found[0]]} ${withMinus(inside)} ${NAME[found.at(-1)!]}`];
+  if (isMath(inside) && /[\p{L}\d)∞]\s*[-,+−–*×÷/=<>^·]/u.test(inside) && !isSumOnly(inside) && !/^pp?\./.test(inside)) return [`${NAME[found[0]]} ${withMinus(inside)} ${NAME[found.at(-1)!]}`];
 }
-/** "{1, 2, 3}" and "{x | x > 3}", but not "{your name}". */
+/** "{1, 2, 3}" and "{x | x > 3}", but not "{your name}" or "{2 + 3}". */
 function braces(found: string): string[] | undefined {
   const [members, rule] = withMinus(found.slice(1, -1)).split(/[|:]/).map((text) => text.trim());
-  if (isMath(found)) return [rule ? `the set of ${members} such that ${rule}` : `the set ${members}`];
+  if (isMath(found) && (rule || !isSumOnly(members))) return [rule ? `the set of ${members} such that ${rule}` : `the set ${members}`];
 }
 const withMinus = (math: string) => math.replace(/[-–—]/g, '−');
 
@@ -90,28 +92,41 @@ const RULES: [sign: RegExp, words: (found: string, before: string, after: string
   [/(?<=(?<![\p{L}:\\])\p{Lu}\s?)\\(?=\s?\p{Lu}(?!\p{L}))/gu, () => ['without']], // A \ B
 ];
 
+/** A bracket, or the words that took its place. */
+const BRACKET = new RegExp(`[()[\\]{}]|\\b(?:${Object.values(NAME).join('|')})\\b`, 'g');
+const kindOf = (half: string) => (NAME[half] ?? half).split(' ')[1];
 /**
- * Round brackets without which the words say another sum: "2 × (4 + 3)" is heard as "2 times 4 plus 3". The same goes for "3(x + 2)", "24 ÷ (4 × 2)", "5(3) =" and
- * "f(-3)", but not for "(4 + 3) = 7", "(5 × 2) + 1", "f(x)", "v(m/s)", "A+ (97-100)" or "(page 4)".
+ * Brackets without which the words say another sum: "2 × (4 + 3)" is heard as "2 times 4 plus 3". The same goes for "3(x + 2)", "24 ÷ (4 × 2)", "5(3) =", "f(-3)" and
+ * "2 × [3 + (4 - 1)]", but not for "(4 + 3) = 7", "(5 × 2) + 1", "f(x)", "v(m/s)", "A+ (97-100)" or "(page 4)".
  */
 function groupings(text: string): Lost[] {
-  return Array.from(text.matchAll(/(\(|\bleft parenthesis\b)([^()]{1,60}?)(\)|\bright parenthesis\b)/g)).flatMap(({ 0: found, 1: left, 2: inside, 3: right, index: from }) => {
-    const to = from + found.length;
+  const flat = text.split(''); // with nothing in the pairs that are done, so that only the signs around them count
+  const open: { left: string; from: number; start: number }[] = [];
+  const all = Array.from(text.matchAll(BRACKET)).flatMap(({ 0: right, index: end }): Lost[] => {
+    const to = end + right.length;
+    if (/^(?:[([{]|left)/.test(right)) return open.push({ left: right, from: end, start: to }), [];
+    const { left = '', from = 0, start = 0 } = open.pop() ?? {};
+    if (kindOf(left) !== kindOf(right) || end - start > 60 || !isMath(text.slice(start, end))) return [];
+    const inside = flat.slice(start, end).join('');
     const [before, after] = [text.slice(Math.max(0, from - 30), from), text.slice(to, to + 30)];
+    flat.fill(' ', from, to).splice(from, 1, '('), flat.splice(to - 1, 1, ')');
+    const round = kindOf(left) === 'parenthesis';
+    if (!round && /[|:;]|,(?!\d{3})/.test(inside)) return []; // "{x - 1, x + 1}"
     const factor = /(?:[\d)\]}²³]|(?<!\p{L})(?:\p{L}|sin|cos|tan|log|ln))$/u.test(before) && !LABEL.test(before.replace(/\d+$/, '')); // it touches what it is times
     const [low, high] = /^\s*(\d+)\s*[-–]\s*(\d+)\s*$/.exec(inside)?.slice(1).map(Number) ?? [];
     let matters = false;
-    if (/^\s*[-−–]?\s?\d+(?:\.\d+)?\s*$/.test(inside)) // "5(3) =", "f(-3)"
-      matters = (factor || after[0] === '(') && (/[-−–]/.test(inside) || (/[\d)]$|^$/.test(before.slice(-1)) || after[0] === '(') && /[=+×÷]/.test(text));
+    if (/^\s*[-−–]?\s?\d+(?:\.\d+)?\s*$/.test(inside)) // "5(3) =", "f(-3)", but not "2 [3]"
+      matters = round && (factor || after[0] === '(') && (/[-−–]/.test(inside) || (/[\d)\]}]$|^$/.test(before.slice(-1)) || after[0] === '(') && /[=+×÷]/.test(text));
     else if (/[\p{L}\p{N})\uFFFC]\s*[-−–—+]\s*[\p{L}\p{N}(.√\uFFFC]/u.test(inside)) // "2 × (4 + 3)", "10 - (4 + 3)", "(x + 2)(x - 1)"
-      matters = /[×÷*·⋅/]\s*$|[\d)]\s+x\s+$/.test(before) || (!(low < high) && (factor || /(?<!\p{Lu})[-−–—+]\s*$/u.test(before) || /^(?:\s*[×÷*·⋅/]|\s+x\s+[\d(]|[\p{L}\d(])/u.test(after) || (/\d\s$/.test(before) && /=/.test(after))));
-    else if (/\d\s*[×÷*·⋅/]|[×÷*·⋅/]\s*\d/.test(inside)) // "24 ÷ (4 × 2)"
+      matters = /[×÷*·⋅/]\s*$|[\d)\]}]\s+x\s+$/.test(before) || (!(low < high) && (factor || /(?<!\p{Lu})[-−–—+]\s*$/u.test(before) || /^(?:\s*[×÷*·⋅/]|\s+x\s+[\d([{]|[\p{L}\d([{])/u.test(after) || (/\d\s$/.test(before) && /=/.test(after))));
+    else if (/[\d)]\s*[×÷*·⋅/]|[×÷*·⋅/]\s*[\d(]/.test(inside)) // "24 ÷ (4 × 2)"
       matters = factor || /[÷/]\s*$/.test(before) || (/[×*·⋅]\s*$/.test(before) && !/[÷/]/.test(inside));
-    if (!matters || !isMath(inside)) return [];
-    if (left === '(' && right === ')' && !inside.includes('\uFFFC')) return [{ from, to, words: [] }];
+    if (!matters) return [];
+    if (NAME[left] && NAME[right] && !text.slice(start, end).includes('\uFFFC')) return [{ from, to, words: [] }];
     // No equation reaches over a blank, so there each bracket is put in words.
-    return [...(left === '(' ? [{ from, to: from + 1, words: [NAME['(']] }] : []), ...(right === ')' ? [{ from: to - 1, to, words: [NAME[')']] }] : [])];
+    return [...(NAME[left] ? [{ from, to: start, words: [NAME[left]] }] : []), ...(NAME[right] ? [{ from: end, to, words: [NAME[right]] }] : [])];
   });
+  return all.sort((a, b) => a.from - b.from || b.to - a.to); // the outer ones first
 }
 
 /** Shapes that a voice passes over, and what to call them. It does say □, ■, △, • and 🍎. */
@@ -169,6 +184,8 @@ export function lostSigns(text: string): Lost[] {
   const add = (one: Lost) => {
     if (!taken.subarray(one.from, one.to).includes(1)) taken.fill(1, one.from, one.to), out.push(one);
   };
+  const groups = groupings(text);
+  for (const one of groups) if (text[one.from] !== '(') add(one); // "3 × [4 + 6]" is no interval, and "{2 + 3} × 4" no set
   for (const [sign, meaning] of RULES) {
     for (const { 0: found, index: from } of text.matchAll(sign)) {
       const to = from + found.length;
@@ -176,7 +193,7 @@ export function lostSigns(text: string): Lost[] {
       if (words) add({ from, to, words });
     }
   }
-  for (const one of [...groupings(text), ...shapes(text)]) add(one);
+  for (const one of [...groups, ...shapes(text)]) add(one);
   return out.sort((a, b) => a.from - b.from);
 }
 
@@ -212,7 +229,7 @@ const HARMLESS: [left: RegExp, right: RegExp][] = [
   [/\(\d{3}\)\s?\d{3}\s?$/, /^/],
   [/(?<!\d)\d$/, /^[a-e](?!\p{L})/u],
 ];
-const UNIT = String.raw`(?:\s?%|\s?°\s?[CF]?|\s\p{L}{1,2}|\p{L}{2})?`;
+const UNIT = String.raw`(?:\s?%|\s?°\s?[CF]?|(?:\s\p{L}{1,2}|\p{L}{2})\.?)?`;
 const [LOW, HIGH] = [new RegExp(String.raw`(?<![\p{L}\d:/.,-])${AMOUNT}${UNIT}\s?$`, 'u'), new RegExp(String.raw`^\s?${AMOUNT}(?!\d*(?:st|nd|rd|th)\b)${UNIT}(?![\p{L}\d:/])`, 'u')];
 
 /** What a dash may mean between two things where no other sign tells, the likeliest first: "12 – 5 apples", "pages 5 - 7", "Factor x - 3." Nothing where nobody misses it. */

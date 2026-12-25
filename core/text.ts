@@ -89,7 +89,7 @@ export const clip = (text: string, words = 10) => {
 };
 /** The sentence around a place in a line, or the words next to it when that is a long one. */
 export function clipAround(text: string, at: number): string {
-  const { 0: sentence, index } = Array.from(text.matchAll(/.+?(?:[.?!]+(?=\s)|$)/gsu)).find((m) => m.index + m[0].length > at)!;
+  const { 0: sentence, index } = Array.from(text.matchAll(/.+?(?:[.?!]+(?=\s)(?<!\d\s?\p{Ll}{2,3}\.(?!\s+\p{Lu}))|$)/gsu)).find((m) => m.index + m[0].length > at)!; // not after "3 in."
   const words = sentence.trim().split(/\s+/);
   const before = sentence.slice(0, at - index).trim().split(/\s+/).length;
   const from = words.length > 10 ? Math.max(0, before - 5) : 0;
@@ -116,7 +116,7 @@ export interface TypedMath {
 /** Where the first bracket without its other half stands, or -1. */
 function lone(text: string): number {
   const open: number[] = [];
-  for (let at = 0; at < text.length; at++) if (text[at] === '(') open.push(at); else if (text[at] === ')' && open.pop() === undefined) return at;
+  for (let at = 0; at < text.length; at++) if (/[([{]/.test(text[at])) open.push(at); else if (/[)\]}]/.test(text[at]) && open.pop() === undefined) return at;
   return open[0] ?? -1;
 }
 const closes = (text: string) => lone(text) < 0;
@@ -125,7 +125,7 @@ const SMALL_BESIDE = new RegExp(`(?:(?<!\\p{L})(?:\\p{L}{1,2}|${NAMES}|units?)|[
 const ELEMENT = String.raw`[A-Z][a-z]?\d*`;
 /** "H₂O", "2Al₂(SO₄)₃", "CO₂(g)" and "O₂" */
 const FORMULA = new RegExp(String.raw`^\(?\d*(?:(?:${ELEMENT}|\((?:${ELEMENT})+\)\d*){2,}|(?:[HNOFI]|Cl|Br)2|O3)(?:\((?:s|l|g|aq)\))?\)?$`);
-/** Where a raised or lowered number or letter starts that makes other math of what stands before it. "9th" and "Ca²⁺" are heard right, and so are "H₂O" and "vitamin B₁₂". */
+/** Where a raised or lowered number or letter starts that makes other math of what stands before it. "9th" and "Ca²⁺" are heard right, and so are "H₂O" and "vitamin B₁₂", but "SO₄²⁻" is heard as "SO42". */
 function smallMath(parts: Part[]): number[] {
   const text = flatText(parts);
   const lowered = (p: Part, what: RegExp) => p.type === 'text' && p.script === 'sub' && what.test(p.text.trim());
@@ -134,7 +134,7 @@ function smallMath(parts: Part[]): number[] {
     const at = startOf(parts, k);
     const before = text.slice(0, at);
     if (p.type !== 'text' || !p.script || !SMALL_BESIDE.test(before)) return [];
-    if (p.script === 'sup') return /^\s*(?:st|nd|rd|th|er|re|e|\d*[+−-])?\s*$/.test(p.text) ? [] : [at];
+    if (p.script === 'sup') return /^\s*(?:st|nd|rd|th|er|re|e|\d*[-+−–—])?\s*$/.test(p.text) && !(/^\d/.test(p.text) && lowered(parts[k - 1], /\d$/)) ? [] : [at];
     const formula = chemistry && FORMULA.test(/[\p{L}\d()]*$/u.exec(before)![0] + /^[\p{L}\d()]*/u.exec(text.slice(at))![0]);
     const name = /(?<![\p{L}\d])\p{Lu}$/u.test(before) && !/[=+×÷·<>≤≥]/.test(text); // "R₂" is heard as "R2"
     return lowered(p, /^(?:\d{1,3}|\p{L}|[\p{L}\d][-−–+][\p{L}\d])$/u) && !formula && !name && !/vitamin/i.test(text) ? [at] : [];
@@ -178,15 +178,16 @@ function pieces(text: string, math: string, places: number[]): [start: number, e
     let { start } = words[first];
     let end = words[last].end - (/(?<![.,;:?!])[.,;:?!]+$/.exec(words[last].word)?.[0].length ?? 0);
     // Quotes and brackets around the math are no part of it, as in "Volume (in cm³)", but those of "length × (4 + 3)" are.
-    for (let was = ''; was !== text.slice(start, end) && !(start === place && text[place] === '('); ) {
+    for (let was = ''; was !== text.slice(start, end) && !(start === place && /[([{]/.test(text[place])); ) {
       was = text.slice(start, end);
       const [inside, left, right] = [was.slice(1, -1), was.slice(1), was.slice(0, -1)];
-      if (/^["“”]/.test(was) || (was[0] === '(' && (closes(left) || (was.endsWith(')') && closes(inside))))) start++;
-      if (/["“”]$/.test(was) || (was.endsWith(')') && (closes(right) || (was[0] === '(' && closes(inside))))) end--;
+      const [opens, ends] = [/^[([{]/.test(was), /[)\]}]$/.test(was)];
+      if (/^["“”]/.test(was) || (opens && (closes(left) || (ends && closes(inside))))) start++;
+      if (/["“”]$/.test(was) || (ends && (closes(right) || (opens && closes(inside))))) end--;
     }
     // Nor is the half of a pair that a blank cuts in two: "5 × (10 + 3) = (5 × ____)" ends at the "=".
     const half = start + lone(text.slice(start, end));
-    if (half > place && text[half] === '(' && /^\s?\uFFFC/.test(text.slice(end))) end = start + text.slice(start, half).trimEnd().length;
+    if (half > place && /[([{]/.test(text[half]) && /^\s?\uFFFC/.test(text.slice(end))) end = start + text.slice(start, half).trimEnd().length;
     out.push([start, end]);
   }
   return out;
@@ -197,27 +198,34 @@ export function typedMath(parts: Part[]): TypedMath[] {
   const text = flatText(parts);
   const places = [...Array.from(text.matchAll(/(?:sqrt|√)\s?\(/g), (m) => m.index), ...lostSigns(text).flatMap(({ from, words }) => (words.length ? [] : [from])), ...smallMath(parts)];
   if (!places.length) return [];
-  const math = parts.map((p) => (p.type !== 'text' ? '\uFFFC' : p.script ? p.text.replace(/\p{L}/gu, (letter) => '0'.repeat(letter.length)) : p.text)).join(''); // a raised letter makes no word with the letter before it
+  const math = parts.map((p) => (p.type !== 'text' ? '\uFFFC' : p.script ? p.text.replace(/\p{L}|[-−–—+]$/gu, (all) => '0'.repeat(all.length)) : p.text)).join(''); // a raised letter makes no word with the letter before it, and the sign of an ion takes nothing after it
   return pieces(text, math, places).map(([start, end]) => {
     const [endPart, endOffset] = placeOf(parts, end - 1);
     return { text: text.slice(start, end), start, end, from: placeOf(parts, start), to: [endPart, endOffset + 1] };
   });
 }
 
-/** What counts as a number beside a dash, as a blank does: a lone "?", a shape or a small picture, the signs in "½", "x⁴", "90%", "25¢", "f'(2)" and "5! -", and words such as "tens" in "8 tens - 5 tens" and "squared" in "x squared - 9 = 0". */
-const NUMBERS = /[■-◿★☆⬤♡\p{Extended_Pictographic}\uFE0F¼-¾⅐-⅞⁰-ₜ%∞'’′″∠∆˚$£€¢_]|(?<!\S)\?(?!\S)|!(?=\s?[-−–—+=×÷*/])|(?<=\d\s?)\p{Ll}{3,}|\b(?:squared|cubed|times|plus|factorial|prime)\b/gu;
+/** What counts as a number beside a dash, as a blank does: a lone "?", a shape or a small picture, the signs in "½", "x⁴", "90%", "25¢", "f'(2)" and "5! -", the point in "3 in. - 2 in.", and words such as "tens" in "8 tens - 5 tens" and "squared" in "x squared - 9 = 0". */
+const NUMBERS = /[■-◿★☆⬤♡\p{Extended_Pictographic}\uFE0F¼-¾⅐-⅞⁰-ₜ%∞'’′″∠∆˚$£€¢_]|(?<!\S)\?(?!\S)|!(?=\s?[-−–—+=×÷*/])|(?<=\d\s?(?:in|ft|yd|mi|lbs?|oz|pts?|qts?|gal|hrs?|min|sec|[ckm]?m|k?g|m?L))\.(?=\s?[-−–—+=×÷\d])|(?<=\d\s?)\p{Ll}{3,}|\b(?:squared|cubed|times|plus|factorial|prime)\b/gu;
 /** The dashes of a line that a voice passes over. */
 function dashesIn(parts: Part[]): Lost[] {
   const text = flatText(parts);
+  // The raised dash of "Cl⁻" and "SO₄²⁻" can only be the minus of an ion.
+  const ions = parts.flatMap((p, k): Lost[] => {
+    if (p.type !== 'text' || p.script !== 'sup' || !/^\s?\d*[-–—]\s*$/.test(p.text)) return [];
+    const at = startOf(parts, k);
+    const from = at + p.text.search(/[-–—]/);
+    return /[\p{L}\d)\]]/u.test(text[at - 1] ?? '') ? [{ from, to: from + 1, words: ['minus'], minus: true }] : [];
+  });
   const math = text.replaceAll('\uFFFC', '0').replace(NUMBERS, (all) => '0'.repeat(all.length)).replaceAll('≈', '=').replace(/["“”]/g, ' ');
   // The real minus signs count too, so the pieces stay the same when one dash after the other becomes one.
   const places = Array.from(math.matchAll(/\S+/g)).flatMap(({ 0: word, index }) => (/[-−–—]/.test(word) && mathy(word.replace(/[;:?!]+$/, '')) ? [index + word.search(/[-−–—]/)] : []));
-  if (!places.length) return [];
+  if (!places.length) return ions;
   const said = new Set(parts.flatMap((p, k) => {
     const start = startOf(parts, k);
     return p.type === 'text' ? Array.from(p.text.matchAll(SAID), (m) => start + m.index) : [];
   }));
-  return pieces(text, math, places).flatMap(([start, end]) => lostDashes(text, start, end)).filter(({ from }) => !said.has(from));
+  return [...ions, ...pieces(text, math, places).flatMap(([start, end]) => lostDashes(text, start, end)).filter(({ from }) => !said.has(from) && !ions.some((ion) => ion.from === from))];
 }
 
 /** The words around a part that are reworded together, as [first, one past the last]. A bold or coloured word belongs to its sentence. */
@@ -239,7 +247,7 @@ export function lostIn(parts: Part[]): Lost[] {
   // In math with raised letters the dash still goes to the voice, which may pause there. The equation brings the minus.
   const covered = new Uint8Array(text.length);
   for (const { from, to } of signs) covered.fill(1, from, to);
-  for (const { start, end } of typedMath(parts)) if (!signs.some(({ from }) => text[from] === '(' && from >= start && from < end)) covered.fill(1, start, end);
+  for (const { start, end } of typedMath(parts)) if (!signs.some(({ from }) => /[([{]/.test(text[from]) && from >= start && from < end)) covered.fill(1, start, end);
   return [...signs, ...dashesIn(parts).filter(({ from }) => !covered[from])].sort((a, b) => a.from - b.from);
 }
 

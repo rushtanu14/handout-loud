@@ -20,7 +20,7 @@ const RUNS = 300;
 before(() => startSpeech());
 
 const HOSTILE = ['<script>alert(1)</script>', '"><img src=x onerror=alert(1)>', '</textarea></main><h1>', "' onfocus='alert(1)", '<!--', ']]>', '&lt;b&gt;', 'javascript:alert(1)', '${alert(1)}', '</style><style>*{}', '<math><mi>', '\\u003cb>', 'data-name'];
-const WORDS = ['What', 'Explain', 'why', 'the', 'river', 'x', '=', '12', 'cell?', 'Name:', '1.', 'a)', 'B.', 'Solve', 'speed.', 'red line', 'true or false', '(', '-', '~p', '4 · 3', '[2, 5)', '{1, 2}', 'x^2', '|y|', '|', '[3]', '8 - 3 =', '12 – 5', '2 × (4 + 3) =', 'width × (4 + 3)', '5!', '★ + 5 =', 'How many ●●●', 'AB || CD', '|||| |', '℃.'];
+const WORDS = ['What', 'Explain', 'why', 'the', 'river', 'x', '=', '12', 'cell?', 'Name:', '1.', 'a)', 'B.', 'Solve', 'speed.', 'red line', 'true or false', '(', '-', '~p', '4 · 3', '[2, 5)', '{1, 2}', 'x^2', '|y|', '|', '[3]', '8 - 3 =', '12 – 5', '2 × (4 + 3) =', 'width × (4 + 3)', '[5 - (2 + 1)] × 2 =', '5!', '★ + 5 =', 'How many ●●●', 'AB || CD', '|||| |', '℃.'];
 
 function sheet(seed: number) {
   let state = seed + 1;
