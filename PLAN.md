@@ -26,13 +26,13 @@ student can complete.
   description, math typed as text, pictures that are really equations, bold text posing as a heading, directions that rely
   on color, position, how words look or a pen, a title where the names of the columns should be, lines a), b), c) that may
   be choices or parts.
-- One list decides what is missing: the spots, the lines that ask something and have no box, and the parts of the file that could
-  not be read. A sheet with no place to answer is on it too, until a line gets a box or the teacher says that they only read it.
-  The sheet, the end and the start page go by it, and nothing is called ready while something is on it.
 - Two piles. What is certain takes one press, and each kind can be heard before and after: the answer boxes, typed math whose
   raised letters are in the file, minus signs, and headings. The rest asks the teacher, one spot at a time, in a form that hangs
   from the strip it is about.
 - A line or a table that is no place to answer can lose its boxes, and get them back.
+- One list decides what is missing: the spots, the lines that ask something and have no box, and the parts of the file that could
+  not be read. A sheet with no place to answer is on it too, until a line gets a box or the teacher says that they only read it.
+  The sheet, the end and the start page go by it, and nothing is called ready while something is on it.
 - The light goes off: the same worksheet as a black screen and a voice. The teacher answers a question by ear, and finds the
   answer in ink on the page when the light comes back.
 - The finished page is there to try before it is saved.

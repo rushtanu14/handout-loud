@@ -71,8 +71,7 @@ function equation(block: Block, { code, part, found }: Problem): Fix | undefined
 }
 
 /** Everything a blind student would miss, in two piles. `left` are the problems that the teacher left as they are, by the number of their line. */
-export function groupsOf(worksheet: Worksheet, boxes: Boxes, left: (line: number, problem: Problem) => boolean = () => false): { sure: Group[]; yours: { path: Path; problem: Problem }[] } {
-  const { blocks } = review(worksheet);
+export function groupsOf(worksheet: Worksheet, boxes: Boxes, left: (line: number, problem: Problem) => boolean = () => false, { blocks } = review(worksheet)): { sure: Group[]; yours: { path: Path; problem: Problem }[] } {
   const spots = blocks.flatMap(({ path: line, problems }, i) =>
     problems.filter((problem) => problem.code !== 'blank' && !left(i, problem)).map((problem) => { // every blank has its box
       const { at: path = line, code, suggest: level = 1 } = problem;

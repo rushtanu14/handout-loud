@@ -22,10 +22,10 @@ const ASK: Partial<Record<ProblemCode, string>> = {
 
 /** What to do in Word where this page has no form for it. */
 const ADVICE: Partial<Record<ProblemCode, string>> = {
+  "not-read": "If the student needs it, write it out on a line of the page",
   "table-merged": "If you can, split the joined cells",
   "text-box": "Check that the words make sense at this point. If they do not, move them out of the box",
   "outside-page": "If the student needs it, move it to a line of the page itself",
-  "not-read": "If the student needs it, write it out on a line of the page",
 };
 
 const LEVELS = ["the title", "a main part", "inside a part", "", "", ""];

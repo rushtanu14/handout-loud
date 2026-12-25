@@ -81,7 +81,7 @@ export function useBench(open: Open) {
     const spots = [...(its.get(-1) ?? []).map(spotOf), ...spotsIn(stops)];
     const lines = new Set<object>(byHand.map(({ path }) => blockAt(sheet, path)));
     const waiting = new Map([...boxes].filter(([key]) => !lines.has(key)));
-    const sure = groupsOf(sheet, waiting, isLeft).sure.filter(({ kind }) => kind !== "boxes" || !given);
+    const sure = groupsOf(sheet, waiting, isLeft, { blocks, file }).sure.filter(({ kind }) => kind !== "boxes" || !given);
     const certain = new Set(sure.flatMap(({ spots }) => spots.flatMap(({ path, problem }) => (problem ? [keyOf(path[0], problem)] : []))));
     return {
       stops,

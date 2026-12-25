@@ -30,15 +30,9 @@ export function missingIn(sheet: Worksheet, found: ReturnType<typeof review>, st
     ]),
   ];
   const settled = new Set(steps.flatMap(({ path: [line = -1], fix, problem }) => (problem && !fix ? [keyOf(line, problem)] : [])));
-  // The same words in the header and in the footer are one thing to do.
-  const once = new Map(all.map((one) => [keyOf(one.line, one.problem), one]));
-  const { missing = [], asIs = [] } = Object.groupBy(once, ([key]) => (settled.has(key) ? "asIs" : "missing"));
-  return {
-    missing: missing.map(([, one]) => one),
-    /** What the teacher left as it is. That settles it, and the finish still names it. */
-    asIs: asIs.map(([, one]) => one),
-    notes,
-  };
+  const { missing = [], asIs = [] } = Object.groupBy(all, ({ line, problem }) => (settled.has(keyOf(line, problem)) ? "asIs" : "missing"));
+  /** `asIs` is what the teacher left as it is. That settles it, and the finish still names it. */
+  return { missing, asIs, notes };
 }
 
 /** What the Word copy still holds and the student page does not, in a sentence for the teacher. */

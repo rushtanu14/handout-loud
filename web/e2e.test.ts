@@ -855,7 +855,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 110_000 }, () => {
       assert.deepEqual(await names(), all.slice(-1)); // and the box that stays keeps its name
       await page.getByRole("heading", { name: "The student page is ready" }).waitFor();
       await goOn(page);
-      for (const stop of ["1", "2"]) {
+      for (const stop of ["1", "2.1"]) {
         await page.locator(`[data-stop="${stop}"]`).click();
         await button(page, "Give the boxes back").click();
         await none.waitFor();

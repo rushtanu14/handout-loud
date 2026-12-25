@@ -49,18 +49,17 @@ question are the same.
 - Blanks that nobody hears, and signs that are left out, such as ~ and [ ].
 - Pictures with no description, and pictures that are really equations.
 - Math typed as text, such as x² where the 2 is only a small letter.
+- Lines that ask something and have no place to answer, a sheet that has none at all, and parts of the file that could not be
+  read.
 - Bold lines that look like headings and are none, and tables whose first row is a title.
 - Directions that need sight or a pen: "the red line", "the graph on the right", "the underlined word", "circle the verb". It
   finds many of them, not all.
-- Lines that ask something and have no place to answer, a sheet that has none at all, and parts of the file that could not be
-  read.
 
 ### What one press can fix
 
 One press is only for what is certain, because a blind student cannot see that the paper said something else.
 
 - **Answer boxes** for each blank, each empty table cell and each open question that is found.
-- **Minus signs** for a hyphen or a dash in a sum, as in "12 - 5 = ____". Where it may mean "to", the teacher is asked.
 - **Equations** where the raised letters are in the file, as in "x² - 5x + 6 = 0" or "9.8 m/s²". Math with a typed ^, with a /
   that is not part of a unit, or with a root stays with the teacher, because "3^x+1" can be read in two ways.
 - **Headings** for a short bold line that can be nothing else, such as "Part B". Never for a name line, a question, an order

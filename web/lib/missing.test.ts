@@ -31,9 +31,9 @@ test("what could not be read is missing, and what Word hides is only a note", ()
   const sheet = {
     ...lines("1. Write 3/4 as a decimal: ____"),
     lost: ["drop-down choices: mitosis, meiosis", "symbol F0D4 in font Webdings"],
-    elsewhere: [["hidden text", "0.75"], ["white text", "three quarters"], ["header", "Period 3, in the file's hidden text: 2"], ["footer", "Period 3, in the file's hidden text: 2"], ["footer", "Page 1"]] as [string, string][],
+    elsewhere: [["hidden text", "0.75"], ["white text", "three quarters"], ["header", "Period 3, in the file's hidden text: 2"], ["footer", "Page 1"]] as [string, string][],
   };
-  assert.deepEqual(list(sheet), ["not-read", "not-read", "outside-page", "outside-page"]); // the same words in two places are one thing to do
+  assert.deepEqual(list(sheet), ["not-read", "not-read", "outside-page", "outside-page"]);
   assert.deepEqual(missing(sheet).notes.map(({ found }) => found), ["0.75", "three quarters"]);
 });
 
