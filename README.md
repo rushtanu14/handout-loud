@@ -16,6 +16,9 @@ All of it happens in your browser. There is no account and no upload. It was mad
 
 Open <https://handout-loud.vercel.app> and press "Try the sample". There is nothing to install.
 
+Or watch [the film](https://youtu.be/D7WV6-6l0KA) (3 minutes). There is also [a spoken version](https://youtu.be/jvbTeVh4oBI), where a
+voice says what is on the screen, for people who cannot see it.
+
 To run it on your own computer, you need [Node 24](https://nodejs.org):
 
 ```sh
