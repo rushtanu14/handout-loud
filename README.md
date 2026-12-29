@@ -257,9 +257,9 @@ These each do part of this, and may suit you better:
 ## AI use
 
 The code, the tests, the texts, the design, the pictures, the sample worksheet, the film and its music were made with Claude
-Code. It made every commit that names Claude as its author, often with several helpers at once, which is where the many merges
-come from. The testers, readers, reviewers and designers in the commit messages were such helpers. The app itself uses no
-language model.
+Code. It made every commit that names Claude as its author, and on December 29, 2026, those were all of them. Often several
+helpers worked at once, which is where the many merges come from. The testers, readers, reviewers and designers in the commit
+messages were such helpers. The app itself uses no language model.
 
 Work began on December 23, 2026. The first commit, "base", holds the draft of that first night, from before Git
 was used.
