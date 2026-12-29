@@ -6,10 +6,11 @@ const LIMITS: [string, ReactNode][] = [
   [
     "It is a close preview, not a screen reader.",
     <>
-      The words come close to NVDA at its default settings. When the real NVDA read two test pages, 108 of 138 lines were the
-      same, word for word. Tables, lines with open spots, commas and quotation marks were not counted. Nobody blind has tried it
-      yet. Other screen readers differ. JAWS, for one, may say the underscores of a blank, but that still gives the student no
-      place to write. If you use a screen reader, please{" "}
+      The words come close to NVDA at its default settings. When the real NVDA read two test pages in Chrome, 108 of 138 lines
+      were the same, word for word. Tables, lines with open spots, commas, quotation marks and what NVDA adds around a line, such
+      as "out of edit", were not counted. Nobody blind has tried it yet, and no teacher has either. Other screen readers differ.
+      JAWS, for one, may say the underscores of a blank, but that still gives the student no place to write. If you use a screen
+      reader, please{" "}
       <a href="https://github.com/rushtanu14/handout-loud/issues" className="underline underline-offset-4">
         say on GitHub what it gets wrong
       </a>

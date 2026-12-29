@@ -105,7 +105,7 @@ One press is only for what is certain, because a blind student cannot see that t
 ## How close is it to a screen reader?
 
 Close, and not the same. On December 29, 2026, the real NVDA (2026.3.2, in Chrome) read two pages made with it, and 108 of 138
-lines were the same, word for word. Nobody blind has tried it yet. If you use a screen reader, please
+lines were the same, word for word. Nobody blind has tried it yet, and no teacher has either. If you use a screen reader, please
 [open an issue](https://github.com/rushtanu14/handout-loud/issues) and say what it gets wrong.
 
 - The rules for text follow the published defaults of NVDA, a free screen reader for Windows.
@@ -124,8 +124,8 @@ node core/compare.ts ../MathCAT ../texmath
 ```
 
 **Asking NVDA itself.** That needs Windows, and GitHub lends a Windows machine to public projects. What NVDA said is in
-[proof/nvda.json](proof/nvda.json). Tables, lines with faults, commas and quotation marks are not counted. Of the 30 lines that were
-not the same:
+[proof/nvda.json](proof/nvda.json). Tables, lines with faults, commas, quotation marks and what NVDA adds around a line, such as
+"out of edit", are not counted. Of the 30 lines that were not the same:
 
 - 13 are equations. NVDA says "is equal to" and "3 fourths" where this app says "equals" and "three fourths".
 - In 9, NVDA hands a sign such as the "-" in "8 - 3" to its voice as it is, and this app leaves it out.
