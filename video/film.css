@@ -59,8 +59,9 @@ iframe { display: block; border: 0; }
 .file i::after { width: 60%; }
 
 .made { position: absolute; left: 0; right: 0; bottom: 58px; z-index: 30; text-align: center; font-size: 42px; line-height: 1.32; font-weight: 600; }
-.made b { display: block; margin-bottom: 14px; }
-.night > .address { position: absolute; left: 0; right: 0; bottom: 130px; text-align: center; font-size: 56px; font-weight: 600; }
+.made b { display: block; margin-bottom: 12px; font-size: 52px; }
+/* On the dark wall, under the voice. White on the yellow domes would be hard to read. */
+.night > .address { position: absolute; left: 0; right: 0; top: 452px; text-align: center; font-size: 56px; font-weight: 600; }
 
 .opening { position: absolute; left: 80px; top: 50%; z-index: 30; transform: translateY(-54%); font-size: 72px; line-height: 1.2; font-weight: 500; letter-spacing: -0.015em; opacity: 0; }
 .opening b { display: block; margin-bottom: 14px; font-size: 132px; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; }

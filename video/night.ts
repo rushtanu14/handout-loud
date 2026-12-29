@@ -203,7 +203,7 @@ export const honest: Scene = {
     stage.className = "night";
     const edge = platform(stage);
     const glow = add(stage, `<div class="glow"></div>`);
-    if (ADDRESS) add(stage, `<p class="address">${ADDRESS}</p>`);
+    const address = add(stage, `<p class="address">${ADDRESS}</p>`);
     const say = heard(stage, "honest", 0.8, 8.4, { place: "high" });
     return (t) => {
       edge(t, (t) => ({
@@ -216,6 +216,7 @@ export const honest: Scene = {
         train: 11 + (COMES - t) * 9,
       }));
       glow.style.opacity = String(ramp(t, COMES - 0.75, 0.95, (p) => p ** 3));
+      look(address, { o: ramp(t, 5.4, 0.5, linear) }); // with "please tell me"
       say(t);
     };
   },
@@ -259,7 +260,7 @@ export const end: Scene = {
     const scrim = add(stage, `<div class="scrim"></div>`);
     const made = add(
       stage,
-      `<p class="made">${ADDRESS && `<b>${ADDRESS}</b>`}Built with TypeScript and React.<br>Code, words, film and music: made with Claude Code.</p>`,
+      `<p class="made">${ADDRESS && `<b>${ADDRESS}</b>`}Built with TypeScript and React.<br>Code, design, words, film and music: made with Claude Code.</p>`,
     );
     const yours = captions(stage, [[OFF + 0.3, 11.9, "Now try one of your own."]], "middle");
     const blink = cursor(stage, OFF + 0.9, 12);
@@ -271,8 +272,8 @@ export const end: Scene = {
         const c = path(t, [
           [0, { ex: x - 13, ey: 13, ez: z + 31, ax: x - 1, az: z, blur: 0.3, wide: 46 }],
           [1, { ex: x - 11, ey: 14, ez: z + 32, ax: x, az: z, blur: 0.3, wide: 48 }, linear],
-          [2.9, { ex: 58, ey: 96, ez: 122, ax: 62, az: 36, blur: 0.06, wide: 70 }],
-          [OFF, { ex: 66, ey: 92, ez: 118, ax: 62, az: 36, blur: 0.06, wide: 70 }, linear],
+          [2.9, { ex: 58, ey: 96, ez: 128, ax: 62, az: 42, blur: 0.06, wide: 70 }],
+          [OFF, { ex: 66, ey: 92, ez: 124, ax: 62, az: 42, blur: 0.06, wide: 70 }, linear],
         ]);
         return {
           eye: [c.ex, c.ey, c.ez],

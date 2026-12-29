@@ -51,11 +51,12 @@ const seconds = (stamp) => stamp.split(/[:,]/).reduce((sum, part, i) => sum + pa
 const taken = [...readFileSync(new URL("../film.srt", import.meta.url), "utf8").matchAll(/(\S+) --> (\S+)\n\[/g)].map(
   ([, from, to]) => [seconds(from), seconds(to)],
 );
-// If the picture shows a division, the voice says it too.
+// If the picture shows a division or a web address, the voice says it too.
 const env = new URL("../.env.local", import.meta.url);
-const { VITE_DIVISION: division } = existsSync(env) ? parseEnv(readFileSync(env, "utf8")) : {};
+const { VITE_DIVISION: division, VITE_ADDRESS: address } = existsSync(env) ? parseEnv(readFileSync(env, "utf8")) : {};
 const script = JSON.parse(readFileSync(new URL("spoken.json", import.meta.url), "utf8"));
-if (division) script[0][1] += ` ${division.replace("&", "and")}.`;
+if (division) script[0][1] = script[0][1].replace(/\.$/, `, ${division.replace("&", "and")}.`);
+if (address) script.splice(-2, 0, [167.8, `${address.replaceAll("-", " dash ").replaceAll(".", " dot ")}.`]);
 let track = new Int16Array();
 let head;
 for (const [at, text] of script) {
