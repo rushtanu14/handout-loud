@@ -277,7 +277,7 @@ export const hand: Scene = {
   length: 12,
   async build(stage) {
     const app = await screen(stage, await kept("all"), 1440, 1420, [
-      [0.3, 2.9, "The student gets a page of their own."],
+      [0.3, 2.9, "The whole class gets the same page."],
       [3.1, 7, "One file. It works offline, and with the keyboard alone."],
       [7.4, 11.7, "The Word file gets every fix except the boxes."],
     ]);

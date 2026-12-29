@@ -22,7 +22,7 @@
   [88.2, "The fixes go into a copy, and the copy is read again to check it."],
   [93.3, "The same app, another page: a biology quiz."],
   [97.8, "It even finds an answer key left on the page."],
-  [111.3, "The student gets a page of their own."],
+  [111.3, "The whole class gets the same page."],
   [114, "One file. It works offline, and with the keyboard alone."],
   [118.1, "The Word file gets every fix except the boxes."],
   [121.5, "Now the light goes off."],
