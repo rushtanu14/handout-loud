@@ -2,9 +2,9 @@
 // the name.
 import type { Light, Mat } from "../scripts/lamp-stage.ts";
 import { add, captions, heard, inOut, linear, look, path, platform, ramp, type Scene, table } from "./kit.ts";
-import { paper } from "./paper.ts";
+import { type Paper, paper } from "./paper.ts";
 
-/** Printed small at the start, where the contest asks for it. VITE_DIVISION="..." gives it when filming. */
+/** Among the first words of the film, where a contest may ask for it. VITE_DIVISION="..." gives it when filming. */
 const DIVISION: string = import.meta.env.VITE_DIVISION ?? "";
 /** Where people can try it, shown at the end once it is online. */
 const ADDRESS: string = import.meta.env.VITE_ADDRESS ?? "";
@@ -16,7 +16,10 @@ const catches = (t: number, at: number) =>
 /** The white cursor that waits for an answer. */
 function cursor(stage: HTMLElement, from: number, to: number) {
   const el = add(stage, `<i class="cursor"></i>`);
-  return (t: number) => (el.style.visibility = t >= from && t < to && (t - from) % 1.06 < 0.53 ? "visible" : "hidden");
+  return (t: number) => {
+    el.style.visibility = t >= from && t < to && (t - from) % 1.06 < 0.53 ? "visible" : "hidden";
+    return el;
+  };
 }
 
 /** The question, as the voice reads it. The sounds need to know when it is over. */
@@ -27,11 +30,12 @@ export const black: Scene = {
   length: 18,
   async build(stage) {
     stage.className = "night";
-    const small = add(stage, `<p class="division">Handout Loud${DIVISION && `<br>${DIVISION}`}</p>`);
+    const title = add(stage, `<p class="opening"><b>Handout Loud</b>${DIVISION}<i>Sound on.</i></p>`);
+    const small = add(stage, `<p class="division">Handout Loud${DIVISION && `, ${DIVISION}`}</p>`);
+    window.lines.push([0.1, 2.6, `Handout Loud.${DIVISION && ` ${DIVISION}.`}`]);
     const middle = captions(
       stage,
       [
-        [0.3, 2.4, "Sound on."],
         [12.2, 15.3, "What is your answer?"],
         [ASKED.page, 17.8, "So you hand in an empty page."],
       ],
@@ -44,7 +48,8 @@ export const black: Scene = {
     ];
     const blink = cursor(stage, 12.4, ASKED.page);
     return (t) => {
-      small.style.opacity = String(ramp(t, 0.1, 0.4) - ramp(t, 4.9, 0.4));
+      title.style.opacity = String(ramp(t, 0.05, 0.35, linear) - ramp(t, 2.35, 0.3, linear));
+      small.style.opacity = String(ramp(t, 2.9, 0.6, linear) - ramp(t, ASKED.silence - 0.5, 0.5, linear));
       middle(t);
       for (const say of said) say(t);
       blink(t);
@@ -53,7 +58,7 @@ export const black: Scene = {
 };
 
 /** One lamp over the paper, as on the start page. It points at a place, and `on` goes from 0 to 1. */
-const lampAt = (on: number, x: number, z: number, wide: number): Light => ({
+export const lampAt = (on: number, x: number, z: number, wide: number): Light => ({
   lamp: [-150, 140, 10],
   tint: [1.84 * on, 1.73 * on, 1.535 * on],
   fill: [0.3 * on, 0.29 * on, 0.285 * on],
@@ -84,28 +89,28 @@ export const lamp: Scene = {
       throw new Error(`The sample has ${others.length} other strips now, and the sounds know of ${OTHERS}.`);
     const see = table(stage, sheet);
     const edge = platform(stage);
-    add(stage, `<div class="scrim"></div>`);
     const low = captions(stage, [
       [0.9, 3.2, "On paper, it was all there."],
-      [7.4, 11.3, "Yellow marks what a blind student would miss."],
+      [7.4, 11.3, "Yellow marks spots a blind student would miss."],
       [CUT + 0.3, 14.8, "Stations do this at the edge of a platform."],
     ]);
-    const near = { x: speed.x + 5, z: speed.z + 2 };
+    const near = { x: speed.x + speed.wide / 2, z: speed.z + speed.deep / 2 };
     const words = { x: right.x + 1, z: right.z };
     return (t) => {
       see(t, (t) => {
         if (t >= CUT || t < 0.35) return null;
         const c = path(t, [
-          [0, { ex: near.x - 10, ey: 10, ez: near.z + 21, ax: near.x - 1, az: near.z, zoom: 1.6, blur: 0.3, wide: 42 }],
-          [4.8, { ex: near.x - 7, ey: 10, ez: near.z + 20, ax: near.x + 1, az: near.z, zoom: 1.6, blur: 0.3, wide: 42 }, linear],
+          // The strip on the graph stays out of the picture until it is its turn. The last picture of the film is framed like this one.
+          [0, { ex: near.x - 10.5, ey: 13, ez: near.z + 23, ax: near.x - 3, az: near.z + 3.4, zoom: 1.6, blur: 0.24, wide: 42 }],
+          [4.8, { ex: near.x - 8, ey: 13, ez: near.z + 22, ax: near.x - 1.3, az: near.z + 3.3, zoom: 1.6, blur: 0.24, wide: 42 }, linear],
           [6.2, { ex: words.x - 6, ey: 12, ez: words.z + 22, ax: words.x, az: words.z, zoom: 1.6, blur: 0.28, wide: 46 }],
           [
             7.3,
             { ex: words.x - 3, ey: 12, ez: words.z + 22, ax: words.x + 3, az: words.z, zoom: 1.6, blur: 0.28, wide: 46 },
             linear,
           ],
-          [9.8, { ex: 74, ey: 118, ez: 196, ax: 62, az: 84, zoom: 1.62, blur: 0.05, wide: 92 }],
-          [12, { ex: 80, ey: 120, ez: 193, ax: 62, az: 83, zoom: 1.62, blur: 0.05, wide: 92 }, linear],
+          [9.8, { ex: 74, ey: 124, ez: 214, ax: 62, az: 96, zoom: 1.6, blur: 0.05, wide: 98 }],
+          [12, { ex: 80, ey: 126, ez: 211, ax: 62, az: 95, zoom: 1.6, blur: 0.05, wide: 98 }, linear],
         ]);
         const rising = (mat: Mat, [from, seconds]: readonly [number, number], later = 0) => ({
           ...mat,
@@ -156,7 +161,6 @@ export const light: Scene = {
     const sheet = await paper("after");
     const { x, z } = sheet.answer!;
     const see = table(stage, sheet);
-    add(stage, `<div class="scrim"></div>`);
     const low = captions(stage, [
       [2.4, 5, "That was the graph."],
       [5.4, 8.8, "You read it without seeing it."],
@@ -165,8 +169,8 @@ export const light: Scene = {
       see(t, (t) => {
         if (t < LIT) return null;
         const c = path(t, [
-          [0, { ex: 92, ey: 88, ez: 158, ax: 84, az: 84, zoom: 1.6, blur: 0.06, wide: 62 }],
-          [3.6, { ex: 90, ey: 82, ez: 154, ax: 84, az: 83, zoom: 1.6, blur: 0.06, wide: 62 }, linear],
+          [0, { ex: 92, ey: 88, ez: 164, ax: 84, az: 91, zoom: 1.6, blur: 0.06, wide: 62 }],
+          [3.6, { ex: 90, ey: 82, ez: 160, ax: 84, az: 90, zoom: 1.6, blur: 0.06, wide: 62 }, linear],
           [6.2, { ex: x - 8, ey: 13, ez: z + 23, ax: x + 1, az: z + 2.5, zoom: 1.6, blur: 0.22, wide: 46 }],
           [9, { ex: x - 6, ey: 13, ez: z + 22, ax: x + 2, az: z + 2.5, zoom: 1.6, blur: 0.22, wide: 46 }, linear],
         ]);
@@ -184,41 +188,99 @@ export const light: Scene = {
   },
 };
 
-/** What this film cannot show yet, in the voice of those it is about. */
+/** When the train that comes at the end of these words is there. The sounds use this too. */
+export const COMES = 8.7;
+
+/** What this film cannot show yet, in the voice of those it is about, at the edge that was made for them. */
 export const honest: Scene = {
   name: "honest",
   length: 9,
   async build(stage) {
     stage.className = "night";
+    const edge = platform(stage);
+    const glow = add(stage, `<div class="glow"></div>`);
     if (ADDRESS) add(stage, `<p class="address">${ADDRESS}</p>`);
-    return heard(stage, "honest", 0.8, 8.8);
+    const say = heard(stage, "honest", 0.8, 8.4, { place: "high" });
+    return (t) => {
+      edge(t, (t) => ({
+        eye: [3 + t * 0.42, 1.02, -1.5],
+        at: [12 + t * 0.42, 1.05, 0.7],
+        zoom: 1.35,
+        blur: 0.045,
+        focus: 5,
+        lamp: 0.42 * ramp(t, 0, 0.8, linear),
+        train: 11 + (COMES - t) * 9,
+      }));
+      glow.style.opacity = String(ramp(t, COMES - 0.75, 0.95, (p) => p ** 3));
+      say(t);
+    };
   },
 };
 
+/** The name printed on a sheet, with room between its words for a strip that comes up there. */
+async function name(): Promise<Paper> {
+  const [wide, deep, unit] = [126, 64, 52]; // of paper, and pixels for each
+  const canvas = new OffscreenCanvas(wide * unit, deep * unit);
+  const brush = canvas.getContext("2d")!;
+  brush.fillStyle = "#fff";
+  brush.fillRect(0, 0, canvas.width, canvas.height);
+  brush.fillStyle = "#1a1914";
+  const print = (text: string, weight: number, size: number, spacing: number, x: number, y: number) => {
+    brush.font = `${weight} ${size * unit}px "Atkinson Hyperlegible Next Variable"`;
+    brush.letterSpacing = `${spacing * size * unit}px`;
+    brush.fillText(text, x * unit, y * unit);
+    return brush.measureText(text).width / unit;
+  };
+  await document.fonts.load('700 50px "Atkinson Hyperlegible Next Variable"');
+  await document.fonts.load('500 50px "Atkinson Hyperlegible Next Variable"');
+  const [size, left, foot, gap] = [13.4, 13, 33, 21.6];
+  const first = print("Handout", 700, size, -0.03, left, foot);
+  print("Loud", 700, size, -0.03, left + first + gap, foot);
+  print("Hear your Word worksheet before a student does.", 500, 4.35, -0.012, left + 0.5, foot + 10.4);
+  const mat = { x: left + first + 2.3, z: foot - 9.6, wide: gap - 4.6, deep: 9.8, rows: 3, many: 5 };
+  return { picture: await createImageBitmap(canvas), wide, deep, mats: [["name", mat]] };
+}
+
 /** When the light goes off again. */
-export const OFF = 6.3;
+export const OFF = 9.3;
 
 export const end: Scene = {
   name: "end",
-  length: 9,
+  length: 12,
   async build(stage) {
-    stage.className = "";
-    const el = add(
-      stage,
-      `<div class="title"><p class="name">Handout<i class="strip"></i>Loud</p><p class="line">Hear your Word worksheet before a student does.</p>${ADDRESS && `<p class="address">${ADDRESS}</p>`}<p class="made">Made with Claude Code.</p></div>`,
-    );
-    const strip = el.querySelector<HTMLElement>(".strip")!;
-    const lines = [...el.children].slice(1) as HTMLElement[];
-    const night = add(stage, `<div class="fill dark"></div>`);
-    const yours = captions(stage, [[OFF + 0.3, 8.9, "Now try one of your own."]], "middle light");
-    const blink = cursor(stage, OFF + 0.9, 9);
+    stage.className = "night";
+    const sheet = await name();
+    const [[, mat]] = sheet.mats;
+    const see = table(stage, sheet);
+    const scrim = add(stage, `<div class="scrim"></div>`);
+    const made = add(stage, `<p class="made">${ADDRESS && `<b>${ADDRESS}</b>`}Built with TypeScript and React.<br>Code, words, film and music: made with Claude Code.</p>`);
+    const yours = captions(stage, [[OFF + 0.3, 11.9, "Now try one of your own."]], "middle");
+    const blink = cursor(stage, OFF + 0.9, 12);
+    const typed = add(stage, `<p class="typed"></p>`);
     return (t) => {
-      strip.style.clipPath = `inset(0 ${100 - 100 * ramp(t, 0.2, 0.5, inOut)}% 0 0)`;
-      lines.forEach((line, i) => look(line, { y: 24 * (1 - ramp(t, 0.8 + i * 0.4, 0.6)), o: ramp(t, 0.8 + i * 0.4, 0.4) }));
-      look(el, { s: 1 + t * 0.004 });
-      night.style.visibility = t >= OFF ? "visible" : "hidden";
+      see(t, (t) => {
+        if (t >= OFF) return null;
+        const [x, z] = [mat.x + mat.wide / 2, mat.z + mat.deep / 2];
+        const c = path(t, [
+          [0, { ex: x - 13, ey: 13, ez: z + 31, ax: x - 1, az: z, blur: 0.3, wide: 46 }],
+          [1, { ex: x - 11, ey: 14, ez: z + 32, ax: x, az: z, blur: 0.3, wide: 48 }, linear],
+          [2.9, { ex: 58, ey: 96, ez: 122, ax: 62, az: 36, blur: 0.06, wide: 70 }],
+          [OFF, { ex: 66, ey: 92, ez: 118, ax: 62, az: 36, blur: 0.06, wide: 70 }, linear],
+        ]);
+        return {
+          eye: [c.ex, c.ey, c.ez],
+          at: [c.ax, c.az],
+          zoom: 1.6,
+          blur: c.blur,
+          light: lampAt(1, c.ax, c.az, c.wide),
+          mats: [{ ...mat, up: ramp(t, 0.15, 0.9, inOut) }],
+        };
+      });
+      const lit = t < OFF;
+      for (const el of [scrim, made]) look(el, { o: lit ? ramp(t, 2.4, 0.6, linear) : 0 });
       yours(t);
-      blink(t);
+      typed.textContent = ADDRESS.slice(0, Math.round(ADDRESS.length * ramp(t, OFF + 1, 0.7, linear)));
+      blink(t).style.left = `${84 + typed.offsetWidth}px`;
     };
   },
 };

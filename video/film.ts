@@ -56,7 +56,10 @@ async function save(name: string, { buffer }: BufferTarget) {
 Object.assign(window, {
   kept,
   scenes: scenes.map(({ name, length }) => ({ name, length })),
-  draw: async (t: number) => (await drawScene((window.now = t))) ?? null,
+  draw: async (t: number, seen = true) => {
+    window.seen = seen;
+    return (await drawScene((window.now = t))) ?? null;
+  },
   follow,
   settle: () => {
     for (const frame of document.querySelectorAll("iframe")) frame.contentDocument?.getAnimations().forEach((a) => a.finish());
@@ -82,8 +85,8 @@ Object.assign(window, {
     await save(scene, output.target as BufferTarget);
   },
 
-  /** Joins the scenes without compressing them again, and adds the sound. */
-  async finish() {
+  /** Joins the scenes without compressing them again, and adds the sound, with a narrator if there is one. */
+  async finish(film: string, narrator: string) {
     const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
     const video = new EncodedVideoPacketSource("avc");
     output.addVideoTrack(video);
@@ -106,10 +109,10 @@ Object.assign(window, {
       }
       from += length;
     }
-    const answer = await fetch("/voice");
+    const answer = await fetch(narrator);
     await sound.add(await score(from, starts, cues, answer.ok ? await answer.arrayBuffer() : null));
     await output.finalize();
-    await save("film", output.target as BufferTarget);
+    await save(film, output.target as BufferTarget);
   },
 });
 

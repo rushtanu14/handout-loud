@@ -80,6 +80,8 @@ declare global {
     cues: Cue[];
     /** The second of the scene being drawn. */
     now: number;
+    /** Whether anybody will see this picture. A sheet of stills leaves out the slow ones that it does not keep. */
+    seen: boolean;
   }
 }
 export interface Cue {
@@ -92,9 +94,10 @@ export type Clip = keyof typeof voice;
 window.lines = [];
 window.cues = [];
 
-/** Words that arrive one after another, stay to be read, and leave together. */
+/** Words that arrive one after another, stay to be read, and leave together. Low in the picture they bring their own dark. */
 export function captions(stage: HTMLElement, lines: [from: number, to: number, text: string][], place = "low") {
   window.lines.push(...lines);
+  const dark = place === "low" && lines.length ? add(stage, `<div class="scrim"></div>`) : null;
   const shown = lines.map(([from, to, text]) => {
     const el = add(
       stage,
@@ -106,6 +109,10 @@ export function captions(stage: HTMLElement, lines: [from: number, to: number, t
     return { from, to, el, words: [...el.children] as HTMLElement[] };
   });
   return (t: number) => {
+    if (dark) {
+      const now = lines.reduce((sum, [from, to]) => sum + ramp(t, from - 0.35, 0.5, linear) - ramp(t, to - 0.25, 0.5, linear), 0);
+      dark.style.opacity = String(Math.min(1, now));
+    }
     for (const { from, to, el, words } of shown) {
       const here = t >= from && t < to;
       el.style.visibility = here ? "visible" : "hidden";
@@ -139,7 +146,7 @@ export function heard(
   };
 }
 
-/** What a camera sees is drawn 30 times a second, like film. Between two of those the picture stays. */
+/** What a camera sees, with grain that changes 30 times a second, like film. */
 function camera<View extends object>(
   stage: HTMLElement,
   open: (canvas: HTMLCanvasElement) => (view: View, frame: number) => void,
@@ -149,8 +156,9 @@ function camera<View extends object>(
   let last = "";
   return (t: number, view: (t: number) => View | null) => {
     const frame = Math.floor(t * 30 + 1e-6);
-    const now = view(frame / 30);
+    const now = view(t);
     canvas.style.visibility = now ? "" : "hidden";
+    if (!window.seen) return;
     if (now && last !== (last = JSON.stringify([frame, now]))) take(now, frame);
   };
 }
@@ -226,13 +234,18 @@ export function glide(win: Window & typeof globalThis) {
   };
 }
 
-/** Types into a field of the app a letter at a time, the way React notices. */
+/** Types into a field of the app a letter at a time, the way React notices, and leaves the cursor where the change was. */
 export function type(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
-  if (field.value === text) return;
+  const old = field.value;
+  if (old === text) return;
   const win = field.ownerDocument.defaultView!;
   const kind = field instanceof win.HTMLTextAreaElement ? win.HTMLTextAreaElement : win.HTMLInputElement;
   Object.getOwnPropertyDescriptor(kind.prototype, "value")!.set!.call(field, text);
   field.dispatchEvent(new win.Event("input", { bubbles: true }));
+  let same = 0;
+  while (same < text.length && text[same] === old[same]) same++;
+  const at = same + Math.max(0, text.length - old.length);
+  field.setSelectionRange(at, at);
 }
 
 /** The real app, in a window on the stage. */

@@ -94,7 +94,7 @@ export function Band({ bench, keys }: { bench: Bench; keys: boolean }) {
           {playing ? <PauseIcon weight="fill" className="size-6" /> : <PlayIcon weight="fill" className="size-6" />}
         </button>
         <div aria-hidden className="min-w-0 flex-1">
-          <p className="leading-tight text-band-muted">What a blind student hears</p>
+          <p className="leading-tight text-band-muted">What a blind student would hear</p>
           <p
             ref={words}
             className="relative h-[2lh] content-center-safe overflow-hidden text-[1.625rem] leading-[1.4] font-medium sheet:h-[1lh] sheet:text-[2.625rem] sheet:leading-[3.5rem] data-on:[mask-image:linear-gradient(#000_60%,transparent_115%)] sheet:whitespace-nowrap sheet:after:inline-block sheet:after:w-full sheet:[mask-image:linear-gradient(to_right,transparent,#000_var(--since,0px),#000_calc(100%-var(--on,0px)),transparent)]! sheet:data-on:[--on:7rem] sheet:data-since:[--since:3rem]"

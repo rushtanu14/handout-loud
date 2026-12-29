@@ -121,7 +121,7 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
               : `${download(new Blob([copy.bytes], { type: WORD_TYPES[ending.toLowerCase()] }), `${plain} fixed${ending}`)}. `}
             {!same && (
               <span className="font-normal">
-                The new file was read again: {right} of {lines} lines say what they should.
+                The new file was read again: {right} of {lines} lines match your sheet.
                 {right === lines && " Everything you did not fix is as it was."} Look it over in Word before you pass it on.
               </span>
             )}
@@ -207,7 +207,7 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
         )}
         <Offer
           news={saved.page}
-          about="One file that opens in any browser. The student types the answers and pastes them into Classroom or an email."
+          about="One file that opens in a browser. The student types the answers and pastes them into Classroom or an email."
         >
           <Button variant="primary" onClick={savePage}>
             Save the page for the student
@@ -223,7 +223,7 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
           about={
             unkept
               ? "This browser is not keeping what you do on this page, so closing it loses your fixes."
-              : "This worksheet and your fixes stay in this browser until you forget them or your browser clears them."
+              : "Your last 20 worksheets and their fixes stay in this browser until you forget them or your browser clears them."
           }
         >
           <div className="flex flex-wrap items-center gap-3">

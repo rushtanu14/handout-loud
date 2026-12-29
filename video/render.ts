@@ -1,10 +1,10 @@
 // Films the real app one frame at a time, so the picture is the same however busy this computer is.
 //   npm run build                first, because it films the built app
-//   npm run film                 makes film.mp4 and film.srt, in a few minutes
+//   npm run film                 makes film.mp4 and film.srt, and film-spoken.mp4 if voice/make.mjs has made its voice
 //   npm run film lamp light      films those scenes again and keeps the last version of the others
 //   npm run film look light      makes a sheet of stills from the scene called "light"
 // To add your voice, record yourself reading film.srt, save it here as voice.m4a, and make the film again.
-// VITE_DIVISION="..." prints another division at the start, VITE_ADDRESS="..." prints a web address at the end.
+// VITE_DIVISION="..." prints a division at the start, VITE_ADDRESS="..." a web address at the end. Both can stand in .env.local.
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
@@ -149,31 +149,61 @@ if (!chosen.length) throw new Error(`No scene with that name. There are: ${all.m
 
 /** The paper on the desk is a picture of the app's own page, so the camera can go from one to the other. */
 async function print() {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 1600 }, deviceScaleFactor: 8 });
-  await page.goto(`http://localhost:${PORT}/`);
-  await page.getByRole("button", { name: "Try the sample" }).first().click();
-  await page.locator("button.strip").first().waitFor();
-  await page.waitForTimeout(2600); // until the last strip has risen
-  papers.set("before", await printed(page));
-
-  // The same page when the light is on again: mended, and with the answer that was typed in the dark.
-  await page.goto(url);
-  await page.goto(`http://localhost:${PORT}${await page.evaluate<string>("kept('question 3')")}`);
-  const down = async (until: Locator) => {
-    for (let line = 0; line < 20 && !(await until.isVisible()); line++) await page.keyboard.press("ArrowDown");
+  const fresh = () => browser.newPage({ viewport: { width: 1280, height: 1600 }, deviceScaleFactor: 8 });
+  const keep = async (name: string, page: Page) => {
+    papers.set(name, await printed(page));
+    await page.close();
   };
-  await page.locator("button.strip").first().waitFor();
-  const off = page.getByRole("button", { name: /^Do question 3 with the light off/ });
-  await down(off);
-  await off.click();
-  await page.getByRole("button", { name: "Turn the voice off" }).click();
-  await down(page.getByRole("textbox"));
-  await page.keyboard.type("1.5");
-  await page.keyboard.press("Enter");
-  await page.getByRole("heading", { name: /^You answered question 3/ }).waitFor();
-  await page.waitForTimeout(1200);
-  papers.set("after", await printed(page));
-  await page.close();
+  const risen = async (page: Page) => {
+    await page.locator("button.strip").first().waitFor();
+    await page.waitForTimeout(2600); // until the last strip has risen
+  };
+  /** A worksheet with what has been done to it so far. */
+  const open = async (kept: string) => {
+    const page = await fresh();
+    await page.goto(url);
+    await page.goto(`http://localhost:${PORT}${await page.evaluate<string>(kept)}`);
+    return page;
+  };
+
+  const before = async () => {
+    const page = await fresh();
+    await page.goto(`http://localhost:${PORT}/`);
+    await page.getByRole("button", { name: "Try the sample" }).first().click();
+    await risen(page);
+    await keep("before", page);
+  };
+  /** After the one press for everything that is certain, and the other worksheet as the app finds it. */
+  const found = async (name: string, kept: string) => {
+    const page = await open(kept);
+    await risen(page);
+    await keep(name, page);
+  };
+  /** When the light is on again: mended, and with the answer that was typed in the dark. */
+  const after = async () => {
+    const page = await open("kept('question 3')");
+    const down = async (until: Locator) => {
+      for (let line = 0; line < 20 && !(await until.isVisible()); line++) await page.keyboard.press("ArrowDown");
+    };
+    await page.locator("button.strip").first().waitFor();
+    const off = page.getByRole("button", { name: /^Do question 3 with the light off/ });
+    await down(off);
+    await off.click();
+    await page.getByRole("button", { name: "Turn the voice off" }).click();
+    await down(page.getByRole("textbox"));
+    await page.keyboard.type("1.5");
+    await page.keyboard.press("Enter");
+    await page.getByRole("heading", { name: /^You answered question 3/ }).waitFor();
+    await page.waitForTimeout(1200);
+    await keep("after", page);
+  };
+  await Promise.all([
+    before(),
+    after(),
+    found("sure", "kept('sure')"),
+    found("words", "kept('question 3')"),
+    found("quiz", `kept("nothing", { name: "Cells quiz.docx", from: "/quiz.docx" })`),
+  ]);
 }
 await print();
 
@@ -223,7 +253,8 @@ async function film({ name, length }: Plan) {
   let was: { x: number; y: number; down: boolean; typed?: string } = { x: -1, y: -1, down: false };
   for (let n = 0; n < count; n++) {
     const t = n / FPS;
-    const now = await page.evaluate<typeof was | null>(`draw(${t})`);
+    const seen = !looking || Math.floor(t / every) !== Math.floor((n - 1) / FPS / every) || n === count - 1;
+    const now = await page.evaluate<typeof was | null>(`draw(${t}, ${seen})`);
     const acts = now && (now.down !== was.down || now.typed !== was.typed);
     if (now) {
       if (now.x !== was.x || now.y !== was.y) await page.mouse.move(now.x, now.y);
@@ -234,14 +265,13 @@ async function film({ name, length }: Plan) {
       was = now;
     }
     await page.clock.runFor(Math.round(((n + 1) * 1000) / FPS) - Math.round((n * 1000) / FPS));
-    if (acts) await page.evaluate(`draw(${t})`); // the camera looks at what the press opened
+    if (acts) await page.evaluate(`draw(${t}, ${seen})`); // the camera looks at what the press opened
     await page.evaluate("follow()");
     if (looking) {
       // Skipping most pictures runs faster than real time, and reading a file needs real time.
       if (["chair", "press", "sentence", "other", "hand", "again"].includes(name))
         await new Promise((done) => setTimeout(done, 15));
-      if (Math.floor(t / every) !== Math.floor((n - 1) / FPS / every) || n === count - 1)
-        stills.push({ t, picture: await shoot() });
+      if (seen) stills.push({ t, picture: await shoot() });
       continue;
     }
     const picture = await shoot();
@@ -290,17 +320,24 @@ if (!looking) {
   const page = await browser.newPage();
   page.on("pageerror", (e) => console.log(e.message));
   await page.goto(`${url}#encode`);
-  await page.evaluate("finish()");
-  await writeFile(join(here, "film.mp4"), clips.get("film")!);
-  console.log(`film.mp4, ${(clips.get("film")!.length / 1e6).toFixed(1)} MB`);
+  // The second one is for people who cannot see the first one: another voice says what stands on the screen.
+  for (const [film, narrator] of [
+    ["film", "/voice"],
+    ["film-spoken", "/voices/spoken.m4a"],
+  ]) {
+    if (narrator !== "/voice" && !existsSync(join(here, "voice/spoken.m4a"))) continue;
+    await page.evaluate(`finish("${film}", "${narrator}")`);
+    await writeFile(join(here, `${film}.mp4`), clips.get(film)!);
+    console.log(`${film}.mp4, ${(clips.get(film)!.length / 1e6).toFixed(1)} MB`);
+  }
 
   // Subtitles for wherever the film is uploaded. Without the lines in brackets they are also a script for a narrator.
   const stamp = (t: number) => new Date(t * 1000).toISOString().slice(11, 23).replace(".", ",");
   let start = 0;
-  const titles: string[] = [];
+  const said: Words["lines"] = [];
   for (const { name, length } of all) {
     const words = JSON.parse(await readFile(join(kept, `${name}.json`), "utf8")) as Words;
-    const said = words.cues.map(({ clip, at, from = 0, to = lines[clip].seconds }): Words["lines"][number] => {
+    const voiced = words.cues.map(({ clip, at, from = 0, to = lines[clip].seconds }): Words["lines"][number] => {
       const { text, marks } = lines[clip] as { text: string; marks: number[] };
       return [
         at,
@@ -311,11 +348,14 @@ if (!looking) {
           .join(" ")}]`,
       ];
     });
-    for (const [from, to, text] of [...words.lines, ...said].sort((a, b) => a[0] - b[0])) {
-      titles.push(`${titles.length + 1}\n${stamp(start + from)} --> ${stamp(start + to)}\n${text}\n`);
-    }
+    said.push(...[...words.lines, ...voiced].map(([from, to, text]): Words["lines"][number] => [start + from, start + to, text]));
     start += length;
   }
+  said.sort((a, b) => a[0] - b[0]);
+  // A player puts two lines on top of each other when both are there, so each one ends where the next begins.
+  const titles = said.map(
+    ([from, to, text], i) => `${i + 1}\n${stamp(from)} --> ${stamp(Math.min(to, said[i + 1]?.[0] ?? to))}\n${text}\n`,
+  );
   await writeFile(join(here, "film.srt"), titles.join("\n"));
 }
 await browser.close();

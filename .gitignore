@@ -5,4 +5,8 @@ dist
 *.db-wal
 video/*.mp4
 video/voice.*
+video/film.srt
+video/voice/spoken.*
+!video/voice/spoken.json
+.env*
 .claude

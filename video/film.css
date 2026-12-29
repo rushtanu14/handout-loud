@@ -15,27 +15,42 @@ html, body { overflow: clip; background: #000; }
 #stage { position: relative; width: 1920px; height: 1080px; overflow: clip; background: var(--concrete); color: var(--ink); font-family: "Atkinson Hyperlegible Next Variable", sans-serif; }
 #stage.night { background: #000; color: var(--white); }
 .fill { position: absolute; inset: 0; }
-.cover { position: absolute; inset: 0; pointer-events: none; z-index: 40; background: var(--concrete); }
-.scrim { position: absolute; left: 0; right: 0; bottom: 0; height: 400px; z-index: 5; background: linear-gradient(transparent, rgb(0 0 0 / 0.72) 55%, rgb(0 0 0 / 0.9)); }
+/* The part of the page that the lamp does not reach yet. */
+.cover { position: absolute; left: 0; top: 0; bottom: 0; width: 958px; pointer-events: none; background: linear-gradient(90deg, #080604 96%, transparent); }
+/* It begins so softly that nobody sees where. */
+.scrim { position: absolute; left: 0; right: 0; bottom: 0; height: 340px; z-index: 5; pointer-events: none; background: linear-gradient(transparent, rgb(0 0 0 / 0.03) 12%, rgb(0 0 0 / 0.13) 26%, rgb(0 0 0 / 0.34) 42%, rgb(0 0 0 / 0.58) 58%, rgb(0 0 0 / 0.74) 74%, rgb(0 0 0 / 0.84)); }
 
 .caption, .heard { position: absolute; left: 0; right: 0; z-index: 30; padding: 0 160px; text-align: center; text-wrap: balance; pointer-events: none; visibility: hidden; }
 .caption span, .heard span { display: inline-block; }
-.caption { bottom: 66px; font-size: 52px; line-height: 1.16; font-weight: 600; letter-spacing: -0.012em; }
-.caption.middle { bottom: auto; top: 50%; transform: translateY(-50%); font-size: 84px; letter-spacing: -0.02em; }
+.caption { bottom: 66px; font-size: 52px; line-height: 1.16; font-weight: 600; letter-spacing: -0.012em; text-shadow: 0 1px 3px rgb(0 0 0 / 0.5), 0 0 22px rgb(0 0 0 / 0.6); }
+/* What stands on black stands where the app puts its words in the dark, and is as large. So the question is known again. */
+.caption.middle, .heard.middle { left: 80px; right: 70px; top: 394px; bottom: auto; padding: 0; text-align: left; text-wrap: pretty; font-size: 84px; line-height: 1.2; letter-spacing: 0; }
+.caption.middle { font-weight: 700; }
 .caption.light { color: var(--white); }
-.cursor { position: absolute; left: 957px; top: 636px; width: 7px; height: 84px; background: var(--white); z-index: 30; }
+.cursor { position: absolute; left: 84px; top: 520px; width: 7px; height: 84px; background: var(--white); z-index: 30; }
+.typed { position: absolute; left: 80px; top: 511px; z-index: 30; font-size: 84px; line-height: 1.2; font-weight: 500; white-space: nowrap; }
 .dark { background: #000; z-index: 20; }
-/* What the voice says is set larger and lighter than the film's own words, so the two are never mixed up. */
-.heard { font-size: 118px; line-height: 1.1; font-weight: 400; letter-spacing: -0.02em; }
-.heard.middle { top: 50%; transform: translateY(-50%); }
-.heard.low { bottom: 62px; font-size: 84px; }
+/* What the voice says is set lighter than the film's own words, so the two are never mixed up. */
+.heard { font-weight: 500; }
+.heard.high { top: 120px; font-size: 84px; line-height: 1.1; font-weight: 400; letter-spacing: -0.02em; padding: 0 200px; text-shadow: 0 2px 26px rgb(0 0 0 / 0.75); }
+.glow { position: absolute; inset: 0; z-index: 28; background: #fff6e4; pointer-events: none; }
 
-/* The app fills the picture, and the film's words get a kerb of their own below it. */
-.view { position: absolute; left: 0; right: 0; top: 0; height: 896px; overflow: clip; background: var(--concrete); }
-.screen { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: var(--concrete); }
+/* The app lies on the desk, in the light of the one lamp. */
+.view { position: absolute; inset: 0; overflow: clip; background: #060504; }
+.world .file { z-index: 1; white-space: nowrap; font-size: 26px; }
+.world { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform-style: preserve-3d; }
+/* As dark as the table under the paper. */
+.wood { position: absolute; left: -2280px; top: -1650px; width: 6000px; height: 3750px; transform: translateZ(-14px); filter: brightness(0.34) saturate(0.8); }
+.screen { position: absolute; left: 0; top: 0; overflow: clip; border-radius: 5px; background: var(--concrete); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 10px 26px rgb(0 0 0 / 0.55), 0 50px 130px 20px rgb(0 0 0 / 0.75); }
 iframe { display: block; border: 0; }
-.kerb { position: absolute; left: 0; right: 0; bottom: 0; height: 184px; background: var(--ink); }
-.caption.kerbside { bottom: 92px; transform: translateY(50%); font-size: 50px; color: var(--white); }
+/* Without the lamp there is nothing but the page itself. */
+.view.out, .view.out .screen { background: #000; box-shadow: none; }
+.lens { position: absolute; left: 0; right: 0; height: 430px; z-index: 2; backdrop-filter: blur(var(--blur)); pointer-events: none; }
+.lens.far { top: 0; mask-image: linear-gradient(#000, transparent 72%); }
+.grain { position: absolute; inset: 0; z-index: 25; pointer-events: none; }
+.lens.near { bottom: 0; mask-image: linear-gradient(transparent 20%, #000 90%); }
+.warm { position: absolute; inset: 0; z-index: 3; pointer-events: none; mix-blend-mode: multiply; background: radial-gradient(calc(1500px * var(--wide)) calc(980px * var(--wide)) at var(--x) 440px, #fdf9f1 20%, #f3ece0 60%, #d3cabb 100%); }
+.around { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: radial-gradient(calc(1500px * var(--wide)) calc(900px * var(--wide)) at var(--x) 430px, transparent 36%, rgb(9 7 4 / 0.3) 64%, rgb(7 5 3 / 0.88) 100%); }
 
 .arrow { position: absolute; left: 0; top: 0; z-index: 35; pointer-events: none; transform-origin: 7px 4px; filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.35)); }
 .file { position: absolute; left: 0; top: 0; z-index: 34; display: flex; align-items: center; gap: 18px; padding: 20px 30px 20px 22px; border-radius: 6px; background: #fff; color: var(--ink); font-size: 30px; font-weight: 600; box-shadow: 0 2px 4px rgb(0 0 0 / 0.16), 0 26px 50px -14px rgb(0 0 0 / 0.45); }
@@ -43,55 +58,34 @@ iframe { display: block; border: 0; }
 .file i::before, .file i::after { content: ""; height: 3px; background: var(--ink); }
 .file i::after { width: 60%; }
 
-.title { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; }
-/* The name as the app writes it, with a strip where a voice would say nothing. */
-.title .name { display: flex; align-items: center; gap: 46px; font-size: 168px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; }
-.title .strip { width: 360px; height: 124px; background-size: auto 50%; }
-.title .line { margin-top: 56px; font-size: 62px; font-weight: 500; letter-spacing: -0.015em; }
-.title .address { margin-top: 34px; font-size: 40px; font-weight: 500; }
-.title .made { position: absolute; left: 0; right: 0; bottom: 72px; text-align: center; font-size: 34px; color: var(--soft); }
+.made { position: absolute; left: 0; right: 0; bottom: 58px; z-index: 30; text-align: center; font-size: 42px; line-height: 1.32; font-weight: 600; }
+.made b { display: block; margin-bottom: 14px; }
 .night > .address { position: absolute; left: 0; right: 0; bottom: 130px; text-align: center; font-size: 56px; font-weight: 600; }
 
-.key { position: absolute; right: 74px; top: 706px; z-index: 20; min-width: 158px; height: 118px; padding: 0 34px; display: grid; place-content: center; border: 3px solid var(--ink); border-radius: 18px; background: #fff; font-size: 44px; font-weight: 600; box-shadow: 0 var(--up, 12px) 0 var(--ink); }
+.opening { position: absolute; left: 80px; top: 50%; z-index: 30; transform: translateY(-54%); font-size: 72px; line-height: 1.2; font-weight: 500; letter-spacing: -0.015em; opacity: 0; }
+.opening b { display: block; margin-bottom: 14px; font-size: 132px; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; }
+.opening i { display: block; margin-top: 62px; font-size: 44px; font-style: normal; color: oklch(0.74 0.006 100); }
+.division { position: absolute; left: 80px; top: 52px; font-size: 38px; font-weight: 600; color: oklch(0.72 0.005 100); opacity: 0; z-index: 30; }
 
-.answer { position: absolute; left: 0; right: 0; top: 440px; display: flex; justify-content: center; align-items: center; gap: 34px; font-size: 118px; line-height: 1.2; letter-spacing: -0.02em; }
-.answer b { width: 178px; height: 158px; display: grid; place-content: center; border: 5px solid var(--yellow); border-radius: 14px; color: #000; font-weight: 700; }
-.answer b span { grid-area: 1 / 1; }
-.answer b i { grid-area: 1 / 1; width: 168px; height: 148px; background: var(--yellow); border-radius: 8px; }
-.answer b em { position: relative; grid-area: 1 / 1; place-self: center; font-style: normal; }
-
-/* How it reads an equation */
-.tree { position: absolute; left: 110px; top: 128px; font: 500 35px/1.7 "Menlo", monospace; color: oklch(0.62 0.012 100); white-space: pre; }
-.tree span { display: block; padding: 0 16px; border-radius: 6px; }
-.equation { position: absolute; left: 690px; right: 60px; top: 150px; height: 400px; display: grid; place-content: center; color: oklch(0.42 0.01 100); }
-.equation math { font-family: "STIX Two Math", "STIX Two Text", serif; font-size: 116px; }
-.spoken { position: absolute; left: 150px; right: 150px; bottom: 262px; min-height: 180px; text-align: center; text-wrap: balance; font-size: 58px; line-height: 1.34; }
-.spoken span { opacity: 0.16; }
-.tests { position: absolute; inset: 0 0 184px; display: grid; place-content: center; justify-items: center; gap: 60px; }
-.tests ol { display: grid; grid-template-columns: repeat(20, 58px); gap: 16px; list-style: none; padding: 0; }
-.tests li { height: 58px; border-radius: 6px; background: var(--white); }
-.tests li.flagged { background: var(--yellow); }
-.tests .honest { font-size: 76px; line-height: 1.2; font-weight: 600; color: var(--white); letter-spacing: -0.015em; }
-.tests p { font-size: 40px; font-weight: 500; color: oklch(0.8 0.01 100); text-align: center; }
-.division { position: absolute; left: 64px; top: 48px; font-size: 46px; font-weight: 600; color: oklch(0.9 0.005 100); opacity: 0; z-index: 30; }
-
-/* One sentence in two files */
-.both { position: absolute; left: 1050px; right: 70px; top: 120px; display: grid; gap: 76px; }
+/* One sentence in two files, each on a slip of paper */
+.both { position: absolute; left: 1010px; right: 90px; top: 96px; z-index: 6; display: grid; gap: 44px; perspective: 2200px; color: var(--ink); }
+.both p { padding: 28px 40px 34px; border-radius: 3px; background: linear-gradient(100deg, #f7f3ea, #e6dfd2); box-shadow: 0 3px 6px rgb(0 0 0 / 0.5), 0 30px 60px -10px rgb(0 0 0 / 0.75); }
 .both p { font-size: 44px; font-weight: 700; letter-spacing: -0.012em; }
 .both code { display: block; margin-top: 18px; font: 500 35px/1.62 ui-monospace, Menlo, monospace; color: var(--soft); }
 .both mark { padding: 3px 0; background: var(--yellow); color: var(--ink); }
 
-/* Inside the file */
-.file-name { position: absolute; left: 140px; top: 96px; font-size: 64px; font-weight: 700; letter-spacing: -0.02em; }
-.files { position: absolute; left: 140px; right: 140px; top: 206px; padding: 0; list-style: none; font: 500 40px/78px ui-monospace, Menlo, monospace; }
-.files li { display: grid; grid-template-columns: 1fr auto; }
-.files b { font-weight: 600; }
-.files span, .files em { grid-area: 1 / 2; justify-self: end; color: var(--soft); font-variant-numeric: tabular-nums; }
-.files em { font: 500 42px/78px "Atkinson Hyperlegible Next Variable", sans-serif; }
-.files .lines { color: var(--ink); font-weight: 700; }
-.pieces { position: absolute; left: 140px; right: 140px; top: 268px; display: grid; gap: 46px; }
-.pieces p { display: grid; grid-template-columns: 1040px 1fr; align-items: center; min-height: 128px; }
-.pieces code { font: 500 42px/1.5 ui-monospace, Menlo, monospace; color: var(--soft); white-space: pre-wrap; }
-.pieces b { font-size: 104px; line-height: 1.1; font-weight: 500; letter-spacing: -0.02em; }
+/* Inside the file: one sheet for each part of it. */
+.file-name { position: absolute; left: 0; top: -1.83em; font-size: 46px; line-height: 1; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+.part { position: absolute; left: 0; top: 0; padding: 72px 80px; overflow: hidden; border-radius: 8px; background: linear-gradient(115deg, #f7f3ea, #e9e3d7); color: var(--ink); box-shadow: 0 8px 16px rgb(0 0 0 / 0.5), 0 64px 136px rgb(0 0 0 / 0.55); }
+.part p { font: 700 84px/1.25 ui-monospace, Menlo, monospace; letter-spacing: -0.03em; }
+.part span { display: block; margin-top: 16px; font-size: 64px; font-weight: 500; color: var(--soft); }
+.part pre { margin-top: 48px; font: 400 29.6px/1.5 ui-monospace, Menlo, monospace; color: oklch(0.5 0.012 100); white-space: pre-wrap; word-break: break-all; }
+.part em { position: absolute; left: 72px; right: 72px; top: 672px; padding: 36px 48px; background: #f7f3ea; border: 10px solid var(--ink); text-align: center; white-space: nowrap; font-style: normal; font-size: 88px; line-height: 1.12; font-weight: 700; }
+.part .lines { background: var(--yellow); border-color: var(--yellow); }
+.pieces { position: absolute; display: grid; gap: 60px; padding-top: 416px; transform: translateZ(36px); }
+.pieces p { display: grid; grid-template-columns: 1272px max-content; align-items: center; min-height: 124px; }
+.pieces code { padding-left: 80px; font: 600 42.4px/1.5 ui-monospace, Menlo, monospace; letter-spacing: -0.02em; white-space: pre; color: var(--ink); }
+.pieces b { font-size: 104px; line-height: 1.1; font-weight: 500; letter-spacing: -0.02em; color: var(--white); }
+.pieces .strip { width: 472px; height: 104px; border-radius: 4px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.6); }
 /* The app's own domes */
 .strip { display: block; width: 560px; height: 104px; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='58' height='100' viewBox='0 0 58 100'><defs><g id='d'><circle cx='5.3' cy='6.5' r='16.4' fill='%23a97a00'/><circle r='15.5' fill='%23e3ad00'/><circle cx='-0.9' cy='-1.2' r='11.2' fill='%23ffdf5e'/></g></defs><use href='%23d' x='14.5' y='25'/><use href='%23d' x='72.5' y='25'/><use href='%23d' x='-14.5' y='75'/><use href='%23d' x='43.5' y='75'/></svg>") 0 0 / auto 100% #fdc90a; }

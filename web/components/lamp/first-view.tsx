@@ -25,7 +25,7 @@ const LIGHTS = {
     scene:
       "The sample worksheet under one lamp. Yellow domes cover the blank after Speed, the graph and the formula, because a blind student would miss them.",
     line: 'Out loud, this line is "Speed, m slash s". Nothing is said for the blank.',
-    label: "What a blind student hears",
+    label: "What a blind student would hear",
   },
   fixed: {
     name: "Fixed",
@@ -130,8 +130,8 @@ export function FirstView({
             <h1>Hear your Word worksheet before a student does.</h1>
             <div className="lamp-line" data-busy={!!reading || over || undefined}>
               <p>
-                Yellow domes, like those on a train platform, mark what a blind student would miss.{" "}
-                <span>Fix them and hand out one page everyone can complete.</span>
+                Yellow domes, like those on a train platform, mark spots a blind student would miss.{" "}
+                <span>Fix them and hand out one page for the whole class.</span>
               </p>
               <p role="status">
                 {reading

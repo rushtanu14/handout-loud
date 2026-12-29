@@ -47,7 +47,7 @@ float shadow(vec3 p, vec3 dir, float far, float hard) {
   return clamp(lit, 0., 1.);
 }
 
-const vec3 YELLOW = vec3(.93, .6, .012);
+const vec3 YELLOW = vec3(.95, .45, .012);
 
 vec3 shade(vec3 p, vec3 dir) {
   vec3 n = normal(p);

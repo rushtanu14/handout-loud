@@ -63,13 +63,17 @@ export async function printed(page: Page) {
   return { picture: await page.locator("#printed").screenshot(), places };
 }
 
-/** In the film. */
+/** In the film: where everything is on a sheet. */
+export const places = (name: string) =>
+  fetch(`/paper/${name}/places`).then((r) => r.json() as Promise<Omit<Paper, "picture">>);
+
+/** In the film: the sheet itself. */
 export async function paper(name: string): Promise<Paper> {
-  const [picture, places] = await Promise.all([
+  const [picture, rest] = await Promise.all([
     fetch(`/paper/${name}`)
       .then((r) => r.blob())
       .then(createImageBitmap),
-    fetch(`/paper/${name}/places`).then((r) => r.json() as Promise<Omit<Paper, "picture">>),
+    places(name),
   ]);
-  return { picture, ...places };
+  return { picture, ...rest };
 }

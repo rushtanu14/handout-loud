@@ -410,7 +410,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       assert.equal(word.suggestedFilename(), "Sample worksheet fixed.docx");
       await page
         .getByText(
-          "Look in your downloads for Sample worksheet fixed.docx. The new file was read again: 15 of 15 lines say what they should. Everything you did not fix is as it was.",
+          "Look in your downloads for Sample worksheet fixed.docx. The new file was read again: 15 of 15 lines match your sheet. Everything you did not fix is as it was.",
         )
         .waitFor();
       const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Save the page for the student").click()]);

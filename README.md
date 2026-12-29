@@ -6,8 +6,7 @@
 settings, so a blind student never learns that something was asked, and the teacher who made the page never finds out.
 
 Handout Loud opens the Word file you already have and shows your own page. Yellow domes, like the ones at the edge of a train
-platform, lie wherever a blind student would miss something. You fix each spot where it is, and hand out one page that every
-student can complete.
+platform, lie on spots a blind student would miss. You fix each spot where it is, and hand out one page for the whole class.
 
 ![A Word worksheet on a dark table under a lamp. Yellow domes lie on a blank, a graph and a formula, and below it stands what a screen reader says.](public/social.jpg)
 
@@ -206,7 +205,11 @@ npm run film
 
 `npm run film lamp light` films only those two scenes again and keeps the rest. To add your own voice, record yourself, save it as
 `video/voice.m4a` and film again. `VITE_DIVISION="..."` prints the division of a contest at the start, and `VITE_ADDRESS="..."` your web
-address under the call for blind testers and at the end.
+address under the call for blind testers and at the end. Both can stand in `video/.env.local`, which Git leaves out.
+
+There can be a second film, for people who cannot see the first one. In it another voice also says what stands on the screen. On a
+Mac, `npm install --no-save espeak-ng && node video/voice/make.mjs` makes that voice from `video/voice/spoken.json`. Do this when
+the first film is there. From then on `npm run film` writes `video/film-spoken.mp4` too.
 
 ## Where things are
 

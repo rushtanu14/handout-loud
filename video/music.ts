@@ -7,7 +7,7 @@ import { CHECKED, PIECES } from "./built.ts";
 import { CHAIR } from "./chair.ts";
 import { DARK } from "./dark.ts";
 import { HAND, PRESS, WRITE } from "./desk.ts";
-import { ASKED, CUT, LIT, OFF, OTHERS, RISES } from "./night.ts";
+import { ASKED, COMES, CUT, LIT, OFF, OTHERS, RISES } from "./night.ts";
 import { KEY } from "./other.ts";
 
 const RATE = 48_000;
@@ -37,15 +37,15 @@ const SONG: Record<string, { chords: string[]; loud: number; bright: number; mov
   black: { chords: ["", "", "", "", "", ""], loud: 0, bright: 420 },
   lamp: { chords: ["", "Bbmaj", "F/A", "C", "Dm7"], loud: 0.75, bright: 620 },
   chair: { chords: ["Bb", "F/A", "C"], loud: 0.5, bright: 800 },
-  press: { chords: ["Bb", "F/A", "Gm", "Dm7", "Bbmaj", "C"], loud: 0.55, bright: 900, moves: "a little" },
-  sentence: { chords: ["Dm7", "Bbmaj", "F/A", "C", "Gm", "C"], loud: 0.6, bright: 1000, moves: "a little" },
-  hand: { chords: ["Bb", "F/A", "Gm", "C"], loud: 0.6, bright: 1100, moves: "a little" },
-  built: { chords: ["Bbmaj", "F/A", "Gm", "Bb", "C"], loud: 0.6, bright: 900, moves: "a little" },
-  other: { chords: ["Gm", "Bb", "C"], loud: 0.6, bright: 1000, moves: "a little" },
+  press: { chords: ["Bb", "F/A", "Gm", "Dm7", "F/A", "C"], loud: 0.6, bright: 1000, moves: "a little" },
+  sentence: { chords: ["Dm7", "Bbmaj", "F/A", "C", "Gm", "C"], loud: 0.7, bright: 1200, moves: "a little" },
+  hand: { chords: ["F/A", "C", "Dm7", "Bbmaj"], loud: 0.75, bright: 1300, moves: "a little" },
+  built: { chords: ["Bbmaj", "F/A", "C", "Dm7", "Bbmaj"], loud: 0.75, bright: 1300, moves: "a lot" },
+  other: { chords: ["F/A", "C", "Dm7"], loud: 0.8, bright: 1500, moves: "a lot" },
   honest: { chords: ["", "", ""], loud: 0, bright: 420 },
   again: { chords: Array(11).fill(""), loud: 0, bright: 420 },
   light: { chords: ["", "F", "C/E"], loud: 0.9, bright: 1200 },
-  end: { chords: ["Bb", "F", ""], loud: 1.1, bright: 1500 },
+  end: { chords: ["Bb", "C", "F", ""], loud: 1.1, bright: 1500 },
 };
 /** The tune: beat, note, how long. */
 const TUNE = [
@@ -85,7 +85,9 @@ export async function score(
   };
   const out = new DynamicsCompressorNode(audio, { threshold: -16, ratio: 2.5, attack: 0.02, release: 0.3, knee: 12 });
   out.connect(audio.destination);
-  const music = gain(1, out);
+  /** All that steps back while a narrator speaks. */
+  const under = gain(1, out);
+  const music = gain(1, under);
 
   const noise = audio.createBuffer(1, RATE * 4, RATE);
   noise.getChannelData(0).forEach((_, i, all) => {
@@ -241,7 +243,7 @@ export async function score(
       if (moves) {
         const order = [up(root, root < "D" ? 1 : 2), notes[1], notes[3], notes[2], up(notes[3]), notes[2], notes[3], notes[1]];
         order.forEach((note, i) =>
-          pluck(at + (i * BAR) / 8, note, (i % 4 === 0 ? 0.8 : 0.5) * (moves === "a lot" ? 1 : 0.75), i % 2 === 1),
+          pluck(at + (i * BAR) / 8, note, (i % 4 === 0 ? 0.8 : 0.5) * (moves === "a lot" ? 1.5 : 1.15), i % 2 === 1),
         );
       }
       if (moves !== "a lot") return bass(at, root, BAR, 0.6);
@@ -256,7 +258,7 @@ export async function score(
   }
 
   // ---- Sounds, scene by scene ----
-  const effects = gain(0.9, out);
+  const effects = gain(0.9, under);
   const swish = (at: number, seconds: number, loud: number, from: number, to: number, q = 0.8) => {
     const band = new BiquadFilterNode(audio, { type: "bandpass", frequency: from, Q: q });
     band.frequency.setValueAtTime(from, at);
@@ -303,6 +305,22 @@ export async function score(
     buzz.gain.setTargetAtTime(0.003, at + 0.6, 1);
     hum("sawtooth", 120, at, Math.min(length, at + 6), buzz);
   };
+  /** A train: a rumble that swells, passes and falls in pitch. */
+  const train = (from: number, by: number, loud: number) => {
+    const rumble = new BiquadFilterNode(audio, { type: "lowpass", frequency: 160, Q: 0.6 });
+    rumble.connect(effects);
+    rumble.connect(gain(0.3, room));
+    rumble.frequency.setValueAtTime(90, from);
+    rumble.frequency.linearRampToValueAtTime(420, by);
+    rumble.frequency.linearRampToValueAtTime(110, by + 1.5);
+    const env = gain(0, rumble);
+    env.gain.setValueAtTime(0, from);
+    env.gain.linearRampToValueAtTime(loud * 0.27, from + 0.5);
+    env.gain.exponentialRampToValueAtTime(loud, by);
+    env.gain.exponentialRampToValueAtTime(loud * 0.07, by + 1.2);
+    env.gain.linearRampToValueAtTime(0, by + 1.6);
+    hiss(from, by + 1.6 - from, env);
+  };
   const sounds: Record<string, (at: number) => void> = {
     black(at) {
       piano(at + ASKED.page, "A2", 2, 0.5);
@@ -319,21 +337,7 @@ export async function score(
       for (let i = 0; i < OTHERS; i++) thud(at + RISES.others[0] + i * RISES.apart + RISES.others[1] * 0.6, 0.55);
       swish(at + 7.3, 2.4, 0.05, 260, 1300);
       roll(at + 3 * BAR, "C", 0.55);
-      // The train: a rumble that swells, passes and falls in pitch.
-      const by = at + CUT + 2.6;
-      const rumble = new BiquadFilterNode(audio, { type: "lowpass", frequency: 160, Q: 0.6 });
-      rumble.connect(effects);
-      rumble.connect(gain(0.3, room));
-      rumble.frequency.setValueAtTime(90, at + CUT);
-      rumble.frequency.linearRampToValueAtTime(420, by);
-      rumble.frequency.linearRampToValueAtTime(110, by + 1.5);
-      const env = gain(0, rumble);
-      env.gain.setValueAtTime(0, at + CUT);
-      env.gain.linearRampToValueAtTime(0.2, at + CUT + 0.5);
-      env.gain.exponentialRampToValueAtTime(0.75, by);
-      env.gain.exponentialRampToValueAtTime(0.05, by + 1.2);
-      env.gain.linearRampToValueAtTime(0, by + 1.6);
-      hiss(at + CUT, 4.2, env);
+      train(at + CUT, at + CUT + 2.6, 0.75);
     },
     chair(at) {
       switched(at + CHAIR.lamp);
@@ -348,15 +352,17 @@ export async function score(
       click(at + PRESS.play - 0.1);
       click(at + PRESS.all - 0.1, 1.4);
       // The strips sink one after the other.
-      for (let i = 0; i < 10; i++) thud(at + PRESS.all + 0.25 + i * 0.09, 0.4);
-      chime(at + PRESS.all + 1.3, ["F5", "A5"], 0.09, 0.7);
+      for (const later of [0.35, 0.6]) thud(at + PRESS.first[0] + PRESS.first[1] * later, 0.9);
+      for (let i = 0; i < PRESS.many; i++) thud(at + PRESS.others[0] + i * PRESS.apart + PRESS.others[1] * 0.5, 0.55);
+      chime(at + PRESS.others[0] + PRESS.many * PRESS.apart + 0.4, ["F5", "A5"], 0.09, 0.8);
+      tune(at + PRESS.first[0], 0.55);
     },
     sentence(at) {
       for (const [from, to] of [WRITE.graph, WRITE.question])
         for (let t = from as number; t < to; t += 0.05 + chance() * 0.04) click(at + t, 0.13 + chance() * 0.13);
       for (const press of [WRITE.used, WRITE.next, WRITE.usedToo]) click(at + press - 0.1);
       thud(at + WRITE.used + 0.35, 0.8);
-      for (const later of [0.35, 0.45]) thud(at + WRITE.usedToo + later, 0.5);
+      for (const later of [0.45, 0.6]) thud(at + WRITE.sinks[0] + later, 0.8);
       // The first of the two missing notes is there now.
       tune(at + WRITE.files, 0.6);
       tune(at + WRITE.files, 0.9, MISSING.slice(0, 1));
@@ -364,20 +370,27 @@ export async function score(
     hand(at) {
       for (const [key] of HAND.keys) click(at + key, 0.5);
       click(at + HAND.save - 0.1);
+      tune(at + 0.4, 0.55);
+      tune(at + 0.4, 0.8, MISSING.slice(0, 1));
       chime(at + HAND.save + 0.5, ["F5", "A5", "C6"], 0.09, 0.7);
+      thud(at + HAND.save + 3, 0.7);
     },
     built(at) {
       for (const piece of PIECES) click(at + piece);
       thud(at + PIECES[1] + 0.1, 0.8);
       for (const part of CHECKED.slice(0, -1)) click(at + part, 0.7);
       chime(at + CHECKED.at(-1)!, ["F5", "A5", "C6"], 0.09, 0.85);
+      tune(at + BAR + 0.4, 0.55);
+      tune(at + BAR + 0.4, 0.8, MISSING.slice(0, 1));
     },
     other(at) {
+      // Another page with blanks, so the notes are missing again.
+      tune(at + 0.4, 0.6);
       click(at + KEY);
       thud(at + KEY + 0.15, 0.8);
     },
     honest(at) {
-      click(at + 0.05, 2.2);
+      train(at + COMES - 3.6, at + COMES, 0.6);
     },
     again(at) {
       click(at + DARK.off, 2.2);
@@ -391,10 +404,12 @@ export async function score(
     },
     end(at) {
       for (let i = 0; i < 5; i++) thud(at + 0.2 + i * 0.09, 0.35);
-      roll(at + BAR, "F", 1, 4);
       piano(at + 0.2, "D5", 2, 0.6);
-      piano(at + BAR + 0.6, "A5", 3, 0.42);
-      piano(at + BAR + 1.7, "C6", 1.6, 0.32);
+      piano(at + BAR + 0.6, "E5", 2, 0.45);
+      piano(at + BAR + 1.7, "G5", 1.6, 0.35);
+      roll(at + 2 * BAR, "F", 1, 4);
+      piano(at + 2 * BAR + 0.6, "A5", 3, 0.42);
+      piano(at + 2 * BAR + 1.7, "C6", 1.6, 0.32);
       click(at + OFF, 2.2);
     },
   };
@@ -422,12 +437,12 @@ export async function score(
     music.gain.setTargetAtTime(1, at + seconds + 0.15, 0.25);
   }
 
-  if (narrator) await narrate(audio, narrator, music, out);
+  if (narrator) await narrate(audio, narrator, under, out);
   return level(await audio.startRendering(), -16);
 }
 
-/** Puts a recorded voice on top, and turns the music down while it speaks. */
-async function narrate(audio: OfflineAudioContext, voice: ArrayBuffer, music: GainNode, out: AudioNode) {
+/** Puts a recorded voice on top, and turns the music and the effects down while it speaks. */
+async function narrate(audio: OfflineAudioContext, voice: ArrayBuffer, under: GainNode, out: AudioNode) {
   const buffer = await audio.decodeAudioData(voice);
   const source = new AudioBufferSourceNode(audio, { buffer });
   const loud = new GainNode(audio, { gain: 1 });
@@ -443,7 +458,7 @@ async function narrate(audio: OfflineAudioContext, voice: ArrayBuffer, music: Ga
   let quietFor = 99;
   power.forEach((p, w) => {
     quietFor = p > top * 0.12 ? 0 : quietFor + 1;
-    music.gain.setTargetAtTime(quietFor < 9 ? 0.42 : 1, w * 0.05, quietFor < 9 ? 0.06 : 0.25);
+    under.gain.setTargetAtTime(quietFor < 9 ? 0.25 : 1, w * 0.05, quietFor < 9 ? 0.06 : 0.25);
   });
 }
 

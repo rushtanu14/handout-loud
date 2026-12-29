@@ -6,8 +6,7 @@ A worksheet can look right and still leave a student with nothing to work with. 
 a screen reader. So is an equation pasted as a picture. "Use the red line" says nothing to someone who cannot see the
 line. Whoever made the page cannot tell, because on paper it is all there.
 
-Handout Loud lets a teacher hear the worksheet first, fix each spot where it is, and hand out one web page that every
-student can complete.
+Handout Loud lets a teacher hear the worksheet first, fix each spot where it is, and hand out one web page for the whole class.
 
 1. **A classroom teacher** with a blind or low-vision student this term, a worksheet due tomorrow, ten minutes, a school
    laptop, and no idea what a screen reader sounds like.
