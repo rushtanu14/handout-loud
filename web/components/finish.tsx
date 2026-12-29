@@ -44,7 +44,7 @@ export function Finish({ open, sheet, left, asIs, onBack, onDark }: Props) {
     const boxes = boxesOf(sheet.blocks);
     const questions = questionsOf(sheet.blocks, boxes);
     const many = [...boxes.values()].flat().length;
-    const count = many === 1 ? "1 box." : `${many || "No"} boxes.`;
+    const count = many ? `${many} box${many === 1 ? "" : "es"} on the student's page.` : "No boxes.";
     // Where a question has no number, or a line may be one more of them, nobody can be sure how many there are.
     const sure =
       questions.length > 0 &&

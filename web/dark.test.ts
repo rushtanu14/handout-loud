@@ -398,7 +398,7 @@ describe("lights off", { skip, timeout: 170_000 }, () => {
       await open(page);
       await finish(page);
       await hasFocus(page.getByRole("heading", { name: "No spots left" }));
-      await page.getByText("4 questions, 8 boxes.").waitFor();
+      await page.getByText("4 questions, 8 boxes on the student's page.").waitFor();
       await passesAxe(page, "the finish");
       const student = page.frameLocator("iframe");
       await student.getByText("This view does not keep your answers.").waitFor();
