@@ -647,4 +647,13 @@ describe("the sheet in Chrome", { skip, concurrency: 3, timeout: 110_000 }, () =
       const band = (await page.locator("section[aria-label=Listen]").boundingBox())!;
       assert.ok(y >= 0 && y + height <= band.y, `the picture is at ${y} to ${y + height}, and the band starts at ${band.y}`);
     }));
+
+  test("on a phone, the field for an equation comes up above the band", () =>
+    visit({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true }, async (page) => {
+      await openSample(page);
+      await strip(page, "Maybe a picture of an equation").click();
+      const field = page.getByLabel("The equation in plain text");
+      await hasFocus(field);
+      assert.ok(await inSight(field), "something covers the field");
+    }));
 });

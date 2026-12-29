@@ -5,6 +5,7 @@ import { sayMath } from "../../core/listen.ts";
 import type { Part, Problem } from "../../core/types.ts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { bringUpOpen } from "@/lib/bench";
 import { fromPlain, toMathml, toPlain, typedPlain } from "@/lib/plain-math";
 
 MathfieldElement.fontsDirectory = null; // the fonts come with this page, above
@@ -56,7 +57,10 @@ export function EquationField({ ref, typed, problem: { part = 0, from = 0 }, dra
   }
 
   useEffect(() => {
-    if (plain) return input.current!.focus({ preventScroll: true });
+    if (plain) {
+      input.current!.focus({ preventScroll: true });
+      return bringUpOpen(); // this field loads after its form came up, and would lie under the band
+    }
     const field = (formula.current = new MathfieldElement());
     place.current!.replaceChildren(field); // most settings only work once it is in the page
     field.value = latex;
