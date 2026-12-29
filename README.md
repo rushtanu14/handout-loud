@@ -102,8 +102,9 @@ One press is only for what is certain, because a blind student cannot see that t
 
 ## How close is it to a screen reader?
 
-Close, and not the same. No real screen reader has been run against it, and nobody blind has tried it yet. If you use a
-screen reader, please [open an issue](https://github.com/rushtanu14/handout-loud/issues) and say what it gets wrong.
+Close, and not the same. On December 29, 2026, the real NVDA (2026.3.2, in Chrome) read two pages made with it, and 108 of 138
+lines were the same, word for word. Nobody blind has tried it yet. If you use a screen reader, please
+[open an issue](https://github.com/rushtanu14/handout-loud/issues) and say what it gets wrong.
 
 - The rules for text follow the published defaults of NVDA, a free screen reader for Windows.
 - For equations, the words were compared with the test phrases of MathCAT, which NVDA uses for math. 68 of 101 matched, not
@@ -120,8 +121,16 @@ git clone https://github.com/jgm/texmath ../texmath
 node core/compare.ts ../MathCAT ../texmath
 ```
 
-**Asking NVDA itself.** That needs Windows, and GitHub lends a Windows machine to public projects. The folder [proof](proof) has
-everything for it. It has not run yet, so there is no result. Whoever may write to this project, or has a fork of it, can start it:
+**Asking NVDA itself.** That needs Windows, and GitHub lends a Windows machine to public projects. What NVDA said is in
+[proof/nvda.json](proof/nvda.json). Tables and lines with faults are not on these pages, and commas and quotation marks do not
+count. Of the 30 lines that were not the same:
+
+- 13 are equations. NVDA says "is equal to" and "3 fourths" where this app says "equals" and "three fourths".
+- In 9, NVDA hands a sign such as the "-" in "8 - 3" to its voice as it is, and this app leaves it out.
+- In 5, NVDA has a name for a sign that this app takes for silent, such as "circled dot operator" for ⊙.
+- 2 differ in a hyphen, and once NVDA says "dot" after a box.
+
+Whoever may write to this project, or has a fork of it, can let NVDA read again:
 
 1. On its GitHub page, open **Actions**, choose **NVDA reads along** and press **Run workflow**.
 2. NVDA reads two pages in Chrome: one with school lines, signs and equations, and the finished sample. The run then offers a
@@ -190,7 +199,7 @@ to back up. Put it behind HTTPS, which most hosts do for you. The container has 
 
 | Command | What it checks |
 | --- | --- |
-| `npm test` | The engine, the server's headers, the voice, the words on the page, and which fixes come back with a file. It skips one test until NVDA has read the pages in [proof](proof). |
+| `npm test` | The engine, the server's headers, the voice, the words on the page, and which fixes come back with a file. |
 | `npm run e2e` | Drives the Chrome that is already on your computer: from the sample to a finished student page with the keyboard alone, the light off, a saved Word file that is opened again, a corrected worksheet handed out twice, a press while the page is still loading, axe in light and dark, and nothing off the side from 320 to 1280 pixels. It fails if anything is asked of another site. It takes a few minutes. |
 | `npm run typecheck` | The types. |
 
@@ -223,7 +232,7 @@ the first film is there. From then on `npm run film` writes `video/film-spoken.m
 | `server` | A small server for the built page. |
 | `video` | The demo film. |
 | `scripts` | `node scripts/lamp.ts` takes the pictures of the start page: the app draws its own sample, before and after every fix, and those pages are laid on a table. Run it again when the drawn page changes. It needs Chrome and a Mac. |
-| `proof` | Two pages for the real NVDA to read, and the count of the lines that are the same. It has not run yet. |
+| `proof` | Two pages for the real NVDA to read, what it said, and the count of the lines that are the same. |
 | `public/sample.docx` | The sample worksheet, made by `node core/sample.ts`. |
 
 ## Other tools

@@ -58,8 +58,8 @@ Handout Loud lets a teacher hear the worksheet first, fix each spot where it is,
 
 ## What it does not claim
 
-- That it sounds exactly like a screen reader. The words come close to NVDA at its default settings, and no real screen
-  reader has been run against it.
+- That it sounds exactly like a screen reader. The words come close to NVDA at its default settings: when the real
+  one read two test pages, 108 of 138 lines were the same.
 - That it helps blind students. Nobody blind has tried it yet. That is the first thing to do next.
 - That a teacher manages it in five minutes, as "Done means" below asks. No teacher has tried it yet.
 - That it finds every direction that only works by eye. It finds many.
@@ -131,8 +131,8 @@ web/      React, Tailwind, Base UI, Phosphor icons
 server/   a small Hono server: the built page, strict headers, /health. It stores nothing. The rules in policy.ts are also
           written into the page when it is built.
 video/    the demo film, made from the real app
-proof/    two pages for the real NVDA to read on one of GitHub's Windows machines, and the count of the lines that are the same.
-          It has not run yet.
+proof/    two pages for the real NVDA to read on one of GitHub's Windows machines, what it
+          said, and the count of the lines that are the same
 public/sample.docx   the sample, written by `node core/sample.ts`
 ```
 
