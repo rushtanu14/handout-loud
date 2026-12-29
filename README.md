@@ -122,8 +122,8 @@ node core/compare.ts ../MathCAT ../texmath
 ```
 
 **Asking NVDA itself.** That needs Windows, and GitHub lends a Windows machine to public projects. What NVDA said is in
-[proof/nvda.json](proof/nvda.json). Tables and lines with faults are not on these pages, and commas and quotation marks do not
-count. Of the 30 lines that were not the same:
+[proof/nvda.json](proof/nvda.json). Tables, lines with faults, commas and quotation marks are not counted. Of the 30 lines that were
+not the same:
 
 - 13 are equations. NVDA says "is equal to" and "3 fourths" where this app says "equals" and "three fourths".
 - In 9, NVDA hands a sign such as the "-" in "8 - 3" to its voice as it is, and this app leaves it out.
