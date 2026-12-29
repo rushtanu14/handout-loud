@@ -15,7 +15,7 @@ jobs:
           node-version: 24
       - run: npm ci
       # Only this machine needs them, so they are not in package.json.
-      - run: npm install --no-save @guidepup/guidepup @guidepup/setup
+      - run: npm install --no-save @guidepup/guidepup@0.41.1 @guidepup/setup@0.30.0
       - run: npx @guidepup/setup install
       - run: node proof/nvda.mjs
       - uses: actions/upload-artifact@v5

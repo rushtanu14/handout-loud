@@ -70,6 +70,7 @@ export async function score(
 ): Promise<AudioBuffer> {
   const audio = new OfflineAudioContext(2, Math.ceil(length * RATE), RATE);
   let seed = 7;
+  // mulberry32, in the public domain
   const chance = () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);

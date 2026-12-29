@@ -10,3 +10,5 @@ video/voice/spoken.*
 !video/voice/spoken.json
 .env*
 .claude
+.vercel
+.DS_Store

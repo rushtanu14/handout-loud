@@ -102,7 +102,11 @@ export const lamp: Scene = {
         const c = path(t, [
           // The strip on the graph stays out of the picture until it is its turn. The last picture of the film is framed like this one.
           [0, { ex: near.x - 10.5, ey: 13, ez: near.z + 23, ax: near.x - 3, az: near.z + 3.4, zoom: 1.6, blur: 0.24, wide: 42 }],
-          [4.8, { ex: near.x - 8, ey: 13, ez: near.z + 22, ax: near.x - 1.3, az: near.z + 3.3, zoom: 1.6, blur: 0.24, wide: 42 }, linear],
+          [
+            4.8,
+            { ex: near.x - 8, ey: 13, ez: near.z + 22, ax: near.x - 1.3, az: near.z + 3.3, zoom: 1.6, blur: 0.24, wide: 42 },
+            linear,
+          ],
           [6.2, { ex: words.x - 6, ey: 12, ez: words.z + 22, ax: words.x, az: words.z, zoom: 1.6, blur: 0.28, wide: 46 }],
           [
             7.3,
@@ -253,7 +257,10 @@ export const end: Scene = {
     const [[, mat]] = sheet.mats;
     const see = table(stage, sheet);
     const scrim = add(stage, `<div class="scrim"></div>`);
-    const made = add(stage, `<p class="made">${ADDRESS && `<b>${ADDRESS}</b>`}Built with TypeScript and React.<br>Code, words, film and music: made with Claude Code.</p>`);
+    const made = add(
+      stage,
+      `<p class="made">${ADDRESS && `<b>${ADDRESS}</b>`}Built with TypeScript and React.<br>Code, words, film and music: made with Claude Code.</p>`,
+    );
     const yours = captions(stage, [[OFF + 0.3, 11.9, "Now try one of your own."]], "middle");
     const blink = cursor(stage, OFF + 0.9, 12);
     const typed = add(stage, `<p class="typed"></p>`);

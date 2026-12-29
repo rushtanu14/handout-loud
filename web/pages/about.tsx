@@ -1,14 +1,23 @@
 // What the start page has no room for. It reads nothing from the browser, so the build can write it into the page.
+import type { ReactNode } from "react";
 import { SiteHeader } from "@/components/site";
 
-const LIMITS = [
+const LIMITS: [string, ReactNode][] = [
   [
     "It is a close preview, not a screen reader.",
-    "The words come close to NVDA at its default settings. It has not been checked against a real screen reader yet, and nobody blind has tried it yet. Other screen readers differ. JAWS, for one, may say the underscores of a blank, but that still gives the student no place to write.",
+    <>
+      The words come close to NVDA at its default settings. It has not been checked against a real screen reader yet, and nobody
+      blind has tried it yet. Other screen readers differ. JAWS, for one, may say the underscores of a blank, but that still gives
+      the student no place to write. If you use a screen reader, please{" "}
+      <a href="https://github.com/rushtanu14/handout-loud/issues" className="underline underline-offset-4">
+        say on GitHub what it gets wrong
+      </a>
+      .
+    </>,
   ],
   [
     "It does not write for you.",
-    "You type each description, and each equation that is only a picture, because you know what the question needs. For math typed as text it suggests the equation, and you check it.",
+    "You type each description, and each equation that is only a picture, because you know what the question needs. Where math typed as text is not certain, it suggests an equation if it can, and you check it.",
   ],
   ["It flags many directions that need sight or a pen, not all of them.", "Read each line once with your eyes off the page."],
   [

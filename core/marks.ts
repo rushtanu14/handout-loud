@@ -66,7 +66,7 @@ export function numberOf(blocks: Block[], i: number): string {
 const isChore = (text: string) =>
   text.split(/(?<=[.!])\s+/).every((sentence) => HOUSEKEEPING.test(sentence) || /^due\b/i.test(sentence));
 
-/** Short, the same for the same words, and different for any others. */
+/** Short, the same for the same words, and different for any others. After cyrb53 by bryc, which is in the public domain. */
 export function fingerprint(text: string): string {
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;

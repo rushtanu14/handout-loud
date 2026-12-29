@@ -58,7 +58,7 @@ export function compare(said: Proof['said']) {
 
 if (import.meta.main) {
   if (!proof) {
-    console.log('NVDA has not read these pages yet. How to let it: see "How close is it?" in README.md.');
+    console.log('NVDA has not read these pages yet. How to let it: see "How close is it to a screen reader?" in README.md.');
   } else {
     const { same, of, others } = compare(proof.said);
     for (const { ours, nvda } of others) console.log(`\nHandout Loud: ${ours.join('\n              ')}\nNVDA:         ${nvda}`);

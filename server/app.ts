@@ -10,7 +10,10 @@ import { POLICY } from "./policy.ts";
 export function createApp(dist: string, publicUrl = "") {
   const page = (file: string, status: 200 | 404 = 200) => {
     // Sites that show link previews need the picture's full address.
-    const html = readFileSync(join(dist, file), "utf8").replaceAll('"/social.jpg"', `"${publicUrl}/social.jpg"`);
+    const html = readFileSync(join(dist, file), "utf8").replaceAll(
+      '"/social.jpg"',
+      `"${publicUrl.replace(/\/+$/, "")}/social.jpg"`,
+    );
     return (c: Context) => {
       c.header("Cache-Control", "no-cache");
       return c.html(html, status);

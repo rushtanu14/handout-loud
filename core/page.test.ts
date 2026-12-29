@@ -664,6 +664,7 @@ test('a sealed preview blocks storage, downloads and printing, and the answers s
   assert.equal(await sealed.locator('#kept').isVisible(), false);
   await sealed.getByLabel('Name', { exact: true }).fill('Ana');
   await sealed.getByRole('link', { name: 'question 2' }).click();
+  await sealed.locator('input:focus, textarea:focus').waitFor();
   await page.keyboard.type('5');
   const text =
     'Practice\n\nName: Ana\nQuestion 1: (empty)\nQuestion 2: 5\nQuestion 3: (empty)\nQuestion 4: (empty)\nQuestion 5: (empty)';

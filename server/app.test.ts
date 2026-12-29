@@ -13,7 +13,7 @@ writeFileSync(join(dist, "assets/page-abc123.js"), "1;".repeat(2000));
 writeFileSync(join(dist, "robots.txt"), "User-agent: *");
 after(() => rmSync(dist, { recursive: true }));
 
-const app = createApp(dist, "https://example.org");
+const app = createApp(dist, "https://example.org/");
 
 test("every address opens its own page, and the preview picture has its full address", async () => {
   for (const [path, name] of [

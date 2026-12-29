@@ -36,8 +36,9 @@ Handout Loud lets a teacher hear the worksheet first, fix each spot where it is,
 - The light goes off: the same worksheet as a black screen and a voice. The teacher answers a question by ear, and finds the
   answer in ink on the page when the light comes back.
 - The finished page is there to try before it is saved.
-- Word's own equations are read from the file. Anything unsure is shown, never hidden. The teacher types every
-  replacement. The app suggests an equation for typed math, and never makes up a description.
+- Word's own equations are read from the file. Anything unsure is shown, never hidden. What is certain
+  is written with one press, and the teacher types or checks the rest. The app may suggest an equation for typed math, and never
+  makes up a description.
 - One file for the student: real headings, math a screen reader can say, a named box for every answer, and a button that
   gets the answers ready to paste into Classroom or an email. It works offline, and in a preview without downloads.
 - A copy of the Word file with the same fixes in it, for the specialist who works with the file itself. Nothing else in it
@@ -46,13 +47,14 @@ Handout Loud lets a teacher hear the worksheet first, fix each spot where it is,
 
 ## What it leaves out
 
-- PDFs, scans and photos. ReadableSTEM does these.
+- PDFs, scans and photos. The README names tools that do these.
 - Descriptions or equations written by a language model.
 - Answer boxes in the Word file. They are only on the student page.
 - Accounts, share links, and worksheets stored anywhere but in the teacher's own browser.
 - Separate previews for JAWS, VoiceOver and ChromeVox.
 - A score, a badge or the word "compliant".
-- Chemistry, charts, SmartArt and languages other than English. The app says so instead of guessing.
+- Chemistry, charts, SmartArt and languages other than English. The page about the limits says so, and a chart or SmartArt in a
+  file is named as a part that could not be read.
 
 ## What it does not claim
 
@@ -141,7 +143,8 @@ public/sample.docx   the sample, written by `node core/sample.ts`
 - A teacher who has never used a screen reader goes from file to student page in under five minutes with the sample,
   without help.
 - The whole tool and the student page work with the keyboard alone, and axe finds nothing in either.
-- No request leaves the page after it loads. A test proves it.
+- Nothing is asked of any other site, and the worksheet is sent nowhere. The browser tests fail if another site is asked for
+  anything.
 - Fixing a spot changes the words that are heard at once, and undo puts it back.
 - The student page gives its answers as text, and as a file that opens again with the answers in it, offline. In a
   corrected worksheet no answer stands under another question.

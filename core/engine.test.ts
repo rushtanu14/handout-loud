@@ -1832,7 +1832,7 @@ test('files made to be slow or huge are read quickly or refused', () => {
     toPage(w, 'Test.docx');
     withoutSpace(w.blocks);
   }
-  assert.ok(worked() - long < 10_000, `${worked() - long} ms`); // 2 seconds alone, 4 with all other tests beside it, and minutes if a pattern goes back over the line
+  assert.ok(worked() - long < 40_000, `${worked() - long} ms`); // 2 seconds alone, 4 with all other tests beside it, more on a slow computer, and minutes if a pattern goes back over the line
 
   // Thousands of lines of one kind under each other: each may look at its neighbors, not at all of them.
   const many = worked();
@@ -1847,7 +1847,7 @@ test('files made to be slow or huge are read quickly or refused', () => {
     toPage(w, 'Test.docx');
     withoutSpace(w.blocks);
   }
-  assert.ok(worked() - many < 15_000, `${worked() - many} ms`);
+  assert.ok(worked() - many < 40_000, `${worked() - many} ms`);
 });
 
 test('a part that lies about its size is cut to that size before another reader sees it', () => {

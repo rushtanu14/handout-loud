@@ -10,7 +10,7 @@ platform, lie on spots a blind student would miss. You fix each spot where it is
 
 ![A Word worksheet on a dark table under a lamp. Yellow domes lie on a blank, a graph and a formula, and below it stands what a screen reader says.](public/social.jpg)
 
-All of it happens in your browser. There is no account and no upload.
+All of it happens in your browser. There is no account and no upload. It was made with Claude Code: see [AI use](#ai-use).
 
 ## Try it
 
@@ -80,7 +80,8 @@ One press is only for what is certain, because a blind student cannot see that t
 - **Matching columns.** Two columns that are only set apart by space go one under the other, the left one first, where the right
   one has the letters.
 - **Headings** for a short bold line that can be nothing else, such as "Part B". Never for a name line, a caption, a date, a rule such
-  as "No calculators", a question, an order such as "Read the text", or a list of bold words.
+  as "No calculators" or a list of bold words. A question or an order such as "Read the text" is left alone too, unless it has
+  capitals like a title, as in "Label the Diagram".
 
 ### The answer boxes
 
@@ -101,12 +102,13 @@ One press is only for what is certain, because a blind student cannot see that t
 
 ## How close is it to a screen reader?
 
-Close, and not the same. No real screen reader has been run against it, and nobody blind has tried it yet.
+Close, and not the same. No real screen reader has been run against it, and nobody blind has tried it yet. If you use a
+screen reader, please [open an issue](https://github.com/rushtanu14/handout-loud/issues) and say what it gets wrong.
 
 - The rules for text follow the published defaults of NVDA, a free screen reader for Windows.
 - For equations, the words were compared with the test phrases of MathCAT, which NVDA uses for math. 68 of 101 matched, not
-  counting pauses and "one" for 1. 23 phrases about crossed-out and boxed terms were left out. On average, 91% of the words were
-  the same.
+  counting pauses and "one" for 1. On average, 91% of the words were the same. 98 more tests there, most of them for a single
+  setting of MathCAT, were left out, and so were 23 phrases about crossed-out and boxed terms.
 - Out of 59 equations from the tests of texmath, 55 were read from Word's format correctly. The other 4 were flagged as unsure,
   not guessed.
 
@@ -119,7 +121,7 @@ node core/compare.ts ../MathCAT ../texmath
 ```
 
 **Asking NVDA itself.** That needs Windows, and GitHub lends a Windows machine to public projects. The folder [proof](proof) has
-everything for it, but it has never run, so there is no result yet. Once the project is public:
+everything for it. It has not run yet, so there is no result. Whoever may write to this project, or has a fork of it, can start it:
 
 1. On its GitHub page, open **Actions**, choose **NVDA reads along** and press **Run workflow**.
 2. NVDA reads two pages in Chrome: one with school lines, signs and equations, and the finished sample. The run then offers a
@@ -135,7 +137,7 @@ it is still no place to write. Before a page matters, listen to it with the scre
 ## What it does not do
 
 - It does not read PDFs, scans, photos, chemistry, charts, SmartArt or languages other than English.
-- It does not describe pictures for you. For typed math it suggests an equation, and you check it.
+- It does not describe pictures for you. Where typed math is not certain, it suggests an equation if it can, and you check it.
 - It finds the questions by rules of thumb and misses some. Once the boxes are in, press a line and you can give it one
   yourself. Inside a table you cannot, so add an empty cell in Word. Only a sheet with no place to answer offers a box in its
   cells too.
@@ -163,10 +165,11 @@ it is still no place to write. Before a page matters, listen to it with the scre
 
 ## Put it online
 
-**For free, as plain files.** Run `npm run build` and put `dist` on any static host, with `/worksheet` answered by `app.html`,
-`/about` by `about.html`, and the headers from [vercel.json](vercel.json). That file does both on Vercel. The headers are what stops a
-page from sending a worksheet anywhere. The built page carries the same rules, so they also hold on a host that sends no headers. A
-test keeps all three the same.
+**For free, as plain files.** Run `npm run build` and put `dist` on any static host, at the top of a domain, with `/worksheet`
+answered by `app.html`, `/about` by `about.html`, and the headers from [vercel.json](vercel.json). That file does both on Vercel. The
+headers are what stops a page from sending a worksheet anywhere. The built page carries the same rules, so they also hold on a host
+that sends no headers. A test keeps all three the same. Set `PUBLIC_URL` while you build, so that link previews find the picture.
+Vercel needs no setting.
 
 **With the small server.** Any host that runs Node 24 will do. Or use the container:
 
@@ -242,9 +245,10 @@ These each do part of this, and may suit you better:
 
 ## AI use
 
-The code, the tests, the texts, the film and its music were made with Claude Code. It made every commit that names Claude as
-its author, often with several helpers at once, which is where the many merges come from. The testers, readers, reviewers
-and designers in the commit messages were such helpers. The app itself uses no language model.
+The code, the tests, the texts, the design, the pictures, the sample worksheet, the film and its music were made with Claude
+Code. It made every commit that names Claude as its author, often with several helpers at once, which is where the many merges
+come from. The testers, readers, reviewers and designers in the commit messages were such helpers. The app itself uses no
+language model.
 
 Work began on December 23, 2026. The first commit, "base", holds the draft of that first night, from before Git
 was used.
@@ -257,9 +261,12 @@ Built with [speech-rule-engine](https://github.com/zorkow/speech-rule-engine) an
 typeface is Atkinson Hyperlegible Next by the Braille Institute (SIL Open Font License). The buttons and fields began as
 [shadcn/ui](https://ui.shadcn.com) components (MIT). One test file, a page of equations from Word 16, comes unchanged from
 the tests of docx-preview by Volodymyr Baydalka, with its licence next to it. The names of the signs were checked against
-NVDA's own list. A build writes the licences of the packages it bundles to `dist/licenses.txt`. The film is encoded with
-[Mediabunny](https://mediabunny.dev), its music is made in code, and its reading voice is [eSpeak
-NG](https://github.com/espeak-ng/espeak-ng), the open source voice that comes with NVDA.
+NVDA's own list. The formula fonts that come with MathLive are the KaTeX fonts by Design Science and Khan Academy (SIL Open Font
+License). A build writes the licences of the packages it bundles to `dist/licenses.txt`, and those of the typefaces to
+`dist/fonts.txt`. The film is encoded with [Mediabunny](https://mediabunny.dev) (MPL 2.0), its music is made in code, and both of
+its voices are [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL 3.0 or later), the open source voice that comes with
+NVDA. Also used: class-variance-authority (Apache 2.0) and cn (MIT), and for the tests Playwright (Apache 2.0), axe-core (MPL
+2.0) and xmldom (MIT).
 
 The idea for the start page, one scene in two lights with one switch, came from
 [Solarly](https://motionsites.ai/?prompt=lumen-roof-hero), a free design on MotionSites. None of its code, texts or pictures
