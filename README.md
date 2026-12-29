@@ -14,7 +14,9 @@ All of it happens in your browser. There is no account and no upload. It was mad
 
 ## Try it
 
-You need [Node 24](https://nodejs.org).
+Open <https://handout-loud.vercel.app> and press "Try the sample". There is nothing to install.
+
+To run it on your own computer, you need [Node 24](https://nodejs.org):
 
 ```sh
 npm ci
@@ -22,7 +24,7 @@ npm run build
 npm start
 ```
 
-Open <http://localhost:8788> and press "Try the sample".
+Then open <http://localhost:8788>.
 
 ## One worksheet with it
 
