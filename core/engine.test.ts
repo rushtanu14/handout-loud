@@ -984,6 +984,43 @@ test('colour and position: some instructions are flagged, ordinary physics is no
   );
 });
 
+test('a table is no map: a missing picture is also found in a file that has a table', () => {
+  const table = (...cells: string[]) => tbl(cells.map((inner) => cell(p(inner && run(inner)))));
+  const terms = table('Colony', 'A place ruled from far away');
+  const gone = (body: string) =>
+    review(read(body)).blocks.flatMap((b) =>
+      b.problems.flatMap(({ code, found, why }) => (code === 'needs-position' ? [`${found}: ${/no picture.*/.exec(why)}`] : [])),
+    );
+  const map = p(run('6. Look at the map above. Which colony is largest?'));
+  for (const [line, found] of [
+    ['Use the graph below to fill in the table.', 'graph below'],
+    ['Which picture shows a solid?', 'Which picture shows'],
+    ['Use the chart above and the map below.', 'map below'],
+  ])
+    assert.deepEqual(gone(p(run(line)) + terms), [`${found}: no picture or drawing.`], line);
+  for (const body of [
+    terms + map,
+    tbl([cell(p(run('Colony')) + map)]), // some worksheets are one big table
+    table('') + map, // a box to write in
+    table('1. ____', '2. ____') + map,
+  ])
+    assert.deepEqual(gone(body), ['map above: no picture or drawing.'], body);
+  // A table can be a chart, or one of these maps and diagrams to fill in.
+  for (const line of [
+    'See the table below.',
+    'Use the chart below.',
+    'Which table shows a ratio?',
+    'Fill in the grid below.',
+    'Fill in the story map below.',
+    'Fill in the Venn diagram below.',
+  ])
+    assert.deepEqual(gone(p(run(line)) + terms), [], line);
+  // With no word in it, it can be a drawing: graph paper, a number line.
+  assert.deepEqual(gone(p(run('Use the graph below.')) + tbl(...Array(6).fill(Array(6).fill(cell(p('')))))), []);
+  assert.deepEqual(gone(p(run('Use the number line below.')) + table('0', '1', '2', '3')), []);
+  assert.deepEqual(gone(p(image(1, 'Map', 4, 3, 'The colonies in 1750')) + terms + map), []);
+});
+
 test('directions that need a pen are flagged, the same words in other uses are not', () => {
   const flagged = [
     ['Cut out the words and glue them in place.', 'Cut out'],

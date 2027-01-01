@@ -345,10 +345,16 @@ const FIGURE = 'figure|graph|diagram|picture|image|table|chart|map|drawing|photo
 const SHAPE =
   'triangle|circle|square|rectangle|shape|polygon|angle|cube|cylinder|clock|circuit|model|list|column|word bank|passage|paragraph|poem|cartoon|key';
 const SIDE = 'left|right|top|bottom';
+const notThere = (things: string) =>
+  new RegExp(
+    `\\b(?:${things}|clock|ruler)s?\\s+(?:(?:is|are|that|which|shown)\\s+){0,2}(?:above|below)\\b|\\bwhich\\s+(?:${things}|clock|shape|angle)\\s+shows?\\b`,
+    'i',
+  );
 /** Something to look at that is not there: "the picture above" in a file with nothing but words. */
-const NOT_THERE = new RegExp(
-  `\\b(?:${FIGURE}|clock|table|number line|ruler)s?\\s+(?:(?:is|are|that|which|shown)\\s+){0,2}(?:above|below)\\b|\\bwhich\\s+(?:${FIGURE}|clock|shape|angle)\\s+shows?\\b`,
-  'i',
+const NOT_THERE = notThere(FIGURE);
+/** The same in a file with a table, which can be a chart or a story map, but not the map of a country. */
+const NOT_IN_TABLE = notThere(
+  'figure|graph|(?<!\\bvenn\\s{1,4})diagram|picture|image|(?<!\\b(?:story|character|word|plot|concept|mind|thinking|tree|flow|bubble|heat|seating|k|karnaugh)[\\s-]{1,4})map|drawing|photo|number line',
 );
 const PLACE = new RegExp(
   [
@@ -462,14 +468,14 @@ interface Around {
   sums?: boolean;
   /** There is a place for each name: "A ____". */
   places?: boolean;
-  /** The file has no picture and no table to point at. */
-  onlyWords?: boolean;
+  /** Words for something to look at that the file does not have. */
+  missing?: RegExp;
 }
 
 /** What goes wrong in one block. */
 export function problems(
   block: Block,
-  { level = 2, path = [], hues = [], looks, usedNames, counts, sums, places, onlyWords }: Around = {},
+  { level = 2, path = [], hues = [], looks, usedNames, counts, sums, places, missing }: Around = {},
 ): Problem[] {
   const out: Problem[] = [];
   const flag = (code: ProblemCode, why: string, more?: Partial<Problem>) =>
@@ -501,7 +507,7 @@ export function problems(
       for (const [c, cell] of row.entries())
         for (const [k, inner] of cell.entries())
           out.push(
-            ...problems(inner, { path: [...path, r, c, k], hues, looks, usedNames, counts, sums }),
+            ...problems(inner, { path: [...path, r, c, k], hues, looks, usedNames, counts, sums, missing }),
             ...lettersProblem(lists.get(cell) ?? cell, k, [...path, r, c, k]),
             ...columnsProblem(cell, k, [...path, r, c, k]),
           );
@@ -583,12 +589,13 @@ export function problems(
   ] as const) {
     if (m) flag(code, `The student hears "${m[0]}", which ${reason}.`, { part: partAt(m.index), found: m[0] });
   }
-  const gone = onlyWords && NOT_THERE.exec(text);
+  const gone = missing?.exec(text);
   if (gone && !PLACE.test(text))
-    flag('needs-position', `The student hears "${gone[0]}", but this file has no picture, drawing, or table.`, {
-      part: partAt(gone.index),
-      found: gone[0],
-    });
+    flag(
+      'needs-position',
+      `The student hears "${gone[0]}", but this file has no picture${missing === NOT_THERE ? ', drawing, or table' : ' or drawing'}.`,
+      { part: partAt(gone.index), found: gone[0] },
+    );
   const pointed = LOOKS.map(([look, direction]) => (looks?.has(look) ? direction.exec(text) : null)).find((m) => m);
   if (pointed)
     flag('needs-look', `The student hears "${pointed[0]}", but not which words those are.`, {
@@ -893,10 +900,16 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
     );
   /** Whether the names of what to label have places: "A ____" in a box on the picture, or "1. ____" right under it. */
   const isPlaces = (b?: Block) => !!b && hasBlank(b) && (b.kind === 'table' || !/\p{L}{2}|[=+×÷]/u.test(flatText(b.parts)));
-  const onlyWords =
-    !worksheet.lost.length &&
-    !parts.some(({ type }) => type === 'image') &&
-    !worksheet.blocks.some(({ kind }) => kind === 'table');
+  /** With no word and no blank in it, a table can be a drawing: graph paper, a number line. One empty cell is a box to write in. */
+  const drawn = worksheet.blocks.some(
+    (b, i) => b.kind === 'table' && b.rows.flat().length > 1 && !/[\p{L}\uFFFC]/u.test(texts[i]),
+  );
+  const missing =
+    worksheet.lost.length || drawn || parts.some(({ type }) => type === 'image')
+      ? undefined
+      : worksheet.blocks.some(({ kind }) => kind === 'table')
+        ? NOT_IN_TABLE
+        : NOT_THERE;
   const onPictures = worksheet.blocks.some((b) => b.box && isPlaces(b));
   const places = (i: number) =>
     /\blabel\b/i.test(texts[i]) && (onPictures || isPlaces(worksheet.blocks.find((b, k) => k > i && b.kind !== 'picture')));
@@ -913,7 +926,7 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
       counts: counts(i),
       sums: sums(i),
       places: places(i),
-      onlyWords,
+      missing,
     }).filter((one) => (one.code !== 'text-box' || !worksheet.blocks[i - 1]?.box) && !goesOn(worksheet.blocks, i, one));
     if (found.some(({ code }) => code === 'fake-heading')) above ||= 1;
     const key = keyProblem(worksheet.blocks, i); // then nobody needs to know whether it is a heading or what its letters are
