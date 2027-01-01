@@ -413,6 +413,7 @@ describe("in Chrome", { skip, concurrency: 4, timeout: 170_000 }, () => {
     visit({}, async (page) => {
       await openFile(page, "Biology.docx", sheet("Look at the cell.", PICTURE, "1. Which part makes energy?"));
       await describePicture(page, "An animal cell.");
+      await everything(page);
       await openFile(page, "History.docx", sheet("Study the map.", PICTURE, "1. Name a river."));
       await strip(page, "Picture with no description").click();
       await page.getByLabel("What does the picture show?").fill("A map of Eur");
