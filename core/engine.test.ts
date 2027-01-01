@@ -985,40 +985,95 @@ test('colour and position: some instructions are flagged, ordinary physics is no
 });
 
 test('a table is no map: a missing picture is also found in a file that has a table', () => {
-  const table = (...cells: string[]) => tbl(cells.map((inner) => cell(p(inner && run(inner)))));
-  const terms = table('Colony', 'A place ruled from far away');
-  const gone = (body: string) =>
-    review(read(body)).blocks.flatMap((b) =>
+  const rows = (...cells: string[][]) => tbl(...cells.map((row) => row.map((inner) => cell(p(inner && run(inner))))));
+  const terms = rows(['Colony', 'A place ruled from far away']);
+  const gone = (...file: Parameters<typeof read>) =>
+    review(read(...file)).blocks.flatMap((b) =>
       b.problems.flatMap(({ code, found, why }) => (code === 'needs-position' ? [`${found}: ${/no picture.*/.exec(why)}`] : [])),
     );
-  const map = p(run('6. Look at the map above. Which colony is largest?'));
   for (const [line, found] of [
     ['Use the graph below to fill in the table.', 'graph below'],
+    ['Use the bar graph below.', 'bar graph below'],
+    ['Look at the weather map shown above.', 'weather map shown above'],
+    ['Study the photograph above.', 'photograph above'],
+    ['Name each figure below.', 'figure below'],
+    ['Find the missing angle in the triangle below.', 'triangle below'],
+    ['Make a copy of the map below.', 'map below'],
+    ['Draw an arrow on the map below.', 'map below'],
+    ['Use the map of the Louisiana Purchase below.', 'map of the Louisiana Purchase below'],
+    ['In the above picture, who is the king?', 'above picture'],
+    ['Use Figure 1 below.', 'Figure 1 below'],
+    ['Below is a diagram of the heart.', 'Below is a diagram'],
     ['Which picture shows a solid?', 'Which picture shows'],
-    ['Use the chart above and the map below.', 'map below'],
-  ])
+  ]) {
     assert.deepEqual(gone(p(run(line)) + terms), [`${found}: no picture or drawing.`], line);
-  for (const body of [
-    terms + map,
-    tbl([cell(p(run('Colony')) + map)]), // some worksheets are one big table
-    table('') + map, // a box to write in
-    table('1. ____', '2. ____') + map,
+    assert.match(gone(p(run(line))).join(), /^[^:]+: no picture, drawing, or table\.$/, line);
+  }
+  assert.deepEqual(gone(p(run('Use the chart above and the map below.')) + terms), ['map below: no picture or drawing.']);
+  // The student makes the picture, or something else is below.
+  for (const line of [
+    'Draw a picture of your rock below.',
+    'Draw and label your own map below.',
+    'Describe the picture of your family below.',
+    'Label the diagram of the heart with the words below.',
+    'Describe the graph of the function below.',
+    'Find the figure of speech in each sentence below.',
+    'Is the graph above or below the x-axis?',
+    'Marcus looked at the clock above his desk.',
   ])
-    assert.deepEqual(gone(body), ['map above: no picture or drawing.'], body);
+    assert.deepEqual([...gone(p(run(line))), ...gone(p(run(line)) + terms)], [], line);
   // A table can be a chart, or one of these maps and diagrams to fill in.
   for (const line of [
     'See the table below.',
     'Use the chart below.',
-    'Which table shows a ratio?',
-    'Fill in the grid below.',
+    'Use the number line below.',
     'Fill in the story map below.',
-    'Fill in the Venn diagram below.',
-  ])
+    'Use the tape diagram below.',
+    'Complete the diagram below.',
+    'Complete the above diagram.',
+    'Use the picture graph below.',
+    'Use the figures below to find the total.',
+    'Which graph shows change over time?',
+  ]) {
     assert.deepEqual(gone(p(run(line)) + terms), [], line);
-  // With no word in it, it can be a drawing: graph paper, a number line.
-  assert.deepEqual(gone(p(run('Use the graph below.')) + tbl(...Array(6).fill(Array(6).fill(cell(p('')))))), []);
-  assert.deepEqual(gone(p(run('Use the number line below.')) + table('0', '1', '2', '3')), []);
+    assert.match(gone(p(run(line))).join(), /no picture, drawing, or table/, line);
+  }
+
+  const map = p(run('6. Look at the map above. Which colony is largest?'));
+  const empty = (n: number) => Array<string>(n).fill('');
+  for (const body of [
+    terms + map,
+    tbl([cell(p(run('Colony')) + map)]), // some worksheets are one big table
+    rows(['']) + map, // a box to write in
+    rows(['1.', ''], ['2.', ''], ['3.', '']) + map,
+    rows(['1. ____', '2. ____', '3. ____']) + map,
+    rows(['x', '-1', '0', '1', '2'], ['y', ...empty(4)]) + map,
+    rows(['Date', 'Book', 'Pages', 'Time', 'Name'], ...Array(8).fill(empty(5))) + map,
+    rows(['Who', ...empty(3)], ['Where', ...empty(3)]) + map,
+    p(run('⭐ Two points → page 2')) + terms + map, // only decorates
+  ])
+    assert.deepEqual(gone(body), ['map above: no picture or drawing.'], body);
+  // These are the picture: graph paper, a number line, bars to color, and what is typed.
+  for (const body of [
+    rows(...Array(6).fill(empty(6))),
+    rows(['y', ...empty(5)], ...Array(4).fill(empty(6)), [...empty(5), 'x']),
+    rows(['Apple', ...empty(8)], ['Grape', ...empty(8)]),
+    rows(['0', '5', '', '15', '']),
+    rows(['0', '1']),
+    tbl([cell(p(''), '<w:shd w:val="clear" w:fill="FFC000"/>'), cell(p(''))]),
+    rows(['A.', '🍎 🍎 🍎'], ['B.', '🍎 🍎']),
+    terms + p(run('grass → mouse → owl')),
+  ])
+    assert.deepEqual(gone(body + map), [], body);
   assert.deepEqual(gone(p(image(1, 'Map', 4, 3, 'The colonies in 1750')) + terms + map), []);
+  // A chart that the tool cannot show can be what the line means. The logo of the school in the header is not.
+  assert.deepEqual(gone(terms + map, [['c', 'chart', 'chart1.xml']], { 'word/chart1.xml': '<c/>' }), []);
+  const w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="wp" xmlns:r="r"';
+  const logo = {
+    'word/header1.xml': `<w:hdr ${w}>${p(image(1, 'Logo', 1, 1))}</w:hdr>`,
+    'word/_rels/header1.xml.rels': '<Relationships/>',
+  };
+  assert.deepEqual(gone(terms + map, [['h', 'header', 'header1.xml']], logo), ['map above: no picture or drawing.']);
 });
 
 test('directions that need a pen are flagged, the same words in other uses are not', () => {

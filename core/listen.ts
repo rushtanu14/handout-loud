@@ -341,21 +341,41 @@ const COLOUR = new RegExp(
   ].join('|'),
   'iu',
 );
-const FIGURE = 'figure|graph|diagram|picture|image|table|chart|map|drawing|photo|grid|number line';
+const FIGURE =
+  'figure|graph|diagram|picture|image|table|chart|map|drawing|painting|photo(?:graph)?|illustration|histogram|scatter ?plot|coordinate plane|grid|number line';
 const SHAPE =
   'triangle|circle|square|rectangle|shape|polygon|angle|cube|cylinder|clock|circuit|model|list|column|word bank|passage|paragraph|poem|cartoon|key';
 const SIDE = 'left|right|top|bottom';
-const notThere = (things: string) =>
-  new RegExp(
-    `\\b(?:${things}|clock|ruler)s?\\s+(?:(?:is|are|that|which|shown)\\s+){0,2}(?:above|below)\\b|\\bwhich\\s+(?:${things}|clock|shape|angle)\\s+shows?\\b`,
-    'i',
-  );
+/** "Draw your map below": the student makes it. In "make a copy of the map below" the map has to be there. */
+const MADE =
+  '(?<!\\b(?:draw|sketch|make|create|construct|design|insert|include|attach|paste|glue|put|add)\\s{1,4}(?:and\\s{1,4}\\p{L}{1,20}\\s{1,4})?(?:an?|your|each)\\s{1,4}(?:(?!(?:on|in|to|of|about|for|from)\\b)[\\p{L}-]{1,20}\\s{1,4}){0,3})';
+/** "The map of the Nile below", "Figure 1 below", "the above map", "below is a map". "The graph below the x-axis" is none of these. */
+const notThere = (things: string, before: string) =>
+  [
+    `${before}(?:${things})s?(?:\\s+(?:\\d{1,2}|[a-h])|(?<!\\b(?:graph|figure)s?)\\s+of\\s+(?:(?:the|an?)\\s+)?(?!(?:each|these|those|your)\\b)[\\p{L}\\d’'-]+(?:\\s+[\\p{L}\\d’'-]+){0,2}?)?\\s+(?:(?:is|are|that|which|shown|given|provided)\\s+){0,2}(?:above|below)\\b(?!\\s+(?:or\\s+(?:above|below)\\s+)?(?:the|an?|each|his|her|its?|their|\\$\\d+)\\b)`,
+    `(?<=\\b(?:the|this|these)\\s{1,4})(?:above|below)\\s+(?:${things})s?\\b`,
+    `\\b(?:above|below)\\s+(?:is|are)\\s+(?:an?|the)\\s+(?:${things})s?\\b`,
+  ].join('|');
 /** Something to look at that is not there: "the picture above" in a file with nothing but words. */
-const NOT_THERE = notThere(FIGURE);
-/** The same in a file with a table, which can be a chart or a story map, but not the map of a country. */
-const NOT_IN_TABLE = notThere(
-  'figure|graph|(?<!\\bvenn\\s{1,4})diagram|picture|image|(?<!\\b(?:story|character|word|plot|concept|mind|thinking|tree|flow|bubble|heat|seating|k|karnaugh)[\\s-]{1,4})map|drawing|photo|number line',
+const NOT_THERE = new RegExp(
+  `${notThere(`${FIGURE}|clock|ruler|cartoon|triangle|circuit`, `${MADE}\\b`)}|\\bwhich\\s+(?:${FIGURE}|clock|shape|angle)\\s+shows?\\b`,
+  'iu',
 );
+/**
+ * The same in a file with a table, which can be a story map, a tape diagram or a picture graph. So only the plain name counts, as
+ * in "the map below", and no diagram to fill in. Figures can be numbers or people, and a word can answer "Which graph shows
+ * change over time?".
+ */
+const NOT_IN_TABLE = new RegExp(
+  notThere(
+    '(?:(?:weather|climate|political|physical|topographic|road|world|outline)\\s+)?map|picture|painting|photo(?:graph)?|image|illustration|cartoon|pie chart|clock|figure(?!s)|(?<!\\b(?:fill\\s{1,4}in|complete|finish|sketch|draw)\\s{1,4}(?:the|this|each)\\s{1,4}(?:(?:above|below)\\s{1,4})?)(?:diagram|drawing|(?:(?:bar|line|circle)\\s+)?graph|histogram|scatter ?plot|triangle|circuit)',
+    '\\b(?:(?<=\\b(?:the|this|these|each)\\s{1,4})|(?=\\p{L}+\\s+(?:\\d{1,2}|[a-h])\\b))',
+  ) + '|\\bwhich\\s+picture\\s+shows?\\b',
+  'iu',
+);
+const EMOJI = /\p{Emoji_Presentation}|\uFE0F|[\u2580-\u259F]/u;
+/** Of what the tool cannot show, this is no picture to look at, so one can still be missing: the logo of the school, a pencil sign. */
+const NO_PICTURE = /^(?:picture in the (?:header|footer): |symbol |drop-down choices: |link to another place)/;
 const PLACE = new RegExp(
   [
     `\\b(?:${FIGURE}|${SHAPE})s?\\s+(?:is\\s+)?(?:(?:on|to|at|in)\\s+(?:the|your)\\s+|at\\s+)(?:${SIDE})\\b`,
@@ -879,9 +899,9 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
   // With no title, the first line that looks like a heading is most likely the title. "Part B" goes on the level of "Part A".
   let above = worksheet.blocks.some((b) => b.kind === 'heading' && b.level <= 1) ? 1 : 0;
   const levels = new Map(worksheet.blocks.flatMap((b) => (b.kind === 'heading' && partOf(b) ? [[partOf(b), b.level]] : [])));
-  const texts = worksheet.blocks.map((block) =>
-    Array.from(textBlocks([block]), ({ block }) => besideShapes(flatText(block.parts))).join(' '),
-  );
+  const textIn = (blocks: Block[]) =>
+    Array.from(textBlocks(blocks), ({ block }) => besideShapes(flatText(block.parts))).join(' ');
+  const texts = worksheet.blocks.map((block) => textIn([block]));
   /** Whether the words of a table or the nearest ones above or below a line ask to count. Other rows of dots are passed over. */
   const counts = (i: number) =>
     HAS_SHAPE.test(texts[i]) &&
@@ -900,12 +920,26 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
     );
   /** Whether the names of what to label have places: "A ____" in a box on the picture, or "1. ____" right under it. */
   const isPlaces = (b?: Block) => !!b && hasBlank(b) && (b.kind === 'table' || !/\p{L}{2}|[=+×÷]/u.test(flatText(b.parts)));
-  /** With no word and no blank in it, a table can be a drawing: graph paper, a number line. One empty cell is a box to write in. */
-  const drawn = worksheet.blocks.some(
-    (b, i) => b.kind === 'table' && b.rows.flat().length > 1 && !/[\p{L}\uFFFC]/u.test(texts[i]),
-  );
+  /** Whether a line or a table is a picture itself: 🍎 🍎 🍎, grass → mouse → owl, a number line, graph paper, a bar with shaded parts. */
+  const isDrawn = (b: Block): boolean => {
+    const text = textIn([b]);
+    if (b.kind !== 'table') return /→.+→/.test(text) || (EMOJI.test(text) && !/\p{L}/u.test(text));
+    const cells = b.rows.flat();
+    const empty = cells.filter((cell) => !cell.length).length;
+    const words = b.rows.map((row) => row.filter((cell) => /[\p{L}\uFFFC]/u.test(textIn(cell))).length);
+    return (
+      !!b.shaded ||
+      // One or two columns of empty cells are room to write.
+      (!words.some(Boolean) && (!empty || b.rows.some((row) => row.length > 2))) ||
+      // Graph paper can have the names of its axes in it, and bars to color have theirs in front.
+      (words.every((n) => n < 2) && b.rows.some((row) => row.length > 4) && empty > (cells.length * 2) / 3) ||
+      cells.flat().some(isDrawn)
+    );
+  };
   const missing =
-    worksheet.lost.length || drawn || parts.some(({ type }) => type === 'image')
+    worksheet.lost.some((thing) => !NO_PICTURE.test(thing)) ||
+    worksheet.blocks.some(isDrawn) ||
+    parts.some(({ type }) => type === 'image')
       ? undefined
       : worksheet.blocks.some(({ kind }) => kind === 'table')
         ? NOT_IN_TABLE
