@@ -342,23 +342,27 @@ const COLOUR = new RegExp(
   'iu',
 );
 const FIGURE =
-  'figure|graph|diagram|picture|image|table|chart|map|drawing|painting|photo(?:graph)?|illustration|histogram|scatter ?plot|coordinate plane|grid|number line';
+  '(?<!\\b(?:historical|key|famous|important|political|public)\\s{1,4})figure|graph|diagram|picture|image|table(?!\\s+of\\s+contents)|chart|map|drawing|painting|photo(?:graph)?|illustration|histogram|scatter ?plot|coordinate plane|grid|number line';
 const SHAPE =
   'triangle|circle|square|rectangle|shape|polygon|angle|cube|cylinder|clock|circuit|model|list|column|word bank|passage|paragraph|poem|cartoon|key';
 const SIDE = 'left|right|top|bottom';
-/** "Draw your map below": the student makes it. In "make a copy of the map below" the map has to be there. */
-const MADE =
-  '(?<!\\b(?:draw|sketch|make|create|construct|design|insert|include|attach|paste|glue|put|add)\\s{1,4}(?:and\\s{1,4}\\p{L}{1,20}\\s{1,4})?(?:an?|your|each)\\s{1,4}(?:(?!(?:on|in|to|of|about|for|from)\\b)[\\p{L}-]{1,20}\\s{1,4}){0,3})';
-/** "The map of the Nile below", "Figure 1 below", "the above map", "below is a map". "The graph below the x-axis" is none of these. */
+/** "Draw your map below": the student makes it. In "make a prediction using the map below" the map has to be there. */
+const made = (whose: string, what = '') =>
+  `(?<!\\b(?:draw|sketch|make|create|construct|design|insert|include|attach|paste|glue|put|add)\\s{1,4}(?:and\\s{1,4}\\p{L}{1,20}\\s{1,4})?(?:${whose})\\s{1,4}(?:(?!(?:on|in|to|of|about|for|from|the|this|these)\\b)[\\p{L}-]{1,20}\\s{1,4}){0,3}${what})`;
+/** "The map of the Nile below", "the above map", "the following map", "below is a map". "The graph below the x-axis" is none of these. */
 const notThere = (things: string, before: string) =>
   [
-    `${before}(?:${things})s?(?:\\s+(?:\\d{1,2}|[a-h])|(?<!\\b(?:graph|figure)s?)\\s+of\\s+(?:(?:the|an?)\\s+)?(?!(?:each|these|those|your)\\b)[\\p{L}\\d’'-]+(?:\\s+[\\p{L}\\d’'-]+){0,2}?)?\\s+(?:(?:is|are|that|which|shown|given|provided)\\s+){0,2}(?:above|below)\\b(?!\\s+(?:or\\s+(?:above|below)\\s+)?(?:the|an?|each|his|her|its?|their|\\$\\d+)\\b)`,
+    `${before}(?:${things})s?(?:\\s+(?:\\d{1,2}|[a-h])|(?<!\\b(?:graph|figure)s?)${made('the', '\\p{L}{1,20}')}\\s+of\\s+(?:(?:the|an?)\\s+)?(?!(?:each|these|those|your)\\b)[\\p{L}\\d’'-]+(?:\\s+[\\p{L}\\d’'-]+){0,2}?)?\\s+(?:(?:is|are|that|which|shown|given|provided)\\s+){0,2}(?<!\\bfrom\\s{1,4})(?:above|below)\\b(?![^\\S\\n]+(?:or\\s+(?:above|below)\\s+)?(?:the(?!\\s+same\\b)|each|his|her|its?|their|\\$\\d+)\\b)`,
+    // Only at the start of a sentence, where the comma is often missing: "In the graph below the x-axis shows time."
+    `(?<=(?:^|\\n|[^\\p{L}\\p{N}\\s,])\\s{0,4}(?:(?:as\\s{1,4}(?:shown|seen)|based|looking|according)\\s{1,4})?(?:in|on(?!\\s+the\\s+table\\b)|at|to|from|using)\\s{1,4}(?:the|this|these)\\s{1,4}(?:(?:bar|line|circle|two|three)\\s{1,4})?)(?:${things})s?\\s+(?:shown\\s+)?(?:above|below)\\b`,
     `(?<=\\b(?:the|this|these)\\s{1,4})(?:above|below)\\s+(?:${things})s?\\b`,
+    `(?<=(?<!\\b(?:draw|sketch|make|create|construct)\\s{1,4})\\b(?:the|this|these)\\s{1,4})following\\s+(?:${things})s?(?=\\s*(?:[.,:;?!\\n]|$)|\\s+(?:to|shows?|and|represents?)\\b)`,
     `\\b(?:above|below)\\s+(?:is|are)\\s+(?:an?|the)\\s+(?:${things})s?\\b`,
+    '\\bgraphs?\\s+of\\s+(?:[^.?!\\n]|\\.\\d){1,40}?\\s(?:is|are)\\s+(?:shown|given)\\s+(?:above|below)\\b',
   ].join('|');
 /** Something to look at that is not there: "the picture above" in a file with nothing but words. */
 const NOT_THERE = new RegExp(
-  `${notThere(`${FIGURE}|clock|ruler|cartoon|triangle|circuit`, `${MADE}\\b`)}|\\bwhich\\s+(?:${FIGURE}|clock|shape|angle)\\s+shows?\\b`,
+  `${notThere(`${FIGURE}|clock|ruler|cartoon|triangle|circuit`, `${made('an?|your')}\\b`)}|\\bwhich\\s+(?:${FIGURE}|clock|shape|angle)\\s+shows?\\b`,
   'iu',
 );
 /**
@@ -368,7 +372,7 @@ const NOT_THERE = new RegExp(
  */
 const NOT_IN_TABLE = new RegExp(
   notThere(
-    '(?:(?:weather|climate|political|physical|topographic|road|world|outline)\\s+)?map|picture|painting|photo(?:graph)?|image|illustration|cartoon|pie chart|clock|figure(?!s)|(?<!\\b(?:fill\\s{1,4}in|complete|finish|sketch|draw)\\s{1,4}(?:the|this|each)\\s{1,4}(?:(?:above|below)\\s{1,4})?)(?:diagram|drawing|(?:(?:bar|line|circle)\\s+)?graph|histogram|scatter ?plot|triangle|circuit)',
+    '(?:(?:weather|climate|political|physical|topographic|road|world|outline)\\s+)?map|picture|painting|photo(?:graph)?|image|illustration|cartoon|pie chart|clock|figure(?!s)|(?<!\\b(?:fill\\s{1,4}in|complete|finish|sketch|draw)\\s{1,4}(?:the|this|each)\\s{1,4}(?:(?:above|below|following)\\s{1,4})?)(?:diagram|drawing|(?:(?:bar|line|circle)\\s+)?graph|histogram|scatter ?plot|triangle|circuit)',
     '\\b(?:(?<=\\b(?:the|this|these|each)\\s{1,4})|(?=\\p{L}+\\s+(?:\\d{1,2}|[a-h])\\b))',
   ) + '|\\bwhich\\s+picture\\s+shows?\\b',
   'iu',
@@ -933,6 +937,12 @@ export function review(worksheet: Worksheet): { blocks: { block: Block; path: Pa
       (!words.some(Boolean) && (!empty || b.rows.some((row) => row.length > 2))) ||
       // Graph paper can have the names of its axes in it, and bars to color have theirs in front.
       (words.every((n) => n < 2) && b.rows.some((row) => row.length > 4) && empty > (cells.length * 2) / 3) ||
+      // A bar graph: numbers in front, empty cells to color, and the names of the bars under them.
+      (b.rows.length > 4 &&
+        b.rows[0].length > 2 &&
+        words.slice(0, -1).every((n) => n < 2) &&
+        words.at(-1)! > 1 &&
+        empty > cells.length / 2) ||
       cells.flat().some(isDrawn)
     );
   };
